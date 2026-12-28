@@ -40,7 +40,7 @@ internal static class MaintenanceParityHelper
         if (duplicate != null)
         {
             throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                .WithData("detail", $"A submitted Maintenance Schedule ({duplicate.Id.ToString("N")[..8].ToUpper()}) already exists for this Sales Order.");
+                .WithData("detail", $"A submitted Maintenance Schedule ({MaintenanceScheduleAppService.GetScheduleNumber(duplicate.Id)}) already exists for this Sales Order.");
         }
     }
 
@@ -364,7 +364,7 @@ internal static class MaintenanceParityHelper
             if (sameScheduleVisits.Any(v => visit.IsEarlierThan(v)))
             {
                 throw new BusinessException("MyERP:14002")
-                    .WithData("reason", $"Cannot cancel Maintenance Visit {visit.Id.ToString()[..8]} because later active visit(s) exist for the same schedule. Cancel later visits first.");
+                    .WithData("reason", $"Cannot cancel Maintenance Visit {MaintenanceVisitAppService.GetVisitNumber(visit.Id)} because later active visit(s) exist for the same schedule. Cancel later visits first.");
             }
         }
 
@@ -379,7 +379,7 @@ internal static class MaintenanceParityHelper
             if (sameClaimVisits.Any(v => visit.IsEarlierThan(v)))
             {
                 throw new BusinessException("MyERP:14003")
-                    .WithData("reason", $"Cannot cancel Maintenance Visit {visit.Id.ToString()[..8]} because later active visit(s) exist for the same Warranty Claim. Cancel later visits first.");
+                    .WithData("reason", $"Cannot cancel Maintenance Visit {MaintenanceVisitAppService.GetVisitNumber(visit.Id)} because later active visit(s) exist for the same Warranty Claim. Cancel later visits first.");
             }
         }
     }
@@ -510,7 +510,7 @@ internal static class MaintenanceParityHelper
         if (visit.CompletionStatus == MaintenanceVisitStatus.Completed)
         {
             var resolutionText = visit.Purposes.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p.WorkDone))?.WorkDone
-                ?? $"Completed via Maintenance Visit {visit.Id.ToString()[..8]}";
+                ?? $"Completed via Maintenance Visit {MaintenanceVisitAppService.GetVisitNumber(visit.Id)}";
             if (claim.Status != WarrantyClaimStatus.Closed)
             {
                 claim.Close(resolutionText);

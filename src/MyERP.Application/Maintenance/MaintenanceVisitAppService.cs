@@ -94,8 +94,8 @@ public class MaintenanceVisitAppService : ApplicationService, IMaintenanceVisitA
             await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
                 GuidGenerator.Create(), "MaintenanceVisit", entity.Id,
                 "Created", entity.CompanyId,
-                entity.Id.ToString()[..8], "Draft", "Draft", CurrentUser?.Id,
-                $"Maintenance Visit {entity.Id.ToString()[..8]} created ({entity.MaintenanceType})", CurrentTenant?.Id));
+                GetVisitNumber(entity.Id), "Draft", "Draft", CurrentUser?.Id,
+                $"Maintenance Visit {GetVisitNumber(entity.Id)} created ({entity.MaintenanceType})", CurrentTenant?.Id));
         }
 
         return await MapToDtoAsync(entity);
@@ -299,8 +299,8 @@ public class MaintenanceVisitAppService : ApplicationService, IMaintenanceVisitA
             await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
                 GuidGenerator.Create(), "MaintenanceVisit", entity.Id,
                 newStatus, entity.CompanyId,
-                entity.Id.ToString()[..8], previousStatus, newStatus, CurrentUser?.Id,
-                $"Maintenance Visit {entity.Id.ToString()[..8]} {(entity.CompletionStatus == MaintenanceVisitStatus.Completed ? "completed" : "partially completed")} on {entity.VisitDate:yyyy-MM-dd}", CurrentTenant?.Id));
+                GetVisitNumber(entity.Id), previousStatus, newStatus, CurrentUser?.Id,
+                $"Maintenance Visit {GetVisitNumber(entity.Id)} {(entity.CompletionStatus == MaintenanceVisitStatus.Completed ? "completed" : "partially completed")} on {entity.VisitDate:yyyy-MM-dd}", CurrentTenant?.Id));
         }
 
         return await MapToDtoAsync(entity);
@@ -331,8 +331,8 @@ public class MaintenanceVisitAppService : ApplicationService, IMaintenanceVisitA
             await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
                 GuidGenerator.Create(), "MaintenanceVisit", entity.Id,
                 "Cancelled", entity.CompanyId,
-                entity.Id.ToString()[..8], previousStatus, "Cancelled", CurrentUser?.Id,
-                $"Maintenance Visit {entity.Id.ToString()[..8]} cancelled", CurrentTenant?.Id));
+                GetVisitNumber(entity.Id), previousStatus, "Cancelled", CurrentUser?.Id,
+                $"Maintenance Visit {GetVisitNumber(entity.Id)} cancelled", CurrentTenant?.Id));
         }
 
         return await MapToDtoAsync(entity);
@@ -379,6 +379,9 @@ public class MaintenanceVisitAppService : ApplicationService, IMaintenanceVisitA
         };
     }
 
+    /// <summary>Uses the random middle of the sequential id, like <see cref="MaintenanceScheduleAppService.GetScheduleNumber"/>.</summary>
+    internal static string GetVisitNumber(Guid id) => id.ToString("N")[12..20].ToUpper();
+
     /// <summary>
     /// Computes summary metrics for a Maintenance Visit (Gotcha #6010).
     /// </summary>
@@ -388,7 +391,7 @@ public class MaintenanceVisitAppService : ApplicationService, IMaintenanceVisitA
         return new MaintenanceVisitSummaryDto
         {
             Id = entity.Id,
-            VisitNumber = entity.Id.ToString("N")[..8].ToUpper(),
+            VisitNumber = GetVisitNumber(entity.Id),
             MaintenanceType = entity.MaintenanceType,
             VisitDate = entity.VisitDate,
             CompletionStatus = (int)entity.CompletionStatus,
@@ -445,7 +448,7 @@ public class MaintenanceVisitAppService : ApplicationService, IMaintenanceVisitA
     {
         Id = entity.Id,
         CompanyId = entity.CompanyId,
-        VisitNumber = entity.Id.ToString("N")[..8].ToUpper(),
+        VisitNumber = GetVisitNumber(entity.Id),
         CustomerId = entity.CustomerId ?? Guid.Empty,
         ContactId = entity.ContactId,
         MaintenanceType = entity.MaintenanceType switch
