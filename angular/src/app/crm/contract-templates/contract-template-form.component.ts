@@ -1,7 +1,7 @@
-import { Component, inject, OnInit, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
-import { FormBuilder, FormArray, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, FormArray, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
@@ -11,7 +11,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 @Component({
   selector: 'app-contract-template-form',
   standalone: true,
-  imports: [CommonModule, RouterModule, ReactiveFormsModule, PageModule, LocalizationPipe],
+  imports: [CommonModule, RouterModule, FormsModule, ReactiveFormsModule, PageModule, LocalizationPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <abp-page [title]="(id ? '::Edit' : '::New') | abpLocalization">
@@ -50,6 +50,23 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
           </div>
         </div></div>
 
+        @if (id) {
+          <div class="card mb-3"><div class="card-body">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <h6 class="mb-0">{{ '::PreviewTerms' | abpLocalization }}</h6>
+              <button type="button" class="btn btn-sm btn-outline-secondary" (click)="previewTerms()">
+                <i class="fa fa-eye me-1"></i>{{ '::Preview' | abpLocalization }}
+              </button>
+            </div>
+            <textarea class="form-control form-control-sm font-monospace mb-2" rows="2"
+              [(ngModel)]="previewContextJson" [ngModelOptions]="{ standalone: true }"
+              placeholder='{"party_name": "Acme Sdn Bhd"}'></textarea>
+            @if (renderedPreview() !== null) {
+              <pre class="bg-light border rounded p-2 mb-0 small" style="white-space: pre-wrap;">{{ renderedPreview() }}</pre>
+            }
+          </div></div>
+        }
+
         <div class="d-flex justify-content-end gap-2">
           <a class="btn btn-secondary" routerLink="/crm/contract-templates">{{ '::Cancel' | abpLocalization }}</a>
           <button type="submit" class="btn btn-primary" [disabled]="form.invalid">
@@ -68,6 +85,8 @@ export class ContractTemplateFormComponent implements OnInit {
   private toaster = inject(ToasterService);
 
   id: string | null = null;
+  previewContextJson = '';
+  renderedPreview = signal<string | null>(null);
 
   form = this.fb.group({
     title: ['', [Validators.required, Validators.maxLength(200)]],
@@ -99,6 +118,28 @@ export class ContractTemplateFormComponent implements OnInit {
   }
 
   removeTerm(index: number): void { this.fulfilmentTerms.removeAt(index); }
+
+  previewTerms(): void {
+    if (!this.id) return;
+    let context: Record<string, string> = {};
+    if (this.previewContextJson.trim()) {
+      try {
+        const parsed = JSON.parse(this.previewContextJson);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          context = Object.fromEntries(
+            Object.entries(parsed).map(([k, v]) => [k, v === null || v === undefined ? '' : String(v)]),
+          );
+        }
+      } catch {
+        this.toaster.error('Invalid JSON context');
+        return;
+      }
+    }
+    this.service.renderContractTerms({ templateId: this.id, context }).subscribe({
+      next: (r) => this.renderedPreview.set(r.contractTerms ?? ''),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
+    });
+  }
 
   save(): void {
     if (this.form.invalid) return;

@@ -49,18 +49,29 @@ public class ContractTemplate : FullAuditedAggregateRoot<Guid>, IMultiTenant
         _fulfilmentTerms.Add(term);
     }
 
+    public void ClearFulfilmentTerms()
+    {
+        _fulfilmentTerms.Clear();
+    }
+
     /// <summary>
-    /// Substitutes {{token}} placeholders in ContractTerms with values from <paramref name="values"/>.
-    /// Simple string-replace substitution — no templating library dependency added for this.
+    /// Substitutes {{token}} placeholders (with optional whitespace) in ContractTerms with values from
+    /// <paramref name="values"/>; missing placeholders render as empty string per ERPNext PR #59919.
     /// </summary>
     public string Render(IReadOnlyDictionary<string, string> values)
     {
         var text = ContractTerms ?? string.Empty;
-        foreach (var kvp in values)
-        {
-            text = text.Replace("{{" + kvp.Key + "}}", kvp.Value);
-        }
-        return MyERP.Core.DomainServices.TransactionValidationService.SanitizeRichTextInput(text);
+        var rendered = System.Text.RegularExpressions.Regex.Replace(
+            text,
+            @"\{\{\s*([a-zA-Z0-9_]+)\s*\}\}",
+            match =>
+            {
+                var key = match.Groups[1].Value;
+                return values != null && values.TryGetValue(key, out var val) && val != null
+                    ? val
+                    : string.Empty;
+            });
+        return MyERP.Core.DomainServices.TransactionValidationService.SanitizeRichTextInput(rendered);
     }
 }
 

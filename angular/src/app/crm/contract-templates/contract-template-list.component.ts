@@ -25,12 +25,20 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
       </div>
       <div class="table-responsive">
         <table class="table table-hover align-middle">
-          <thead><tr><th>{{ '::Title' | abpLocalization }}</th><th>{{ '::RequiresFulfilment' | abpLocalization }}</th><th></th></tr></thead>
+          <thead>
+            <tr>
+              <th>{{ '::Title' | abpLocalization }}</th>
+              <th>{{ '::RequiresFulfilment' | abpLocalization }}</th>
+              <th>{{ '::FulfilmentTerms' | abpLocalization }}</th>
+              <th></th>
+            </tr>
+          </thead>
           <tbody>
             @for (item of items(); track item.id) {
               <tr>
                 <td>{{ item.title }}</td>
                 <td>@if (item.requiresFulfilment) { <i class="fa fa-check text-success"></i> }</td>
+                <td><span class="badge bg-secondary">{{ item.fulfilmentTerms?.length ?? 0 }}</span></td>
                 <td>
                   <div class="btn-group btn-group-sm">
                     <a class="btn btn-outline-primary" [routerLink]="'/crm/contract-templates/' + item.id"><i class="fa fa-edit"></i></a>
@@ -38,6 +46,8 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                   </div>
                 </td>
               </tr>
+            } @empty {
+              <tr><td colspan="4" class="text-center text-muted py-4">{{ '::NoRecordsFound' | abpLocalization }}</td></tr>
             }
           </tbody>
         </table>

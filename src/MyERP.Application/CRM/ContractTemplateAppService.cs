@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using MyERP.CRM.Entities;
 using MyERP.Permissions;
+using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Domain.Repositories;
@@ -45,26 +46,31 @@ public class ContractTemplateAppService : ApplicationService, IContractTemplateA
     [Authorize(MyERPPermissions.Leads.Create)]
     public async Task<ContractTemplateDto> CreateAsync(CreateUpdateContractTemplateDto input)
     {
+        await GuardUniqueTitleAsync(input.Title, null);
+
         var entity = new ContractTemplate(GuidGenerator.Create(), input.Title, CurrentTenant.Id)
         {
             ContractTerms = input.ContractTerms,
             RequiresFulfilment = input.RequiresFulfilment,
         };
 
-        foreach (var term in input.FulfilmentTerms)
+        foreach (var term in input.FulfilmentTerms ?? Enumerable.Empty<CreateFulfilmentTermDto>())
         {
             entity.AddFulfilmentTerm(new ContractTemplateFulfilmentTerm(GuidGenerator.Create(), entity.Id, term.TermText));
         }
 
-        await _repository.InsertAsync(entity);
+        await _repository.InsertAsync(entity, autoSave: true);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "ContractTemplate", entity.Id,
-            "Created", Guid.Empty,
-            entity.Title, "Draft", "Active",
-            CurrentUser.Id,
-            $"Contract template '{entity.Title}' created with {entity.FulfilmentTerms.Count} fulfilment terms", CurrentTenant.Id));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "ContractTemplate", entity.Id,
+                "Created", Guid.Empty,
+                entity.Title, "Draft", "Active",
+                CurrentUser?.Id,
+                $"Contract template '{entity.Title}' created with {entity.FulfilmentTerms.Count} fulfilment terms", CurrentTenant?.Id));
+        }
 
         return MapToDto(entity);
     }
@@ -72,19 +78,34 @@ public class ContractTemplateAppService : ApplicationService, IContractTemplateA
     [Authorize(MyERPPermissions.Leads.Edit)]
     public async Task<ContractTemplateDto> UpdateAsync(Guid id, CreateUpdateContractTemplateDto input)
     {
+        await GuardUniqueTitleAsync(input.Title, id);
+
         var entity = (await _repository.WithDetailsAsync()).First(t => t.Id == id);
-        entity.Title = input.Title;
+        entity.Title = Check.NotNullOrWhiteSpace(input.Title, nameof(input.Title), ContractTemplateConsts.MaxTitleLength);
         entity.ContractTerms = input.ContractTerms;
         entity.RequiresFulfilment = input.RequiresFulfilment;
-        await _repository.UpdateAsync(entity);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "ContractTemplate", entity.Id,
-            "Updated", Guid.Empty,
-            entity.Title, "Active", "Active",
-            CurrentUser.Id,
-            $"Contract template '{entity.Title}' updated", CurrentTenant.Id));
+        if (input.FulfilmentTerms != null)
+        {
+            entity.ClearFulfilmentTerms();
+            foreach (var term in input.FulfilmentTerms)
+            {
+                entity.AddFulfilmentTerm(new ContractTemplateFulfilmentTerm(GuidGenerator.Create(), entity.Id, term.TermText));
+            }
+        }
+
+        await _repository.UpdateAsync(entity, autoSave: true);
+
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "ContractTemplate", entity.Id,
+                "Updated", Guid.Empty,
+                entity.Title, "Active", "Active",
+                CurrentUser?.Id,
+                $"Contract template '{entity.Title}' updated ({entity.FulfilmentTerms.Count} fulfilment terms)", CurrentTenant?.Id));
+        }
 
         return MapToDto(entity);
     }
@@ -141,6 +162,24 @@ public class ContractTemplateAppService : ApplicationService, IContractTemplateA
             });
 
         return rendered;
+    }
+
+    private async Task GuardUniqueTitleAsync(string title, Guid? excludeId)
+    {
+        var trimmed = Check.NotNullOrWhiteSpace(title, nameof(title), ContractTemplateConsts.MaxTitleLength).Trim();
+        var query = await _repository.GetQueryableAsync();
+        if (query == null) return;
+
+        var existingTitles = query
+            .Where(t => !excludeId.HasValue || t.Id != excludeId.Value)
+            .Select(t => t.Title)
+            .ToList();
+
+        if (existingTitles.Any(t => string.Equals(t?.Trim(), trimmed, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.DuplicateRecord)
+                .WithData("detail", $"Contract Template '{trimmed}' already exists.");
+        }
     }
 
     private static ContractTemplateDto MapToDto(ContractTemplate e) => new()

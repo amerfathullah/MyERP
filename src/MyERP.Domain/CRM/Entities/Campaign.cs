@@ -32,7 +32,18 @@ public class Campaign : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     public void AddEmailSchedule(CampaignEmailSchedule schedule)
     {
+        if (schedule.SendAfterDays < 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Send After Days cannot be negative.");
+        }
+
         _emailSchedules.Add(schedule);
+    }
+
+    public void ClearEmailSchedules()
+    {
+        _emailSchedules.Clear();
     }
 
     /// <summary>Days from an Email Campaign's start date until the last scheduled touchpoint fires.</summary>

@@ -432,8 +432,10 @@ export interface CrmSettingsDto extends FullAuditedEntityDto<string> {
 
 export interface EmailCampaignDto extends AuditedEntityDto<string> {
   campaignId?: string;
+  campaignName?: string | null;
   emailCampaignFor?: EmailCampaignFor;
   recipientId?: string;
+  recipientName?: string | null;
   senderId?: string | null;
   startDate?: string;
   endDate?: string;

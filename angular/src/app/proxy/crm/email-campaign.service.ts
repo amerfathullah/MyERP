@@ -53,11 +53,32 @@ export class EmailCampaignService {
   
 
   
+  refreshStatus = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, EmailCampaignDto>({
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/email-campaign/${id}/refresh-status`,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
   unsubscribe = (id: string, config?: Partial<Rest.Config>) =>
     this.restService.request<any, EmailCampaignDto>({
       method: 'POST',
       headers: { Accept: 'application/json' },
       url: `/api/app/email-campaign/${id}/unsubscribe`,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  update = (id: string, input: CreateEmailCampaignDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, EmailCampaignDto>({
+      method: 'PUT',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/email-campaign/${id}`,
+      body: input,
     },
       { apiName: this.apiName,...config });
 }

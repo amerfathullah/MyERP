@@ -44,6 +44,39 @@ public class EmailCampaign : FullAuditedAggregateRoot<Guid>, IMultiTenant
         StartDate = startDate;
         EndDate = startDate.AddDays(maxSendAfterDays);
         TenantId = tenantId;
+        UpdateStatus(DateTime.UtcNow.Date);
+    }
+
+    /// <summary>Recomputes EndDate when parent Campaign schedules change (ERPNext refresh_end_date).</summary>
+    public void RefreshEndDate(int maxSendAfterDays, DateTime? asOfDate = null)
+    {
+        if (Status == EmailCampaignStatus.Unsubscribed)
+            return;
+
+        EndDate = StartDate.AddDays(Math.Max(0, maxSendAfterDays));
+        UpdateStatus(asOfDate ?? DateTime.UtcNow.Date);
+    }
+
+    /// <summary>Updates StartDate and SenderId on an active EmailCampaign and recomputes EndDate/Status.</summary>
+    public void UpdateSchedule(DateTime startDate, Guid? senderId, int maxSendAfterDays, DateTime? asOfDate = null)
+    {
+        if (Status is EmailCampaignStatus.Completed or EmailCampaignStatus.Unsubscribed)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("detail", "Completed or Unsubscribed Email Campaigns cannot be updated.");
+        }
+
+        var today = (asOfDate ?? DateTime.UtcNow).Date;
+        if (startDate.Date != StartDate.Date && startDate.Date < today)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.EmailCampaignStartDateInPast)
+                .WithData("startDate", startDate.ToString("yyyy-MM-dd"));
+        }
+
+        StartDate = startDate;
+        SenderId = senderId;
+        EndDate = startDate.AddDays(Math.Max(0, maxSendAfterDays));
+        UpdateStatus(today);
     }
 
     /// <summary>Recomputes Status from the current date. Called by the recurring scheduler job.</summary>
