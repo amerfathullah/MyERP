@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, OnInit, signal, effect, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
@@ -42,12 +42,32 @@ export class EinvoiceLogsComponent implements OnInit {
   fromDate = signal<string>('');
   toDate = signal<string>('');
 
+  private initialized = false;
+  private lastLoadedCompanyId = '';
+
+  constructor() {
+    effect(() => {
+      const cid = this.companyContext.currentCompanyId() ?? '';
+      if (this.initialized && cid !== this.lastLoadedCompanyId) {
+        this.lastLoadedCompanyId = cid;
+        this.loadLogs(0);
+      }
+    });
+  }
+
   ngOnInit(): void {
+    this.initialized = true;
     this.companyContext.load();
+    this.lastLoadedCompanyId = this.companyContext.currentCompanyId() ?? '';
     this.loadLogs(0);
   }
 
   loadLogs(page: number = 0): void {
+    if (this.fromDate() && this.toDate() && this.fromDate() > this.toDate()) {
+      this.toaster.error('::MyERP:00011');
+      return;
+    }
+
     this.currentPage.set(page);
     this.isLoading.set(true);
 

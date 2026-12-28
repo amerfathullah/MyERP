@@ -145,5 +145,20 @@ describe('EInvoiceListComponent', () => {
     comp.refreshStatus({ id: 'sub-a' } as any);
 
     expect(toasterMock.error).toHaveBeenCalledWith('MyInvois rate limit exceeded');
+    expect(comp.refreshingId()).toBeNull();
+  });
+
+  it('prevents duplicate in-flight refreshStatus calls for the same submission', () => {
+    const { comp, serviceMock } = createComponent();
+    serviceMock.getStatus.mockReturnValue(of({ id: 'sub-1', status: 'Valid' }));
+
+    comp.refreshingId.set('sub-1');
+    comp.refreshStatus({ id: 'sub-1' } as any);
+    expect(serviceMock.getStatus).not.toHaveBeenCalled();
+
+    comp.refreshingId.set(null);
+    comp.refreshStatus({ id: 'sub-1' } as any);
+    expect(serviceMock.getStatus).toHaveBeenCalledWith('sub-1');
+    expect(comp.refreshingId()).toBeNull();
   });
 });

@@ -182,8 +182,14 @@ export class EInvoiceBatchSubmitComponent {
 
   isSelectable(inv: any): boolean {
     if (inv?.isSubmitToLhdn === false) return false;
+    if (inv?.status === 'Cancelled' || inv?.isConsolidated || inv?.consolidatedSalesInvoiceId) return false;
     const status = inv?.eInvoiceStatus;
-    return status !== 'Valid' && status !== 'Submitted' && status !== 'Pending';
+    return status !== 'Valid'
+      && status !== 'Submitted'
+      && status !== 'Pending'
+      && status !== 'Accepted'
+      && status !== 'InProgress'
+      && status !== 'In Progress';
   }
 
   isSkippedResult(r: any): boolean {
@@ -288,6 +294,24 @@ export class EInvoiceBatchSubmitComponent {
       next: r => {
         this.results.set(r);
         this.submitting.set(false);
+        const succeededMap = new Map<string, string>();
+        for (const item of r.results ?? []) {
+          if (item.success && item.documentId) {
+            succeededMap.set(item.documentId, item.status || 'Valid');
+          }
+        }
+        if (succeededMap.size > 0) {
+          this.invoices.update(list => list.map(inv =>
+            succeededMap.has(inv.id)
+              ? { ...inv, eInvoiceStatus: succeededMap.get(inv.id) }
+              : inv
+          ));
+          this.selectedIds.update(s => {
+            const next = new Set(s);
+            for (const id of succeededMap.keys()) next.delete(id);
+            return next;
+          });
+        }
         if ((r.succeededCount ?? 0) > 0) {
           this.toaster.success({ key: '::DocumentsSubmittedSuccessfully', defaultValue: `${r.succeededCount} document(s) submitted successfully` }, undefined, { messageLocalizationParams: [String(r.succeededCount)] });
         }

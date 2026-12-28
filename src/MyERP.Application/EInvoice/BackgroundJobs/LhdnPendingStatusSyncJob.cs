@@ -213,15 +213,29 @@ public class LhdnPendingStatusSyncJob : AsyncBackgroundJob<LhdnPendingStatusSync
                     .ToList();
                 foreach (var child in children)
                 {
-                    child.EInvoiceStatus = invoice.EInvoiceStatus;
-                    if (!string.IsNullOrWhiteSpace(submission.DocumentUuid))
-                        child.LhdnUuid = submission.DocumentUuid;
-                    if (!string.IsNullOrWhiteSpace(submission.LongId))
-                        child.LhdnLongId = submission.LongId;
-                    if (!string.IsNullOrWhiteSpace(submission.QrCodeUrl))
-                        child.QrCodeUrl = submission.QrCodeUrl;
-                    if (submission.ValidatedAt.HasValue)
-                        child.LhdnValidationDate = submission.ValidatedAt;
+                    if (invoice.EInvoiceStatus == Sales.EInvoiceStatus.Cancelled)
+                    {
+                        // Match EInvoiceAppService.PropagateConsolidatedStatusToChildrenAsync:
+                        // release child invoices and clear stale LHDN artifacts so they can be re-consolidated.
+                        child.EInvoiceStatus = Sales.EInvoiceStatus.Cancelled;
+                        child.ConsolidatedSalesInvoiceId = null;
+                        child.LhdnUuid = null;
+                        child.LhdnLongId = null;
+                        child.QrCodeUrl = null;
+                        child.LhdnValidationDate = null;
+                    }
+                    else
+                    {
+                        child.EInvoiceStatus = invoice.EInvoiceStatus;
+                        if (!string.IsNullOrWhiteSpace(submission.DocumentUuid))
+                            child.LhdnUuid = submission.DocumentUuid;
+                        if (!string.IsNullOrWhiteSpace(submission.LongId))
+                            child.LhdnLongId = submission.LongId;
+                        if (!string.IsNullOrWhiteSpace(submission.QrCodeUrl))
+                            child.QrCodeUrl = submission.QrCodeUrl;
+                        if (submission.ValidatedAt.HasValue)
+                            child.LhdnValidationDate = submission.ValidatedAt;
+                    }
                     await _salesInvoiceRepository.UpdateAsync(child);
                 }
             }

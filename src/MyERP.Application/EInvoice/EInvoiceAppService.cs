@@ -518,7 +518,7 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
     {
         var mappedStatus = (submission.Status?.Trim().ToUpperInvariant()) switch
         {
-            "ACCEPTED" or "PENDING" => Sales.EInvoiceStatus.Pending,
+            "ACCEPTED" or "PENDING" or "SUBMITTED" or "INPROGRESS" or "IN PROGRESS" => Sales.EInvoiceStatus.Pending,
             "VALID" => Sales.EInvoiceStatus.Valid,
             "REJECTED" => Sales.EInvoiceStatus.Rejected,
             "CANCELLED" => Sales.EInvoiceStatus.Cancelled,
@@ -933,6 +933,14 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         if (invoice.EInvoiceStatus == Sales.EInvoiceStatus.Valid)
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
                 .WithData("reason", "Consolidated invoice already has a Valid LHDN e-Invoice submission and cannot be resubmitted.");
+
+        if (invoice.EInvoiceStatus == Sales.EInvoiceStatus.Pending)
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
+                .WithData("reason", "Consolidated invoice already has a Pending LHDN e-Invoice submission awaiting validation and cannot be resubmitted.");
+
+        if (invoice.ConsolidatedSalesInvoiceId.HasValue)
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
+                .WithData("reason", "This invoice has already been merged into a consolidated invoice and cannot be submitted individually.");
 
         if (invoice.Items.Count == 0)
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)

@@ -208,4 +208,66 @@ describe('E-Invoice B2C Consolidation Logic', () => {
     comp.cancelConsolidatedLhdn(consol);
     expect(eInvoiceMock.cancel).toHaveBeenCalledWith({ submissionId: 'sub-99', reason: 'Cancelled by user' });
   });
+
+  it('enforces 72h LHDN cancellation window, submits custom modal reason, and validates candidate filters', () => {
+    const eInvoiceMock = {
+      cancel: vi.fn().mockReturnValue(of({ status: 'Cancelled' })),
+      getConsolidations: vi.fn().mockReturnValue(of({ items: [], totalCount: 0 })),
+      getConsolidationCandidates: vi.fn().mockReturnValue(of([])),
+    };
+    const toasterMock = { error: vi.fn(), success: vi.fn(), warn: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: EInvoiceService, useValue: eInvoiceMock },
+        { provide: ToasterService, useValue: toasterMock },
+        { provide: ConfirmationService, useValue: { info: vi.fn(), warn: vi.fn() } },
+        { provide: CompanyContextService, useValue: { load: vi.fn(), currentCompanyId: () => 'comp-1' } },
+      ],
+    });
+    const comp = runInInjectionContext(injector, () => new EinvoiceConsolidationComponent());
+
+    const expiredConsol: EInvoiceConsolidationDto = {
+      id: 'c-exp',
+      companyId: 'comp-1',
+      consolidatedInvoiceId: 'ci-exp',
+      consolidatedInvoiceNumber: 'CONSOL-EXP',
+      lhdnSubmissionId: 'sub-exp',
+      lhdnSubmittedAt: new Date(Date.now() - 73 * 60 * 60 * 1000).toISOString(),
+      eInvoiceStatus: 'Valid',
+      originalInvoices: [],
+    };
+    expect(comp.isCancellationWindowExpired(expiredConsol)).toBe(true);
+    comp.openCancelModal(expiredConsol);
+    expect(comp.cancelTarget()).toBeNull();
+    comp.cancelConsolidatedLhdn(expiredConsol);
+    expect(toasterMock.error).toHaveBeenCalledWith('::CancellationNotAllowedAfter72Hours');
+    expect(eInvoiceMock.cancel).not.toHaveBeenCalled();
+
+    const activeConsol: EInvoiceConsolidationDto = {
+      ...expiredConsol,
+      id: 'c-ok',
+      lhdnSubmissionId: 'sub-ok',
+      lhdnSubmittedAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+    };
+    comp.openCancelModal(activeConsol);
+    comp.cancelReason.set('  Incorrect invoice amount  ');
+    comp.confirmCancel();
+    expect(eInvoiceMock.cancel).toHaveBeenCalledWith({ submissionId: 'sub-ok', reason: 'Incorrect invoice amount' });
+    expect(eInvoiceMock.getConsolidationCandidates).toHaveBeenCalled();
+
+    // Inverted date & non-positive maxAmount guards
+    eInvoiceMock.getConsolidationCandidates.mockClear();
+    comp.fromDate.set('2026-08-20');
+    comp.toDate.set('2026-08-01');
+    comp.loadCandidates();
+    expect(toasterMock.error).toHaveBeenCalledWith('::MyERP:00011');
+    expect(eInvoiceMock.getConsolidationCandidates).not.toHaveBeenCalled();
+
+    comp.fromDate.set('2026-08-01');
+    comp.toDate.set('2026-08-20');
+    comp.maxAmount.set(0);
+    comp.loadCandidates();
+    expect(toasterMock.error).toHaveBeenCalledWith('::AmountMustBePositive');
+    expect(eInvoiceMock.getConsolidationCandidates).not.toHaveBeenCalled();
+  });
 });

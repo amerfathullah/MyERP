@@ -111,7 +111,7 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
                     </td>
                     <td>
                       @if (inv.qrCodeUrl) {
-                        <a [href]="inv.qrCodeUrl" target="_blank" class="btn btn-outline-secondary btn-sm"
+                        <a [href]="inv.qrCodeUrl" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary btn-sm"
                           [title]="'::VerifyOnLhdn' | abpLocalization">
                           <i class="fa fa-qrcode"></i>
                         </a>
@@ -119,10 +119,10 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
                     </td>
                     <td>
                       <div class="btn-group btn-group-sm">
-                        <button class="btn btn-outline-primary" [title]="'::RefreshStatus' | abpLocalization" (click)="refreshStatus(inv)">
-                          <i class="fa fa-refresh"></i>
+                        <button class="btn btn-outline-primary" [disabled]="refreshingId() === inv.id" [title]="'::RefreshStatus' | abpLocalization" (click)="refreshStatus(inv)">
+                          <i class="fa fa-refresh" [class.fa-spin]="refreshingId() === inv.id"></i>
                         </button>
-                        @if (inv.status === 'Valid' || inv.status === 'Submitted' || inv.status === 'Accepted' || inv.status === 'Pending') {
+                        @if (inv.status === 'Valid' || inv.status === 'Submitted' || inv.status === 'Accepted' || inv.status === 'Pending' || inv.status === 'InProgress' || inv.status === 'In Progress') {
                           <button
                             class="btn btn-outline-danger"
                             [disabled]="isCancellationWindowExpired(inv)"
@@ -204,6 +204,7 @@ export class EInvoiceListComponent implements OnInit {
   cancelTarget = signal<EInvoiceSubmissionDto | null>(null);
   cancelReason = signal('');
   isCancelling = signal(false);
+  refreshingId = signal<string | null>(null);
   currentPage = 0;
   pageSize = 50;
 
@@ -250,14 +251,20 @@ export class EInvoiceListComponent implements OnInit {
   setFilter(status: string): void { this.filterStatus.set(status); }
 
   refreshStatus(inv: EInvoiceSubmissionDto): void {
-    this.service.getStatus(inv.id!).subscribe({
+    if (!inv.id || this.refreshingId() === inv.id) return;
+    this.refreshingId.set(inv.id);
+    this.service.getStatus(inv.id).subscribe({
       next: updated => {
+        this.refreshingId.set(null);
         this.items.update(list => list.map(i => i.id === updated.id ? updated : i));
         this.toaster.success(this.l.instant('::StatusRefreshed'));
       },
-      error: (err: any) => this.toaster.error(
-        extractAbpErrorMessage(err, this.l.instant('::FailedToRefreshStatus'))
-      ),
+      error: (err: any) => {
+        this.refreshingId.set(null);
+        this.toaster.error(
+          extractAbpErrorMessage(err, this.l.instant('::FailedToRefreshStatus'))
+        );
+      },
     });
   }
 

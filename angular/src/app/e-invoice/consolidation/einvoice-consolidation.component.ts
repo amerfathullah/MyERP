@@ -53,6 +53,10 @@ export class EinvoiceConsolidationComponent implements OnInit {
   pageSize = 10;
   loadingHistory = signal<boolean>(false);
   selectedConsolidation = signal<EInvoiceConsolidationDto | null>(null);
+  cancelTarget = signal<EInvoiceConsolidationDto | null>(null);
+  cancelReason = signal<string>('');
+  isCancelling = signal<boolean>(false);
+  cancelPresets = ['Wrong buyer details', 'Incorrect invoice amount', 'Duplicate submission', 'Order cancelled'];
 
   companyCurrency = computed(() => this.companyContext?.currentCurrency?.() || 'MYR');
 
@@ -107,6 +111,16 @@ export class EinvoiceConsolidationComponent implements OnInit {
   loadCandidates(): void {
     const companyId = this.companyContext.currentCompanyId();
     if (!companyId) return;
+
+    if (this.fromDate() && this.toDate() && this.fromDate() > this.toDate()) {
+      this.toaster.error('::MyERP:00011');
+      return;
+    }
+
+    if (!this.maxAmount() || this.maxAmount() <= 0) {
+      this.toaster.error('::AmountMustBePositive');
+      return;
+    }
 
     this.loadingCandidates.set(true);
     this.eInvoiceService.getConsolidationCandidates({
@@ -182,7 +196,6 @@ export class EinvoiceConsolidationComponent implements OnInit {
           this.consolidating.set(false);
           this.toaster.success('::ConsolidatedInvoicesCreatedCount', undefined, { messageLocalizationParams: [String(createdIds.length)] });
           this.loadCandidates();
-          this.loadHistory();
           this.setTab('history');
         },
         error: (err: any) => {
@@ -267,8 +280,62 @@ export class EinvoiceConsolidationComponent implements OnInit {
     });
   }
 
+  isCancellationWindowExpired(consol: EInvoiceConsolidationDto): boolean {
+    if (!consol?.lhdnSubmittedAt) return false;
+    const submittedMs = Date.parse(consol.lhdnSubmittedAt);
+    if (Number.isNaN(submittedMs)) return false;
+    return Date.now() - submittedMs > 72 * 60 * 60 * 1000;
+  }
+
+  openCancelModal(consol: EInvoiceConsolidationDto): void {
+    if (!consol?.lhdnSubmissionId || this.isCancellationWindowExpired(consol)) return;
+    this.cancelTarget.set(consol);
+    this.cancelReason.set('');
+  }
+
+  closeCancelModal(): void {
+    if (this.isCancelling()) return;
+    this.cancelTarget.set(null);
+    this.cancelReason.set('');
+  }
+
+  confirmCancel(): void {
+    const target = this.cancelTarget();
+    const reason = this.cancelReason().trim();
+    if (!target?.lhdnSubmissionId || !reason || this.isCancelling()) return;
+    if (this.isCancellationWindowExpired(target)) {
+      this.toaster.error('::CancellationNotAllowedAfter72Hours');
+      return;
+    }
+
+    this.isCancelling.set(true);
+    this.eInvoiceService.cancel({
+      submissionId: target.lhdnSubmissionId,
+      reason
+    }).subscribe({
+      next: () => {
+        this.isCancelling.set(false);
+        this.cancelTarget.set(null);
+        this.cancelReason.set('');
+        this.toaster.success('::SuccessfullySaved');
+        this.loadHistory(this.historyPage());
+        if (typeof this.eInvoiceService.getConsolidationCandidates === 'function') {
+          this.loadCandidates();
+        }
+      },
+      error: (err: any) => {
+        this.isCancelling.set(false);
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
+      }
+    });
+  }
+
   cancelConsolidatedLhdn(consol: EInvoiceConsolidationDto): void {
     if (!consol.lhdnSubmissionId) return;
+    if (this.isCancellationWindowExpired(consol)) {
+      this.toaster.error('::CancellationNotAllowedAfter72Hours');
+      return;
+    }
     this.confirmation.warn(
       `Cancel consolidated LHDN e-Invoice ${consol.consolidatedInvoiceNumber}?`,
       '::CancelEInvoice'
@@ -281,6 +348,9 @@ export class EinvoiceConsolidationComponent implements OnInit {
         next: () => {
           this.toaster.success('::SuccessfullySaved');
           this.loadHistory(this.historyPage());
+          if (typeof this.eInvoiceService.getConsolidationCandidates === 'function') {
+            this.loadCandidates();
+          }
         },
         error: (err: any) => {
           this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));

@@ -161,4 +161,27 @@ describe('EInvoiceBatchSubmitComponent', () => {
     expect(toasterMock.success).not.toHaveBeenCalled();
     expect(toasterMock.error).not.toHaveBeenCalled();
   });
+
+  it('blocks Cancelled/InProgress/consolidated rows from selection and clears succeeded rows after batchSubmit', () => {
+    const { comp, eiMock } = createComponent();
+    expect(comp.isSelectable({ status: 'Cancelled', eInvoiceStatus: 'NotSubmitted' })).toBe(false);
+    expect(comp.isSelectable({ status: 'Posted', eInvoiceStatus: 'Accepted' })).toBe(false);
+    expect(comp.isSelectable({ status: 'Posted', eInvoiceStatus: 'InProgress' })).toBe(false);
+    expect(comp.isSelectable({ status: 'Posted', eInvoiceStatus: 'NotSubmitted', isConsolidated: true })).toBe(false);
+
+    eiMock.batchSubmit.mockReturnValue(of({
+      succeededCount: 1,
+      failedCount: 0,
+      skippedCount: 0,
+      results: [{ documentId: 'si-posted', success: true, status: 'Valid', lhdnUuid: 'UUID-1' }],
+    }));
+
+    comp.loadInvoices();
+    comp.selectAll();
+    expect(comp.selected()).toEqual(['si-posted']);
+
+    comp.submitBatch();
+    expect(comp.selected()).toEqual([]);
+    expect(comp.invoices().find(i => i.id === 'si-posted')?.eInvoiceStatus).toBe('Valid');
+  });
 });

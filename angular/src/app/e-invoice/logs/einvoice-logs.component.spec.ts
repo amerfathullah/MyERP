@@ -1,6 +1,19 @@
 import { describe, it, expect, vi } from 'vitest';
+
+const effectCallbacks: Array<() => void> = [];
+vi.mock('@angular/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@angular/core')>();
+  return {
+    ...actual,
+    effect: vi.fn((fn: () => void) => {
+      effectCallbacks.push(fn);
+      return { destroy: vi.fn() };
+    }),
+  };
+});
+
 import { Injector, runInInjectionContext } from '@angular/core';
-import { throwError } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { EinvoiceLogsComponent } from './einvoice-logs.component';
 import { EInvoiceService } from '../../proxy/einvoice/einvoice.service';
@@ -132,5 +145,37 @@ describe('E-Invoice Audit Logs Logic', () => {
 
     comp.refreshStatus(sampleLogs[0]);
     expect(toasterMock.error).toHaveBeenCalledWith('LHDN gateway timeout');
+  });
+
+  it('reloads audit logs on active company switch and guards inverted date ranges', () => {
+    effectCallbacks.length = 0;
+    let activeCompany = 'comp-1';
+    const eInvoiceMock = {
+      getSuccessLogs: vi.fn().mockReturnValue(of({ items: [], totalCount: 0 })),
+    };
+    const toasterMock = { error: vi.fn(), success: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: EInvoiceService, useValue: eInvoiceMock },
+        { provide: ToasterService, useValue: toasterMock },
+        { provide: CompanyContextService, useValue: { load: vi.fn(), currentCompanyId: () => activeCompany } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new EinvoiceLogsComponent());
+    comp.ngOnInit();
+    expect(eInvoiceMock.getSuccessLogs).toHaveBeenCalledTimes(1);
+
+    activeCompany = 'comp-2';
+    effectCallbacks.forEach(cb => cb());
+    expect(eInvoiceMock.getSuccessLogs).toHaveBeenCalledTimes(2);
+    expect(eInvoiceMock.getSuccessLogs).toHaveBeenLastCalledWith(expect.objectContaining({ companyId: 'comp-2' }));
+
+    eInvoiceMock.getSuccessLogs.mockClear();
+    comp.fromDate.set('2026-09-15');
+    comp.toDate.set('2026-09-01');
+    comp.loadLogs(0);
+    expect(toasterMock.error).toHaveBeenCalledWith('::MyERP:00011');
+    expect(eInvoiceMock.getSuccessLogs).not.toHaveBeenCalled();
   });
 });

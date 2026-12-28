@@ -69,7 +69,7 @@ public class LhdnConsolidationReminderJob : AsyncBackgroundJob<LhdnConsolidation
         var invQuery = await _invoiceRepository.GetQueryableAsync();
         var candidateInvoices = invQuery
             .Where(i => i.CompanyId == args.CompanyId &&
-                        i.Status == DocumentStatus.Posted &&
+                        (i.Status == DocumentStatus.Submitted || i.Status == DocumentStatus.Posted) &&
                         // Exclude returns/credit notes, debit notes, and already-consolidated parent/child invoices
                         // (per LHDN consolidation rules and EInvoiceConsolidationService).
                         !i.IsReturn &&
@@ -99,11 +99,31 @@ public class LhdnConsolidationReminderJob : AsyncBackgroundJob<LhdnConsolidation
             return;
 
         var consQuery = await _consolidationRepository.GetQueryableAsync();
-        var consolidatedIds = consQuery
+        var companyConsolidations = consQuery
             .Where(c => c.CompanyId == args.CompanyId)
-            .Select(c => c.OriginalInvoiceId)
-            .Distinct()
             .ToList();
+
+        var consolidatedIds = new System.Collections.Generic.HashSet<Guid>();
+        if (companyConsolidations.Count > 0)
+        {
+            var parentIds = companyConsolidations.Select(c => c.ConsolidatedInvoiceId).Distinct().ToList();
+            var allInvQuery = await _invoiceRepository.GetQueryableAsync();
+            var parents = allInvQuery
+                .Where(p => parentIds.Contains(p.Id))
+                .ToDictionary(p => p.Id);
+
+            // Only treat invoices linked to an active (non-cancelled) consolidated parent as consolidated,
+            // matching EInvoiceConsolidationService and GetConsolidationCandidatesAsync.
+            foreach (var c in companyConsolidations)
+            {
+                if (!parents.TryGetValue(c.ConsolidatedInvoiceId, out var parent)
+                    || (parent.Status != DocumentStatus.Cancelled
+                        && parent.EInvoiceStatus != EInvoiceStatus.Cancelled))
+                {
+                    consolidatedIds.Add(c.OriginalInvoiceId);
+                }
+            }
+        }
 
         var unconsolidated = b2cInvoices
             .Where(i => !consolidatedIds.Contains(i.Id))

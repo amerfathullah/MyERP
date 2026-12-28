@@ -35,7 +35,7 @@
           </div>
           <div class="col-md-3">
             <label class="form-label small fw-semibold">{{ '::MaxInvoiceAmountRm' | abpLocalization }}</label>
-            <input type="number" class="form-control form-control-sm" [(ngModel)]="maxAmount" />
+            <input type="number" min="1" class="form-control form-control-sm" [(ngModel)]="maxAmount" />
           </div>
           <div class="col-md-3 d-flex gap-2">
             <button class="btn btn-outline-primary btn-sm flex-fill" (click)="loadCandidates()" [disabled]="loadingCandidates()">
@@ -150,8 +150,13 @@
                             <i class="fa fa-rotate"></i>
                           </button>
                         }
-                        @if (c.lhdnSubmissionId && (c.eInvoiceStatus === 'Valid' || c.eInvoiceStatus === 'Submitted' || c.eInvoiceStatus === 'Pending')) {
-                          <button class="btn btn-outline-danger" (click)="cancelConsolidatedLhdn(c)" [title]="'::CancelEInvoice' | abpLocalization">
+                        @if (c.lhdnSubmissionId && (c.eInvoiceStatus === 'Valid' || c.eInvoiceStatus === 'Submitted' || c.eInvoiceStatus === 'Pending' || c.eInvoiceStatus === 'Accepted' || c.eInvoiceStatus === 'InProgress')) {
+                          <button
+                            type="button"
+                            class="btn btn-outline-danger"
+                            [disabled]="isCancellationWindowExpired(c)"
+                            (click)="openCancelModal(c)"
+                            [title]="(isCancellationWindowExpired(c) ? '::CancellationNotAllowedAfter72Hours' : '::CancelEInvoice') | abpLocalization">
                             <i class="fa fa-ban"></i>
                           </button>
                         }
@@ -235,6 +240,52 @@
                 <i class="fa fa-cloud-arrow-up me-1"></i>{{ '::SubmitToLhdn' | abpLocalization }}
               </button>
             }
+          </div>
+        </div>
+      </div>
+    </div>
+  }
+  @if (cancelTarget(); as target) {
+    <div class="modal fade show d-block" tabindex="-1" style="background: rgba(0,0,0,0.45)">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header py-2">
+            <h6 class="modal-title text-danger">
+              <i class="fa fa-triangle-exclamation me-1"></i>{{ '::CancelEInvoice' | abpLocalization }}
+            </h6>
+            <button type="button" class="btn-close" (click)="closeCancelModal()" [disabled]="isCancelling()"></button>
+          </div>
+          <div class="modal-body">
+            <div class="alert alert-warning small py-2 mb-3">
+              {{ '::CancelEInvoiceWarning' | abpLocalization }}
+            </div>
+            <div class="small text-muted mb-2">
+              <strong>{{ target.consolidatedInvoiceNumber }}</strong>
+              @if (target.lhdnUuid) { · {{ target.lhdnUuid }} }
+            </div>
+            <label class="form-label small fw-semibold">{{ '::CancelReason' | abpLocalization }} *</label>
+            <div class="d-flex flex-wrap gap-1 mb-2">
+              @for (preset of cancelPresets; track preset) {
+                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" (click)="cancelReason.set(preset)">
+                  {{ preset }}
+                </button>
+              }
+            </div>
+            <textarea
+              class="form-control form-control-sm"
+              rows="3"
+              [ngModel]="cancelReason()"
+              (ngModelChange)="cancelReason.set($event)"
+              [placeholder]="'::LhdnCancelReasonPlaceholder' | abpLocalization"></textarea>
+          </div>
+          <div class="modal-footer py-2">
+            <button type="button" class="btn btn-sm btn-secondary" (click)="closeCancelModal()" [disabled]="isCancelling()">
+              {{ '::Close' | abpLocalization }}
+            </button>
+            <button type="button" class="btn btn-sm btn-danger" (click)="confirmCancel()" [disabled]="!cancelReason().trim() || isCancelling()">
+              @if (isCancelling()) { <span class="spinner-border spinner-border-sm me-1"></span> }
+              {{ '::ConfirmCancel' | abpLocalization }}
+            </button>
           </div>
         </div>
       </div>

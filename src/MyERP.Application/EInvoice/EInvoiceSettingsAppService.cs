@@ -87,8 +87,10 @@ public class EInvoiceSettingsAppService : ApplicationService, IEInvoiceSettingsA
 
         var existingClientId = await _settingProvider.GetOrNullAsync("EInvoice.ClientId");
         var existingEnv = await _settingProvider.GetOrNullAsync("EInvoice.Environment");
+        var secretUpdated = !string.IsNullOrWhiteSpace(input.ClientSecret);
         var credentialsChanged = !string.Equals(existingClientId?.Trim(), trimmedClientId, StringComparison.Ordinal)
-            || !string.Equals(existingEnv?.Trim(), normalizedEnv, StringComparison.OrdinalIgnoreCase);
+            || !string.Equals(existingEnv?.Trim(), normalizedEnv, StringComparison.OrdinalIgnoreCase)
+            || secretUpdated;
 
         await SetEInvoiceSettingAsync("EInvoice.ClientId", trimmedClientId);
         await SetEInvoiceSettingAsync("EInvoice.Environment", normalizedEnv);
@@ -99,9 +101,9 @@ public class EInvoiceSettingsAppService : ApplicationService, IEInvoiceSettingsA
             await SetEInvoiceSettingAsync("EInvoice.DocumentVersion", normalizedVersion);
         }
 
-        if (!string.IsNullOrWhiteSpace(input.ClientSecret))
+        if (secretUpdated)
         {
-            await SetEInvoiceSettingAsync("EInvoice.ClientSecret", input.ClientSecret.Trim());
+            await SetEInvoiceSettingAsync("EInvoice.ClientSecret", input.ClientSecret!.Trim());
         }
 
         if (credentialsChanged)
