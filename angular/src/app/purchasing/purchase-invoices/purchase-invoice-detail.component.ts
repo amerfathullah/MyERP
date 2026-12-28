@@ -644,6 +644,11 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
     return dueDate < today;
   }
 
+  /** Net total of the rows, before the document discount. */
+  getSubtotal(): number {
+    return (this.invoice?.items ?? []).reduce((sum, i) => sum + (i.quantity ?? 0) * (i.unitPrice ?? 0), 0);
+  }
+
   hasActiveDiscount(entry: any): boolean {
     if (!entry.discountType || entry.discountPercentage <= 0 || entry.outstanding <= 0.01) return false;
     if (!entry.discountValidTill) return true;

@@ -457,7 +457,7 @@ public class CompanyAppService :
             await Repository.UpdateAsync(company, autoSave: true);
         }
 
-        // Seed default GL posting rules (11 rules per company)
+        // Seed default GL posting rules (12 rules per company)
         var ruleRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<AccountingRule, Guid>>();
         var hasRules = (await ruleRepo.GetQueryableAsync()).Any(r => r.CompanyId == companyId);
         if (!hasRules)
@@ -469,6 +469,8 @@ public class CompanyAppService :
                 new AccountingRule(GuidGenerator.Create(), companyId, "SI CR Tax", "SalesInvoice", false, Accounting.AccountSource.TaxPayable, Accounting.AmountSource.TaxAmount) { SortOrder = 3, FixedAccountId = company.DefaultTaxPayableAccountId ?? company.DefaultPayableAccountId },
                 new AccountingRule(GuidGenerator.Create(), companyId, "PI DR Expense", "PurchaseInvoice", true, Accounting.AccountSource.ItemExpense, Accounting.AmountSource.NetTotal) { SortOrder = 1 },
                 new AccountingRule(GuidGenerator.Create(), companyId, "PI CR Payable", "PurchaseInvoice", false, Accounting.AccountSource.SupplierPayable, Accounting.AmountSource.GrandTotal) { SortOrder = 2 },
+                // Same account as the sales side, so its balance is output tax less input tax.
+                new AccountingRule(GuidGenerator.Create(), companyId, "PI DR Tax", "PurchaseInvoice", true, Accounting.AccountSource.TaxPayable, Accounting.AmountSource.TaxAmount) { SortOrder = 3, FixedAccountId = company.DefaultTaxPayableAccountId ?? company.DefaultPayableAccountId },
                 new AccountingRule(GuidGenerator.Create(), companyId, "PE DR Bank", "PaymentEntry", true, Accounting.AccountSource.FixedAccount, Accounting.AmountSource.GrandTotal) { SortOrder = 1, FixedAccountId = company.DefaultBankAccountId },
                 new AccountingRule(GuidGenerator.Create(), companyId, "PE CR Receivable", "PaymentEntry", false, Accounting.AccountSource.CustomerReceivable, Accounting.AmountSource.GrandTotal) { SortOrder = 2 },
                 new AccountingRule(GuidGenerator.Create(), companyId, "DN DR COGS", "DeliveryNote", true, Accounting.AccountSource.ItemExpense, Accounting.AmountSource.NetTotal) { SortOrder = 1 },

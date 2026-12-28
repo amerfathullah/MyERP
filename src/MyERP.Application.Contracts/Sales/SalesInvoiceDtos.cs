@@ -74,6 +74,7 @@ public class SalesInvoiceDto : FullAuditedEntityDto<Guid>
     public decimal NetTotal { get; set; }
     public decimal AdditionalDiscountPercentage { get; set; }
     public decimal DiscountAmount { get; set; }
+    public string? ApplyDiscountOn { get; set; }
     public decimal TaxAmount { get; set; }
     public decimal GrandTotal { get; set; }
     public decimal AmountPaid { get; set; }
@@ -270,11 +271,12 @@ public class CreateSalesInvoiceDto
 
     /// <summary>
     /// Document-level discount amount (per ERPNext additional_discount_section).
-    /// Distributed proportionally across items or applied after tax based on ApplyDiscountOn.
+    /// Reduces net total and tax in proportion. Takes precedence over the percentage when both are given.
     /// </summary>
     public decimal DiscountAmount { get; set; }
 
-    /// <summary>"GrandTotal" or "NetTotal" — determines at which stage the discount is applied.</summary>
+    /// <summary>"GrandTotal" (default) or "NetTotal" — the total the discount refers to.</summary>
+    [StringLength(20)]
     public string? ApplyDiscountOn { get; set; }
 
     [Required]
@@ -305,6 +307,7 @@ public class CreateSalesInvoiceItemDto
     [Range(0, double.MaxValue)]
     public decimal UnitPrice { get; set; }
 
+    /// <summary>Row tax before the document discount, always positive. Subtracted on returns.</summary>
     [Range(0, double.MaxValue)]
     public decimal TaxAmount { get; set; }
 

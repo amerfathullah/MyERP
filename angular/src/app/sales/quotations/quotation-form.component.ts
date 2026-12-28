@@ -1,12 +1,12 @@
 import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ReactiveFormsModule, FormBuilder, FormArray, FormControl, FormGroup, Validators } from '@angular/forms';
+import { ReactiveFormsModule, AbstractControl, FormBuilder, FormArray, FormControl, FormGroup, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { InvoiceItemGridComponent } from '../sales-invoices/components/invoice-item-grid.component';
-import { TaxCalculationService, TaxCalculationResult } from '../../shared/services/tax-calculation.service';
+import { TaxCalculationService, DocumentTotals } from '../../shared/services/tax-calculation.service';
 import { QuotationService } from '../../proxy/sales/quotation.service';
 import { CustomerService } from '../../proxy/sales/customer.service';
 import { PriceListService } from '../../proxy/inventory/price-list.service';
@@ -56,7 +56,7 @@ export class QuotationFormComponent implements OnInit {
     items: this.fb.array([]),
   });
 
-  calcResult: TaxCalculationResult = { netTotal: 0, taxLines: [], totalTax: 0, grandTotal: 0 };
+  calcResult: DocumentTotals = this.taxCalc.calculateDocument([], []);
 
   get items(): FormArray { return this.form.get('items') as FormArray; }
 
@@ -165,12 +165,11 @@ export class QuotationFormComponent implements OnInit {
 
   recalculate(): void {
     // Alternative rows are offers, not part of the document total (ERPNext taxes_and_totals).
-    const itemValues = this.items.controls.filter(c => !c.get('isAlternative')?.value).map(c => ({
-      qty: c.get('qty')?.value ?? 0,
-      rate: c.get('rate')?.value ?? 0,
-      discountPercent: c.get('discountPercent')?.value ?? 0,
-    }));
-    this.calcResult = this.taxCalc.calculate(itemValues, []);
+    this.calcResult = this.calculateRows(this.items.controls.filter(c => !c.get('isAlternative')?.value));
+  }
+
+  private calculateRows(rows: AbstractControl[]): DocumentTotals {
+    return this.taxCalc.calculateDocument(rows, [], { serverAppliesPricingRules: true });
   }
 
   save(): void {
@@ -178,13 +177,14 @@ export class QuotationFormComponent implements OnInit {
     this.recalculate();
     const raw = this.form.getRawValue() as any;
     // Map item fields from grid control names to DTO property names
+    const rows = this.calculateRows(this.items.controls).rows;
     const dto = {
       ...raw,
-      items: (raw.items ?? []).map((item: any) => ({
+      items: (raw.items ?? []).map((item: any, i: number) => ({
         itemId: item.itemId,
         description: item.description || item.itemName || '',
         quantity: item.quantity ?? item.qty ?? 0,
-        unitPrice: item.unitPrice ?? item.rate ?? 0,
+        unitPrice: rows[i].unitPrice,
         isAlternative: !!item.isAlternative,
         blanketOrderId: item.blanketOrderId || null,
       })),

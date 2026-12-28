@@ -466,6 +466,13 @@ public class DefaultDataSeeder : IDataSeedContributor, ITransientDependency
                 "PurchaseInvoice", false, AccountSource.SupplierPayable, AmountSource.GrandTotal)
             { SortOrder = 2, Description = "Credit supplier payable account" }, autoSave: true);
 
+            // Purchase Invoice: DR Tax (TaxAmount) — same account as the sales side, so its balance is
+            // output tax less input tax
+            await _accountingRuleRepository.InsertAsync(new AccountingRule(
+                _guidGenerator.Create(), company.Id, "PI - Debit Tax",
+                "PurchaseInvoice", true, AccountSource.TaxPayable, AmountSource.TaxAmount)
+            { SortOrder = 3, Description = "Debit input tax to the SST/tax account" }, autoSave: true);
+
             // Payment Entry: DR Bank (GrandTotal) — for received payments
             await _accountingRuleRepository.InsertAsync(new AccountingRule(
                 _guidGenerator.Create(), company.Id, "PE - Debit Bank",

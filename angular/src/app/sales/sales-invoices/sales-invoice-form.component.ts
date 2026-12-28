@@ -8,7 +8,7 @@ import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { InvoiceItemGridComponent } from './components/invoice-item-grid.component';
-import { TaxCalculationService, TaxCalculationResult } from '../../shared/services/tax-calculation.service';
+import { TaxCalculationService, DocumentTotals } from '../../shared/services/tax-calculation.service';
 import { SalesInvoiceService } from '../../proxy/sales/sales-invoice.service';
 import { SalesOrderService } from '../../proxy/sales/sales-order.service';
 import { CustomerService } from '../../proxy/sales/customer.service';
@@ -107,6 +107,8 @@ export class SalesInvoiceFormComponent implements OnInit {
   taxCategories = signal<any[]>([]);
   taxTemplates = signal<any[]>([]);
   selectedTaxRules = signal<TaxRuleModel[]>([]);
+  /** Template the rules came from; empty when tax comes from a category or from copied rows. */
+  selectedTaxTemplateId = signal<string>('');
   billingAddress = signal<string>('');
   partyTin = signal<string>('');
   customerOutstanding = signal<number>(0);
@@ -148,6 +150,8 @@ export class SalesInvoiceFormComponent implements OnInit {
   discountOn: 'GrandTotal' | 'NetTotal' = 'GrandTotal';
   discountPercent = 0;
   discountAmount = signal(0);
+  /** Set while the discount is a share of the total; a typed amount stays fixed when rows change. */
+  private discountRatio: number | null = null;
 
   form = this.fb.group({
     invoiceNumber: [''],
@@ -180,12 +184,7 @@ export class SalesInvoiceFormComponent implements OnInit {
   isEditMode = false;
   entityId: string | null = null;
 
-  calcResult: TaxCalculationResult = {
-    netTotal: 0,
-    taxLines: [],
-    totalTax: 0,
-    grandTotal: 0,
-  };
+  calcResult: DocumentTotals = this.taxCalc.calculateDocument([], []);
 
   get items(): FormArray {
     return this.form.get('items') as FormArray;
@@ -320,6 +319,8 @@ export class SalesInvoiceFormComponent implements OnInit {
         }
         // Rebuild child FormArray from loaded items
         invoice.items?.forEach((item) => this.addItemRow(item));
+        this.loadDiscount(invoice);
+        this.recalculate();
 
         if (invoice.returnAgainstId) {
           this.service.get(invoice.returnAgainstId).subscribe({
@@ -353,6 +354,8 @@ export class SalesInvoiceFormComponent implements OnInit {
           if (source.currencyCode && source.currencyCode !== baseCurrency) {
             this.isMultiCurrency.set(true);
           }
+          this.clearTax();
+          this.loadDiscount(source);
           source.items?.forEach((item) => this.addItemRow({
             ...item,
             salesOrderItemId: null,
@@ -397,6 +400,7 @@ export class SalesInvoiceFormComponent implements OnInit {
               this.addItemRow({ ...item, quantity: -(item.quantity ?? 0) } as any);
             }
           });
+          this.loadDiscount(source);
           this.recalculate();
         });
       } else if (qCustomerId) {
@@ -409,9 +413,14 @@ export class SalesInvoiceFormComponent implements OnInit {
     this.items.push(this.fb.group({
       itemId: [item?.itemId ?? '', Validators.required],
       description: [item?.description ?? '', Validators.required],
-      quantity: [item?.quantity ?? 1, [Validators.required]],
-      unitPrice: [item?.unitPrice ?? 0, [Validators.required, Validators.min(0)]],
-      taxAmount: [item?.taxAmount ?? 0],
+      // Control names of the shared item grid, which edits these rows
+      qty: [item?.quantity ?? 1, [Validators.required]],
+      rate: [item?.unitPrice ?? 0, [Validators.required, Validators.min(0)]],
+      discountPercent: [0, [Validators.min(0), Validators.max(100)]],
+      amount: [{ value: this.taxCalc.calculateItemAmount({ qty: item?.quantity ?? 1, rate: item?.unitPrice ?? 0 }).amount, disabled: true }],
+      blanketOrderId: [null as string | null],
+      itemName: [''],
+      taxRatio: [this.taxCalc.getTaxRatio(item)],
       uom: [item?.uom ?? 'EA'],
       salesOrderItemId: [item?.salesOrderItemId ?? null],
       deliveryNoteItemId: [item?.deliveryNoteItemId ?? null],
@@ -420,42 +429,13 @@ export class SalesInvoiceFormComponent implements OnInit {
   }
 
   recalculate(): void {
-    const itemValues = this.items.controls.map(c => ({
-      qty: c.get('quantity')?.value ?? 0,
-      rate: c.get('unitPrice')?.value ?? 0,
-      discountPercent: 0,
-    }));
-
-    // Build tax rules from selected tax category rules
-    const taxRules = this.selectedTaxRules().map(r => ({
-      taxName: r.description || `Tax ${r.rate}%`,
-      rate: r.rate ?? 0,
-      chargeType: 'OnNetTotal' as const,
-    }));
-
-    // Calculate base result (before document-level discount)
-    let result = this.taxCalc.calculate(itemValues, taxRules);
-
-    // Apply document-level discount per ERPNext ApplyDiscountOn logic
-    const discountAmt = this.discountAmount();
-    if (discountAmt > 0) {
-      if (this.discountOn === 'NetTotal') {
-        // Discount on Net Total: reduce net BEFORE tax, then recalculate tax on reduced net
-        const reducedNet = Math.max(0, result.netTotal - discountAmt);
-        const ratio = result.netTotal > 0 ? reducedNet / result.netTotal : 0;
-        const newTaxLines = result.taxLines.map(t => ({
-          ...t,
-          taxAmount: Math.round(t.taxAmount * ratio * 100) / 100,
-        }));
-        const totalTax = newTaxLines.reduce((s, t) => s + t.taxAmount, 0);
-        result = { ...result, netTotal: reducedNet, taxLines: newTaxLines, totalTax, grandTotal: reducedNet + totalTax };
-      } else {
-        // Discount on Grand Total: reduce AFTER tax (post-tax deduction)
-        result = { ...result, grandTotal: Math.max(0, result.grandTotal - discountAmt) };
-      }
-    }
-
-    this.calcResult = result;
+    this.calcResult = this.taxCalc.calculateDocument(this.items.controls, this.taxCalc.toTaxRules(this.selectedTaxRules()), {
+      discount: this.discountRatio != null
+        ? { applyOn: this.discountOn, ratio: this.discountRatio }
+        : { applyOn: this.discountOn, amount: this.discountAmount() },
+      serverAppliesPricingRules: !this.form.get('isReturn')?.value,
+    });
+    this.discountAmount.set(this.calcResult.discountAmount);
     // Update payment schedule preview when grand total changes
     this.onPaymentTermsChanged();
   }
@@ -507,44 +487,57 @@ export class SalesInvoiceFormComponent implements OnInit {
 
   /** Discount percentage changed → compute amount */
   onDiscountPercentChanged(): void {
-    const base = this.discountOn === 'NetTotal' ? this.calcResult.netTotal : this.calcResult.grandTotal;
-    const amount = Math.round(base * this.discountPercent / 100 * 100) / 100;
-    this.discountAmount.set(amount);
+    this.discountPercent = Math.min(100, Math.max(0, this.discountPercent || 0));
+    this.discountRatio = this.discountPercent / 100;
     this.recalculate();
   }
 
   /** Discount amount directly entered → back-calculate percentage */
   onDiscountAmountChanged(value: string): void {
-    const amount = Math.max(0, parseFloat(value) || 0);
-    this.discountAmount.set(amount);
-    const base = this.discountOn === 'NetTotal' ? this.calcResult.netTotal : this.calcResult.grandTotal;
-    this.discountPercent = base > 0 ? Math.round(amount / base * 100 * 100) / 100 : 0;
+    this.discountRatio = null;
+    this.discountAmount.set(Math.max(0, parseFloat(value) || 0));
     this.recalculate();
+    this.updateDiscountPercent();
   }
 
-  /** Discount-On mode changed → recalculate amount from percentage */
+  /** Discount-On mode changed → same percentage of the other total, or same amount */
   onDiscountChanged(): void {
-    if (this.discountPercent > 0) {
-      this.onDiscountPercentChanged();
+    this.recalculate();
+    if (this.discountRatio == null) this.updateDiscountPercent();
+  }
+
+  private updateDiscountPercent(): void {
+    const base = this.calcResult.discountBase;
+    this.discountPercent = base > 0 ? Math.round(this.discountAmount() / base * 100 * 100) / 100 : 0;
+  }
+
+  /** A return gives back its share of the original discount; the server derives it the same way. */
+  private loadDiscount(source: any): void {
+    if (!source.discountAmount) return;
+    this.discountOn = source.applyDiscountOn === 'NetTotal' ? 'NetTotal' : 'GrandTotal';
+    this.discountPercent = source.additionalDiscountPercentage ?? 0;
+    const ratio = this.taxCalc.getDiscountRatio(source);
+    if (this.form.get('isReturn')?.value) {
+      this.discountRatio = ratio;
+    } else if (Math.abs(ratio * 100 - this.discountPercent) < 0.005) {
+      this.discountRatio = this.discountPercent / 100;
     } else {
-      this.recalculate();
+      this.discountAmount.set(source.discountAmount);
     }
   }
 
   onTaxCategoryChanged(categoryId: string): void {
     if (!categoryId) {
-      this.selectedTaxRules.set([]);
-      this.recalculate();
+      this.clearTax();
       return;
     }
     // Load tax rules for the selected category
     this.taxRuleService.getList(categoryId, { skipCount: 0, maxResultCount: 50, sorting: 'priority asc' })
       .subscribe({
         next: res => {
-          const rules = (res.items ?? []).filter(
-            (r: any) => r.isActive
-          );
+          const rules = this.taxCalc.getApplicableTaxRules(res.items ?? [], this.form.get('issueDate')?.value || todayLocalDate());
           this.selectedTaxRules.set(rules);
+          this.selectedTaxTemplateId.set('');
           this.recalculate();
         },
         error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
@@ -589,7 +582,7 @@ export class SalesInvoiceFormComponent implements OnInit {
           this.taxTemplates.set(templates);
           if (!skipDefault) {
             const defaultTmpl = templates.find((t: any) => t.isDefault);
-            if (defaultTmpl) this.applyTaxTemplate(defaultTmpl);
+            if (defaultTmpl) this.applyDefaultTaxTemplate(defaultTmpl);
           }
         },
         error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
@@ -605,11 +598,11 @@ export class SalesInvoiceFormComponent implements OnInit {
           this.taxTemplateService.getDefault(companyId, TaxTemplateType.Selling).subscribe({
             next: def => {
               const target = def ?? templates.find((t: any) => t.isDefault);
-              if (target && !this.isReturnAgainst()) this.applyTaxTemplate(target);
+              if (target && !this.isReturnAgainst()) this.applyDefaultTaxTemplate(target);
             },
             error: (err: any) => {
               const fallback = templates.find((t: any) => t.isDefault);
-              if (fallback && !this.isReturnAgainst()) this.applyTaxTemplate(fallback);
+              if (fallback && !this.isReturnAgainst()) this.applyDefaultTaxTemplate(fallback);
               this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData'));
             },
           });
@@ -622,8 +615,7 @@ export class SalesInvoiceFormComponent implements OnInit {
   /** Apply a tax charges template — populates tax rules from template rows. */
   onTaxTemplateChanged(templateId: string): void {
     if (!templateId) {
-      this.selectedTaxRules.set([]);
-      this.recalculate();
+      this.clearTax();
       return;
     }
     const template = this.taxTemplates().find((t: any) => t.id === templateId);
@@ -632,9 +624,22 @@ export class SalesInvoiceFormComponent implements OnInit {
     }
   }
 
+  private clearTax(): void {
+    this.selectedTaxRules.set([]);
+    this.selectedTaxTemplateId.set('');
+    this.items.controls.forEach(c => c.get('taxRatio')?.setValue(0));
+    this.recalculate();
+  }
+
+  private applyDefaultTaxTemplate(template: any): void {
+    // Rows copied from another document keep the tax charged there, including none
+    if (this.isMappedDocument) return;
+    this.applyTaxTemplate(template);
+  }
+
   /** Maps template rows to the tax rules signal for calculation. */
   private applyTaxTemplate(template: any): void {
-    const rules = (template.rows ?? []).map((row: any) => ({
+    const rules = [...(template.rows ?? [])].sort((a: any, b: any) => (a.rowIndex ?? 0) - (b.rowIndex ?? 0)).map((row: any) => ({
       id: row.id,
       rate: row.rate,
       description: row.description || `Tax @ ${row.rate}%`,
@@ -647,6 +652,7 @@ export class SalesInvoiceFormComponent implements OnInit {
       isActive: true,
     }));
     this.selectedTaxRules.set(rules);
+    this.selectedTaxTemplateId.set(template.id ?? '');
     this.recalculate();
   }
 
@@ -675,7 +681,7 @@ export class SalesInvoiceFormComponent implements OnInit {
         }
         if (companyId && !this.isEditMode && !this.isReturnAgainst() && details.taxCategoryId) {
           this.taxTemplateService.getDefault(companyId, TaxTemplateType.Selling, details.taxCategoryId).subscribe({
-            next: def => { if (def && !this.isReturnAgainst()) this.applyTaxTemplate(def); },
+            next: def => { if (def && !this.isReturnAgainst()) this.applyDefaultTaxTemplate(def); },
             error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
           });
         }
@@ -755,7 +761,7 @@ export class SalesInvoiceFormComponent implements OnInit {
         const mappedQtyBySoItem = new Map<string, number>();
         this.items.controls.forEach(c => {
           const soItemId = c.get('salesOrderItemId')?.value;
-          const qty = Number(c.get('quantity')?.value) || 0;
+          const qty = Number(c.get('qty')?.value) || 0;
           if (soItemId) {
             mappedQtyBySoItem.set(soItemId, (mappedQtyBySoItem.get(soItemId) || 0) + qty);
           }
@@ -810,7 +816,7 @@ export class SalesInvoiceFormComponent implements OnInit {
         const mappedQtyByDnItem = new Map<string, number>();
         this.items.controls.forEach(c => {
           const dnItemId = c.get('deliveryNoteItemId')?.value;
-          const qty = Number(c.get('quantity')?.value) || 0;
+          const qty = Number(c.get('qty')?.value) || 0;
           if (dnItemId) {
             mappedQtyByDnItem.set(dnItemId, (mappedQtyByDnItem.get(dnItemId) || 0) + qty);
           }
@@ -940,6 +946,16 @@ export class SalesInvoiceFormComponent implements OnInit {
     }
   }
 
+  /** Only the percentage when that was entered, so the server resolves it against its own totals. */
+  private getDiscountInput() {
+    if (this.form.get('isReturn')?.value || !(this.discountAmount() > 0)) return {};
+    return {
+      additionalDiscountPercentage: this.discountPercent,
+      discountAmount: this.discountRatio == null ? this.discountAmount() : undefined,
+      applyDiscountOn: this.discountOn,
+    };
+  }
+
   save(): void {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
@@ -957,7 +973,6 @@ export class SalesInvoiceFormComponent implements OnInit {
     this.recalculate();
 
     const raw = this.form.getRawValue() as any;
-    // Map item fields: handles both grid-added (qty/rate/itemName) and pre-loaded (quantity/unitPrice/description)
     const dto: CreateSalesInvoiceDto = {
       ...raw,
       eInvoiceDocType: raw.eInvoiceDocType != null ? Number(raw.eInvoiceDocType) : undefined,
@@ -969,15 +984,13 @@ export class SalesInvoiceFormComponent implements OnInit {
       returnAgainstId: raw.returnAgainstId || undefined,
       originalInvoiceNumber: raw.originalInvoiceNumber || undefined,
       originalInvoiceUuid: raw.originalInvoiceUuid || undefined,
-      additionalDiscountPercentage: this.discountPercent > 0 ? this.discountPercent : undefined,
-      discountAmount: this.discountAmount() > 0 ? this.discountAmount() : undefined,
-      applyDiscountOn: this.discountAmount() > 0 ? this.discountOn : undefined,
-      items: (raw.items ?? []).map((item: any) => ({
+      ...this.getDiscountInput(),
+      items: (raw.items ?? []).map((item: any, i: number) => ({
         itemId: item.itemId,
         description: item.description || item.itemName || '',
-        quantity: item.quantity ?? item.qty ?? 0,
-        unitPrice: item.unitPrice ?? item.rate ?? 0,
-        taxAmount: item.taxAmount ?? 0,
+        quantity: item.qty ?? 0,
+        unitPrice: this.calcResult.rows[i].unitPrice,
+        taxAmount: Math.abs(this.calcResult.rows[i].taxAmount),
         uom: item.uom ?? 'Unit',
         salesOrderItemId: item.salesOrderItemId || undefined,
         deliveryNoteItemId: item.deliveryNoteItemId || undefined,

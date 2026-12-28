@@ -19,13 +19,13 @@ import type { ItemDto } from '../../proxy/inventory/models';
 import { CurrencyExchangeService } from '../../proxy/accounting/currency-exchange.service';
 import { TaxCategoryService } from '../../proxy/tax/tax-category.service';
 import { TaxRuleService } from '../../proxy/tax/tax-rule.service';
-import { TaxCalculationService, TaxCalculationResult } from '../../shared/services/tax-calculation.service';
+import { TaxCalculationService, DocumentTotals } from '../../shared/services/tax-calculation.service';
 import { PriceListService } from '../../proxy/inventory/price-list.service';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.directive';
 import { CompanyContextService } from '../../shared/services/company-context.service';
-import { todayLocalDate } from '../../shared/utils/date-defaults.util';
+import { formatLocalDate, todayLocalDate } from '../../shared/utils/date-defaults.util';
 import { ItemPickerComponent } from '../../shared/components/item-picker/item-picker.component';
 import { LinkPickerComponent } from '../../shared/components/link-picker/link-picker.component';
 import { distinctUntilChanged, map, Observable } from 'rxjs';
@@ -70,7 +70,7 @@ export class PurchaseOrderFormComponent implements OnInit {
   taxCategories = signal<any[]>([]);
   selectedTaxRules = signal<any[]>([]);
   selectedTaxCategoryId = signal<string>('');
-  calcResult: TaxCalculationResult = { netTotal: 0, taxLines: [], totalTax: 0, grandTotal: 0 };
+  calcResult: DocumentTotals = this.taxCalc.calculateDocument([], []);
   isLoadingMrItems = signal(false);
   isLoadingSqItems = signal(false);
   supplierQuotations = signal<any[]>([]);
@@ -117,6 +117,7 @@ export class PurchaseOrderFormComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    this.items.valueChanges.subscribe(() => this.recalculateTax());
     this.entityId = this.route.snapshot.paramMap.get('id');
     this.isEditMode = !!this.entityId;
 
@@ -395,33 +396,26 @@ export class PurchaseOrderFormComponent implements OnInit {
     });
   }
 
-  get netTotal(): number {
-    return this.items.controls.reduce((sum, row) => {
-      const g = row as FormGroup;
-      return sum + (g.get('quantity')?.value ?? 0) * (g.get('unitPrice')?.value ?? 0);
-    }, 0);
-  }
-
-  get taxTotal(): number {
-    // Use tax template calculation when available; fall back to per-item taxAmount
-    if (this.selectedTaxRules().length > 0) return this.calcResult.totalTax;
-    return this.items.controls.reduce((sum, row) => {
-      return sum + ((row as FormGroup).get('taxAmount')?.value ?? 0);
-    }, 0);
-  }
-
-  get grandTotal(): number { return this.netTotal + this.taxTotal; }
+  get netTotal(): number { return this.calcResult.netTotal; }
+  get taxTotal(): number { return this.calcResult.totalTax; }
+  get grandTotal(): number { return this.calcResult.grandTotal; }
 
   onTaxCategoryChanged(categoryId: string): void {
     this.selectedTaxCategoryId.set(categoryId);
     if (!categoryId) {
       this.selectedTaxRules.set([]);
+      this.items.controls.forEach(c => c.get('taxAmount')?.setValue(0, { emitEvent: false }));
       this.recalculateTax();
       return;
     }
     this.taxRuleService.getList(categoryId, { skipCount: 0, maxResultCount: 50, sorting: '' })
       .subscribe({
-        next: (res) => { this.selectedTaxRules.set(res.items ?? []); this.recalculateTax(); },
+        next: (res) => {
+          const orderDate: any = this.form.get('orderDate')?.value;
+          this.selectedTaxRules.set(this.taxCalc.getApplicableTaxRules(
+            res.items ?? [], orderDate instanceof Date ? formatLocalDate(orderDate) : orderDate || todayLocalDate()));
+          this.recalculateTax();
+        },
         error: (err: any) => {
           this.selectedTaxRules.set([]);
           this.recalculateTax();
@@ -430,13 +424,14 @@ export class PurchaseOrderFormComponent implements OnInit {
       });
   }
 
+  /** Tax rules, when selected, fill the row tax the order is saved with; otherwise row tax is typed in. */
   recalculateTax(): void {
-    const itemValues = this.items.controls.map(c => ({
-      qty: (c as FormGroup).get('quantity')?.value ?? 0,
-      rate: (c as FormGroup).get('unitPrice')?.value ?? 0,
-      discountPercent: 0,
-    }));
-    this.calcResult = this.taxCalc.calculate(itemValues, this.selectedTaxRules());
+    const rules = this.taxCalc.toTaxRules(this.selectedTaxRules());
+    this.calcResult = this.taxCalc.calculateDocument(this.items.controls, rules);
+    if (rules.length > 0) {
+      this.items.controls.forEach((c, i) =>
+        c.get('taxAmount')?.setValue(this.calcResult.rows[i].taxAmount, { emitEvent: false }));
+    }
   }
 
   /** Load pending items from Material Requests (Purchase type) for this company, optionally filtered to a single MR. */
@@ -541,6 +536,7 @@ export class PurchaseOrderFormComponent implements OnInit {
       if (this.items.length === 0) this.toaster.warn('::PleaseFillAllRequiredFields');
       return;
     }
+    this.recalculateTax();
     const raw = this.form.getRawValue() as any;
     const warehouseId = raw.warehouseId || null;
     const dto = {

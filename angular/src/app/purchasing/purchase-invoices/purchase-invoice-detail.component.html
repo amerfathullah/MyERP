@@ -293,11 +293,12 @@
 
     <div class="card mt-4" style="max-width: 380px; margin-left: auto">
       <div class="card-body text-end">
+        @if ((invoice.discountAmount ?? 0) !== 0) {
+          <p>{{ '::Subtotal' | abpLocalization }}: <strong>{{ getSubtotal() | number:'1.2-2' }}</strong></p>
+          <p class="text-danger">{{ '::AdditionalDiscount' | abpLocalization }}: <strong>{{ -(invoice.discountAmount ?? 0) | number:'1.2-2' }}</strong></p>
+        }
         <p>{{ '::NetTotal' | abpLocalization }}: <strong>{{ invoice.netTotal | number:'1.2-2' }}</strong></p>
         <p>{{ '::Tax' | abpLocalization }}: <strong>{{ invoice.taxAmount | number:'1.2-2' }}</strong></p>
-        @if ($any(invoice).discountAmount > 0) {
-          <p class="text-danger">{{ '::Discount' | abpLocalization }}: <strong>-{{ $any(invoice).discountAmount | number:'1.2-2' }}</strong></p>
-        }
         <hr />
         <p class="fs-5">{{ '::GrandTotal' | abpLocalization }}: <strong>{{ invoice.grandTotal | number:'1.2-2' }}</strong></p>
         @if (isMultiCurrency()) {

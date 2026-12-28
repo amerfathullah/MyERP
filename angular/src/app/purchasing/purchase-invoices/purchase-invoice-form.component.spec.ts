@@ -336,6 +336,67 @@ describe('PurchaseInvoice form DTO mapping', () => {
       expect(comp.calcResult.totalTax).toBe(0);
     });
 
+    it('keeps saved tax and discount when a draft is edited and saved, whatever the default template says', () => {
+      const piServiceMock = {
+        get: vi.fn().mockReturnValue(of({
+          id: 'pi-orig',
+          invoiceNumber: 'PINV-0010',
+          companyId: 'comp-1',
+          supplierId: 'sup-1',
+          currencyCode: 'MYR',
+          issueDate: '2026-12-28',
+          additionalDiscountPercentage: 10,
+          discountAmount: 10,
+          applyDiscountOn: 'NetTotal',
+          items: [{ itemId: 'item-1', description: 'Goods', quantity: 5, unitPrice: 20, taxAmount: 8, uom: 'EA' }],
+        })),
+        update: vi.fn().mockReturnValue(of({})),
+        checkDuplicateSupplierInvoice: vi.fn().mockReturnValue(of({ isDuplicate: false })),
+      };
+      const taxTemplateMock = {
+        getActiveTemplates: vi.fn().mockReturnValue(of([{ id: 'tmpl-b1', isDefault: true, rows: [{ rate: 6, description: 'Input SST 6%' }] }])),
+        getDefault: vi.fn().mockReturnValue(of({ id: 'tmpl-b1', isDefault: true, rows: [{ rate: 6, description: 'Input SST 6%' }] })),
+      };
+      const partyDetailsMock = {
+        getSupplierDetails: vi.fn().mockReturnValue(of({ taxCategoryId: 'tc-b1' })),
+      };
+      const injector = Injector.create({
+        providers: [
+          { provide: FormBuilder, useValue: new FormBuilder() },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'pi-orig' }, queryParams: {} } } },
+          { provide: TaxCalculationService, useValue: new TaxCalculationService() },
+          { provide: PurchaseInvoiceService, useValue: piServiceMock },
+          { provide: SupplierService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+          { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: PaymentTermsTemplateService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn(), warn: vi.fn(), info: vi.fn() } },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+          { provide: PartyDetailsService, useValue: partyDetailsMock },
+          { provide: TaxCategoryService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: TaxRuleService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: TaxChargesTemplateService, useValue: taxTemplateMock },
+          { provide: CurrencyExchangeService, useValue: {} },
+          { provide: PriceListService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new PurchaseInvoiceFormComponent());
+      comp.ngOnInit();
+
+      expect(taxTemplateMock.getDefault).not.toHaveBeenCalled();
+      expect(comp.calcResult).toMatchObject({ subtotal: 100, netTotal: 90, totalTax: 7.2, grandTotal: 97.2 });
+
+      comp.save();
+      expect(piServiceMock.update).toHaveBeenCalledWith('pi-orig', expect.objectContaining({
+        additionalDiscountPercentage: 10,
+        discountAmount: undefined,
+        applyDiscountOn: 'NetTotal',
+        items: [expect.objectContaining({ quantity: 5, unitPrice: 20, taxAmount: 8 })],
+      }));
+    });
+
     it('filters warehouses and reloads tax templates for the current invoice company on company change (PR #70992)', () => {
       const piServiceMock = {
         get: vi.fn().mockReturnValue(of({

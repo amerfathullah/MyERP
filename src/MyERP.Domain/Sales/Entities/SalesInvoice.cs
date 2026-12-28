@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using MyERP.Accounting.DomainServices;
 using MyERP.Core;
+using MyERP.Tax;
 using Volo.Abp;
 using Volo.Abp.Domain.Entities.Auditing;
 using Volo.Abp.MultiTenancy;
@@ -66,6 +67,9 @@ public class SalesInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
     public decimal AdditionalDiscountPercentage { get; set; }
     /// <summary>Fixed discount amount (mutually exclusive with percentage).</summary>
     public decimal DiscountAmount { get; set; }
+
+    /// <summary>"GrandTotal" (default) or "NetTotal" — the total the discount refers to.</summary>
+    public string? ApplyDiscountOn { get; set; }
 
     // Base (company) currency amounts
     public decimal BaseNetTotal { get; set; }
@@ -1374,10 +1378,42 @@ public class SalesInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
         }
     }
 
+    /// <summary>
+    /// Sets the additional discount from a percentage or an amount and refreshes the totals.
+    /// Call it once all rows are in place, because a percentage refers to their total.
+    /// </summary>
+    public void SetDocumentDiscount(decimal percentage, decimal amount, string? applyDiscountOn)
+    {
+        var baseAmount = DocumentDiscount.BaseAmount(
+            _items.Sum(i => i.LineTotal), _items.Sum(i => i.TaxAmount), applyDiscountOn);
+        (AdditionalDiscountPercentage, DiscountAmount) = DocumentDiscount.Resolve(percentage, amount, baseAmount);
+        ApplyDiscountOn = DiscountAmount != 0m ? DocumentDiscount.Normalize(applyDiscountOn) : null;
+        RecalculateTotals();
+    }
+
+    /// <summary>
+    /// Gives a return the discount share of the invoice it reverses, so it credits what was
+    /// actually charged for the returned rows rather than their undiscounted price.
+    /// </summary>
+    public void InheritDocumentDiscount(SalesInvoice original)
+    {
+        var originalBase = DocumentDiscount.BaseAmount(
+            original._items.Sum(i => i.LineTotal), original._items.Sum(i => i.TaxAmount), original.ApplyDiscountOn);
+        if (original.DiscountAmount == 0m || originalBase == 0m) return;
+
+        var baseAmount = DocumentDiscount.BaseAmount(
+            _items.Sum(i => i.LineTotal), _items.Sum(i => i.TaxAmount), original.ApplyDiscountOn);
+        AdditionalDiscountPercentage = original.AdditionalDiscountPercentage;
+        ApplyDiscountOn = original.ApplyDiscountOn;
+        DiscountAmount = Math.Round(
+            baseAmount * original.DiscountAmount / originalBase, 2, MidpointRounding.AwayFromZero);
+        RecalculateTotals();
+    }
+
     public void RecalculateTotals()
     {
-        NetTotal = _items.Sum(i => i.LineTotal);
-        TaxAmount = _items.Sum(i => i.TaxAmount);
+        (NetTotal, TaxAmount) = DocumentDiscount.Apply(
+            _items.Sum(i => i.LineTotal), _items.Sum(i => i.TaxAmount), DiscountAmount, ApplyDiscountOn);
         GrandTotal = NetTotal + TaxAmount;
         BaseNetTotal = NetTotal * ExchangeRate;
         BaseTaxAmount = TaxAmount * ExchangeRate;

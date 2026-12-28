@@ -24372,6 +24372,10 @@ namespace MyERP.Migrations
                     b.Property<decimal>("AmountPaid")
                         .HasColumnType("decimal(18,4)");
 
+                    b.Property<string>("ApplyDiscountOn")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.Property<decimal>("BaseGrandTotal")
                         .HasColumnType("numeric");
 
@@ -30041,6 +30045,10 @@ namespace MyERP.Migrations
 
                     b.Property<decimal>("AmountPaid")
                         .HasColumnType("decimal(18,4)");
+
+                    b.Property<string>("ApplyDiscountOn")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<decimal>("BaseChangeAmount")
                         .HasColumnType("numeric");

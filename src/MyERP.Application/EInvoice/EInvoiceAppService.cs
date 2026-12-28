@@ -343,6 +343,7 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                 Email = customer.Email,
             };
 
+        var netDiscount = InvoiceDocumentBuilder.GetNetDiscount(salesLines, invoice.NetTotal, invoice.DiscountAmount);
         return new EInvoiceDocumentData
         {
             InvoiceNumber = invoice.InvoiceNumber,
@@ -386,9 +387,9 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             NetTotal = invoice.NetTotal,
             TaxAmount = invoice.TaxAmount,
             GrandTotal = invoice.GrandTotal,
-            DiscountAmount = invoice.DiscountAmount,
+            DiscountAmount = netDiscount,
             Lines = salesLines,
-            TaxBreakdown = InvoiceDocumentBuilder.BuildTaxBreakdown(salesLines, invoice.DiscountAmount),
+            TaxBreakdown = InvoiceDocumentBuilder.BuildTaxBreakdown(salesLines, netDiscount, invoice.TaxAmount),
         };
     }
 
@@ -448,6 +449,7 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         var prepaidTotal = Math.Max(0m, invoice.TotalAdvance) + Math.Max(0m, invoice.AmountPaid);
 
         // For purchase: supplier is the seller, company is the buyer
+        var netDiscount = InvoiceDocumentBuilder.GetNetDiscount(purchaseLines, invoice.NetTotal, invoice.DiscountAmount);
         return new EInvoiceDocumentData
         {
             InvoiceNumber = invoice.InvoiceNumber,
@@ -506,9 +508,9 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             NetTotal = invoice.NetTotal,
             TaxAmount = invoice.TaxAmount,
             GrandTotal = invoice.GrandTotal,
-            DiscountAmount = invoice.DiscountAmount,
+            DiscountAmount = netDiscount,
             Lines = purchaseLines,
-            TaxBreakdown = InvoiceDocumentBuilder.BuildTaxBreakdown(purchaseLines, invoice.DiscountAmount),
+            TaxBreakdown = InvoiceDocumentBuilder.BuildTaxBreakdown(purchaseLines, netDiscount, invoice.TaxAmount),
         };
     }
 
@@ -1018,6 +1020,7 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             };
         }).ToList();
 
+        var netDiscount = InvoiceDocumentBuilder.GetNetDiscount(consolidatedLines, invoice.NetTotal, invoice.DiscountAmount);
         var documentData = new EInvoiceDocumentData
         {
             InvoiceNumber = invoice.InvoiceNumber,
@@ -1049,9 +1052,9 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             NetTotal = invoice.NetTotal,
             TaxAmount = invoice.TaxAmount,
             GrandTotal = invoice.GrandTotal,
-            DiscountAmount = invoice.DiscountAmount,
+            DiscountAmount = netDiscount,
             Lines = consolidatedLines,
-            TaxBreakdown = InvoiceDocumentBuilder.BuildTaxBreakdown(consolidatedLines, invoice.DiscountAmount),
+            TaxBreakdown = InvoiceDocumentBuilder.BuildTaxBreakdown(consolidatedLines, netDiscount, invoice.TaxAmount),
         };
 
         var xmlDocument = _documentBuilder.Build(documentData);

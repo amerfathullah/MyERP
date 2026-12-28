@@ -1,6 +1,6 @@
 import { Component, Input, Output, EventEmitter, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ReactiveFormsModule, FormArray, FormBuilder, FormGroup, Validators } from '@angular/forms';
+import { ReactiveFormsModule, FormArray, FormBuilder, FormGroup, Validators, FormControl } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { ItemDetailsService } from '../../../proxy/inventory/item-details.service';
@@ -249,6 +249,7 @@ export class InvoiceItemGridComponent {
       }
       return next;
     });
+    this.rowChanged.emit();
   }
 
   getBlanketOrderInfo(index: number): { orderNumber: string; remainingQty: number } | null {
@@ -427,6 +428,12 @@ export class InvoiceItemGridComponent {
       transactionDate: todayLocalDate(),
     }).subscribe({
       next: (results) => {
+        // A discount from the rule of the item picked before does not carry over
+        if (row.get('pricingRulePercent')?.value && row.get('pricingRulePercent')!.value === row.get('discountPercent')?.value) {
+          row.patchValue({ discountPercent: 0 });
+          this.recalculateRow(index);
+        }
+        row.get('pricingRulePercent')?.setValue(null);
         if (results && results.length > 0) {
           const rule = results[0]; // Highest priority rule (backend returns sorted)
           const patch: any = {};
@@ -443,6 +450,11 @@ export class InvoiceItemGridComponent {
             // Rate type — override price directly
             patch.rate = rule.rate;
             patch.discountPercent = 0;
+          }
+          if (patch.discountPercent > 0) {
+            // Remembered so that saving does not apply the rule on top of itself (the server applies it too)
+            if (!row.get('pricingRulePercent')) row.addControl('pricingRulePercent', new FormControl(null));
+            patch.pricingRulePercent = patch.discountPercent;
           }
           if (Object.keys(patch).length > 0) {
             row.patchValue(patch);

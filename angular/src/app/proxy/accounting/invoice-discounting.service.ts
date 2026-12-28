@@ -50,8 +50,9 @@ export class InvoiceDiscountingService {
       url: `/api/app/invoice-discounting/${id}`,
     },
       { apiName: this.apiName,...config });
+  
 
-
+  
   disburse = (id: string, input: DisburseInvoiceDiscountingDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, InvoiceDiscountingDto>({
       method: 'POST',
@@ -73,29 +74,12 @@ export class InvoiceDiscountingService {
   
 
   
-  getEligibleInvoices = (
-    companyId: string,
-    customerId?: string,
-    fromDate?: string,
-    toDate?: string,
-    minAmount?: number,
-    maxAmount?: number,
-    config?: Partial<Rest.Config>,
-  ) =>
+  getEligibleInvoices = (companyId: string, customerId?: string, fromDate?: string, toDate?: string, minAmount?: number, maxAmount?: number, config?: Partial<Rest.Config>) =>
     this.restService.request<any, InvoiceForDiscountingDto[]>({
       method: 'GET',
       headers: { Accept: 'application/json' },
       url: '/api/app/invoice-discounting/eligible-invoices',
       params: { companyId, customerId, fromDate, toDate, minAmount, maxAmount },
-    },
-      { apiName: this.apiName,...config });
-
-
-  getPartyAccountForSalesInvoice = (salesInvoiceId: string, config?: Partial<Rest.Config>) =>
-    this.restService.request<any, string | null>({
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      url: `/api/app/invoice-discounting/party-account-for-sales-invoice/${salesInvoiceId}`,
     },
       { apiName: this.apiName,...config });
   
@@ -112,6 +96,16 @@ export class InvoiceDiscountingService {
   
 
   
+  getPartyAccountForSalesInvoice = (salesInvoiceId: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, string>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/invoice-discounting/party-account-for-sales-invoice/${salesInvoiceId}`,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
   settle = (id: string, settlementDate?: string, config?: Partial<Rest.Config>) =>
     this.restService.request<any, InvoiceDiscountingDto>({
       method: 'POST',
@@ -120,8 +114,9 @@ export class InvoiceDiscountingService {
       params: { settlementDate },
     },
       { apiName: this.apiName,...config });
+  
 
-
+  
   submit = (id: string, input: SubmitInvoiceDiscountingDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, InvoiceDiscountingDto>({
       method: 'POST',
@@ -130,8 +125,9 @@ export class InvoiceDiscountingService {
       body: input,
     },
       { apiName: this.apiName,...config });
+  
 
-
+  
   update = (id: string, input: CreateInvoiceDiscountingDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, InvoiceDiscountingDto>({
       method: 'PUT',

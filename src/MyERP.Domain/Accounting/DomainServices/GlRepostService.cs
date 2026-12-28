@@ -284,6 +284,7 @@ public class GlRepostService : DomainService
 
         var valueByWarehouse = new Dictionary<Guid, decimal>();
         var stockItemIds = new HashSet<Guid>();
+        var netRateFactor = invoice.GetNetRateFactor();
         foreach (var item in invoice.Items)
         {
             // Service items keep their expense treatment — they never reached the stock ledger.
@@ -293,9 +294,10 @@ public class GlRepostService : DomainService
 
             // Same value the stock ledger was written with: stock qty at the per-stock-unit rate,
             // so GL and the ledger cannot drift apart.
+            var netRate = item.UnitPrice * netRateFactor;
             var ratePerStockUnit = item.ConversionFactor != 0
-                ? item.UnitPrice / item.ConversionFactor
-                : item.UnitPrice;
+                ? netRate / item.ConversionFactor
+                : netRate;
 
             var rejWarehouseId = item.RejectedWarehouseId ?? invoice.RejectedWarehouseId;
             var roundedRejStockQty = Math.Round(Math.Abs(item.RejectedStockQty), 4);

@@ -34,6 +34,16 @@ export class ShareTransferService {
   
 
   
+  createJournalEntry = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, JournalEntryDto>({
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/share-transfer/${id}/journal-entry`,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
   delete = (id: string, config?: Partial<Rest.Config>) =>
     this.restService.request<any, void>({
       method: 'DELETE',
@@ -74,14 +84,6 @@ export class ShareTransferService {
   
 
   
-  createJournalEntry = (id: string, config?: Partial<Rest.Config>) =>
-    this.restService.request<any, JournalEntryDto>({
-      method: 'POST',
-      headers: { Accept: 'application/json' },
-      url: `/api/app/share-transfer/${id}/journal-entry`,
-    },
-      { apiName: this.apiName,...config });
-
   update = (id: string, input: CreateUpdateShareTransferDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, ShareTransferDto>({
       method: 'PUT',

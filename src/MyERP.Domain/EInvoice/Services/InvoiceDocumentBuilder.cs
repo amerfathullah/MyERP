@@ -400,9 +400,14 @@ public class InvoiceDocumentBuilder : ITransientDependency
     /// Aggregates per-line tax figures into document-level LHDN TaxSubtotal breakdowns grouped by
     /// (TaxCategoryCode, TaxRate, TaxExemptionReason).
     /// </summary>
+    /// <param name="documentTaxAmount">
+    /// Tax of the document after its discount. Lines carry tax before the discount, so when given,
+    /// the subtotals are scaled to add up to it, as LHDN requires of TaxTotal.
+    /// </param>
     public static List<EInvoiceTaxBreakdown> BuildTaxBreakdown(
         IEnumerable<EInvoiceLineData> lines,
-        decimal documentDiscountAmount = 0m)
+        decimal documentDiscountAmount = 0m,
+        decimal? documentTaxAmount = null)
     {
         var result = lines
             .GroupBy(l => new
@@ -424,6 +429,20 @@ public class InvoiceDocumentBuilder : ITransientDependency
         if (documentDiscountAmount != 0m && result.Count > 0)
         {
             result[0].TaxableAmount = Math.Max(0m, result[0].TaxableAmount - Math.Abs(documentDiscountAmount));
+        }
+
+        var lineTax = result.Sum(b => b.TaxAmount);
+        if (documentDiscountAmount != 0m && documentTaxAmount.HasValue && lineTax != 0m)
+        {
+            var remaining = Math.Abs(documentTaxAmount.Value);
+            var taxed = result.Where(b => b.TaxAmount != 0m).ToList();
+            var ratio = remaining / lineTax;
+            foreach (var bucket in taxed.SkipLast(1))
+            {
+                bucket.TaxAmount = Math.Round(bucket.TaxAmount * ratio, 2, MidpointRounding.AwayFromZero);
+                remaining -= bucket.TaxAmount;
+            }
+            taxed[^1].TaxAmount = remaining;
         }
 
         return result;
@@ -678,6 +697,13 @@ public class InvoiceDocumentBuilder : ITransientDependency
 
         return taxTotal;
     }
+
+    /// <summary>
+    /// The document discount as LHDN sees it: what separates the line totals from the net total. A
+    /// discount on the grand total also covers tax, so it is larger than its effect on the net.
+    /// </summary>
+    public static decimal GetNetDiscount(IEnumerable<EInvoiceLineData> lines, decimal netTotal, decimal discountAmount)
+        => discountAmount == 0m ? 0m : Math.Max(0m, Math.Abs(lines.Sum(l => l.LineTotal)) - Math.Abs(netTotal));
 
     private XElement BuildLegalMonetaryTotal(EInvoiceDocumentData data)
     {

@@ -1,11 +1,11 @@
 import type { EntityDto, FullAuditedEntityDto, PagedAndSortedResultRequestDto } from '@abp/ng.core';
+import type { ShippingRuleType } from './shipping-rule-type.enum';
 import type { CouponType } from './coupon-type.enum';
 import type { PricingRuleApplyOn } from './pricing-rule-apply-on.enum';
 import type { PricingRuleType } from './pricing-rule-type.enum';
 import type { ProformaInvoiceBasis } from './proforma-invoice-basis.enum';
 import type { EInvoiceDocumentType } from './einvoice-document-type.enum';
 import type { ShippingCalculationMode } from './shipping-calculation-mode.enum';
-import type { ShippingRuleType } from './shipping-rule-type.enum';
 import type { PartySpecificItemPartyType } from './party-specific-item-party-type.enum';
 import type { PartySpecificItemRestrictBasedOn } from './party-specific-item-restrict-based-on.enum';
 import type { PromotionalSchemeApplicableFor } from './promotional-scheme-applicable-for.enum';
@@ -111,12 +111,28 @@ export interface BlanketOrderLinkedOrderDto {
   blanketQty?: number;
 }
 
-export interface CreatedBlanketChildOrderDto {
-  orderId?: string;
-  orderNumber?: string;
-  orderType?: string;
-  itemCount?: number;
-  grandTotal?: number;
+export interface CalculateShippingRuleInput {
+  ruleId?: string;
+  value?: number;
+  countryCode?: string | null;
+  conversionRate?: number;
+  expectedRuleType?: ShippingRuleType | null;
+  hasStockOrAssetItems?: boolean;
+}
+
+export interface CalculatedShippingChargeDto {
+  ruleId?: string;
+  label?: string;
+  ruleType?: string;
+  accountId?: string;
+  costCenterId?: string | null;
+  projectId?: string | null;
+  companyCurrencyAmount?: number;
+  documentCurrencyAmount?: number;
+  conversionRate?: number;
+  addDeductTax?: string | null;
+  category?: string;
+  applied?: boolean;
 }
 
 export interface CouponCodeDto extends EntityDto<string> {
@@ -137,24 +153,6 @@ export interface CouponCodeDto extends EntityDto<string> {
   description?: string | null;
 }
 
-export interface GetCouponCodeListDto extends PagedAndSortedResultRequestDto {
-  companyId?: string | null;
-  filter?: string | null;
-  couponType?: CouponType | null;
-  isEnabled?: boolean | null;
-}
-
-export interface UpdateCouponCodeDto {
-  couponName?: string;
-  pricingRuleId?: string;
-  maximumUse?: number;
-  maximumUsePerCustomer?: number;
-  validFrom?: string | null;
-  validUpto?: string | null;
-  customerId?: string | null;
-  description?: string | null;
-}
-
 export interface CouponValidationResultDto {
   isValid?: boolean;
   couponCode?: string;
@@ -167,17 +165,6 @@ export interface CouponValidationResultDto {
 
 export interface CreateBlanketOrderDto {
   companyId?: string;
-  orderType?: string;
-  partyId?: string;
-  partyName?: string | null;
-  fromDate?: string;
-  toDate?: string;
-  currency?: string | null;
-  exchangeRate?: number;
-  items?: CreateBlanketOrderItemDto[];
-}
-
-export interface UpdateBlanketOrderDto {
   orderType?: string;
   partyId?: string;
   partyName?: string | null;
@@ -519,7 +506,6 @@ export interface CreateSalesInvoiceDto {
   warehouseId?: string | null;
   isPos?: boolean;
   isConsolidated?: boolean;
-  isDiscounted?: boolean;
   consolidatedSalesInvoiceId?: string | null;
   buyerTin?: string | null;
   supplierTin?: string | null;
@@ -577,6 +563,7 @@ export interface CreateSalesOrderDto {
   commissionRate?: number;
   totalCommission?: number;
   shippingCountry?: string | null;
+  shippingRuleId?: string | null;
   couponCode?: string | null;
   loyaltyPointsToRedeem?: number;
   salesTeam?: SalesTeamAllocationInputDto[] | null;
@@ -649,50 +636,6 @@ export interface CreateShippingRuleDto {
   countries?: string[];
 }
 
-export interface UpdateShippingRuleDto {
-  label?: string;
-  accountId?: string;
-  costCenterId?: string | null;
-  projectId?: string | null;
-  calculationMode?: ShippingCalculationMode;
-  ruleType?: ShippingRuleType;
-  fixedAmount?: number;
-  isEnabled?: boolean;
-  conditions?: ShippingConditionDto[];
-  countries?: string[];
-}
-
-export interface GetShippingRuleListDto extends PagedAndSortedResultRequestDto {
-  companyId?: string | null;
-  filter?: string | null;
-  ruleType?: ShippingRuleType | null;
-  isEnabled?: boolean | null;
-}
-
-export interface CalculateShippingRuleInput {
-  ruleId?: string;
-  value?: number;
-  countryCode?: string | null;
-  conversionRate?: number;
-  expectedRuleType?: ShippingRuleType | null;
-  hasStockOrAssetItems?: boolean;
-}
-
-export interface CalculatedShippingChargeDto {
-  ruleId?: string;
-  label?: string;
-  ruleType?: string;
-  accountId?: string;
-  costCenterId?: string | null;
-  projectId?: string | null;
-  companyCurrencyAmount?: number;
-  documentCurrencyAmount?: number;
-  conversionRate?: number;
-  addDeductTax?: string | null;
-  category?: string;
-  applied?: boolean;
-}
-
 export interface CreateSubscriptionDto {
   companyId?: string;
   partyId?: string;
@@ -709,17 +652,6 @@ export interface CreateSubscriptionDto {
   trialPeriodDays?: number;
   cancelAtPeriodEnd?: boolean;
   plans?: CreateSubscriptionPlanDto[];
-}
-
-export interface UpdateSubscriptionDto {
-  endDate?: string | null;
-  followCalendarMonths?: boolean;
-  isPrepaid?: boolean;
-  daysUntilDue?: number;
-  cancelAfterGraceDays?: number;
-  trialPeriodDays?: number;
-  cancelAtPeriodEnd?: boolean;
-  plans?: CreateSubscriptionPlanDto[] | null;
 }
 
 export interface CreateSubscriptionPlanDto {
@@ -755,7 +687,6 @@ export interface CreateUpdateCustomerDto {
   customerGroupId?: string | null;
   territoryId?: string | null;
   loyaltyProgramId?: string | null;
-  loyaltyProgramTier?: string | null;
   defaultPaymentTermsTemplateId?: string | null;
   defaultPriceListId?: string | null;
   restrictToCompanies?: boolean;
@@ -845,6 +776,14 @@ export interface CreateUpdateSalesPartnerTypeDto {
   partnerTypeName: string;
   description?: string | null;
   isActive?: boolean;
+}
+
+export interface CreatedBlanketChildOrderDto {
+  orderId?: string;
+  orderNumber?: string;
+  orderType?: string;
+  itemCount?: number;
+  grandTotal?: number;
 }
 
 export interface CustomerAcquisitionAndLoyaltyInputDto {
@@ -994,6 +933,20 @@ export interface CustomerLedgerSummaryRowDto {
   closingBalance?: number;
   drOrCr?: string;
   currency?: string;
+}
+
+export interface CustomerLoyaltyDetailsDto {
+  isEnrolled?: boolean;
+  customerId?: string;
+  programId?: string | null;
+  programName?: string | null;
+  currentTier?: string | null;
+  availablePoints?: number;
+  totalSpent?: number;
+  conversionFactor?: number;
+  redemptionFactor?: number;
+  redemptionValue?: number;
+  wasAutoMatched?: boolean;
 }
 
 export interface CustomerMetricDto {
@@ -1420,20 +1373,6 @@ export interface GeneratedInvoiceDto {
   periodEnd?: string | null;
 }
 
-export interface SubscriptionInvoiceListItemDto {
-  id?: string;
-  invoiceNumber?: string;
-  invoiceType?: string;
-  issueDate?: string;
-  dueDate?: string | null;
-  fromDate?: string | null;
-  toDate?: string | null;
-  grandTotal?: number;
-  outstandingAmount?: number;
-  status?: number;
-  isReturn?: boolean;
-}
-
 export interface GetActiveBlanketOrdersInput {
   companyId?: string;
   orderType?: string;
@@ -1446,6 +1385,13 @@ export interface GetActiveBlanketOrdersInput {
   filter?: string | null;
   skipCount?: number;
   maxResultCount?: number | null;
+}
+
+export interface GetCouponCodeListDto extends PagedAndSortedResultRequestDto {
+  companyId?: string | null;
+  filter?: string | null;
+  couponType?: CouponType | null;
+  isEnabled?: boolean | null;
 }
 
 export interface GetCustomerListDto extends PagedAndSortedResultRequestDto {
@@ -1596,6 +1542,13 @@ export interface GetSalesPersonWiseTransactionSummaryInput {
   itemGroupId?: string | null;
   itemCode?: string | null;
   showReturnEntries?: boolean;
+}
+
+export interface GetShippingRuleListDto extends PagedAndSortedResultRequestDto {
+  companyId?: string | null;
+  filter?: string | null;
+  ruleType?: ShippingRuleType | null;
+  isEnabled?: boolean | null;
 }
 
 export interface GetTerritoryTargetVarianceInput {
@@ -1859,20 +1812,6 @@ export interface LostQuotationsSummaryDto {
   totalLostQuotations?: number;
   totalLostValue?: number;
   currency?: string;
-}
-
-export interface CustomerLoyaltyDetailsDto {
-  isEnrolled?: boolean;
-  customerId?: string;
-  programId?: string | null;
-  programName?: string | null;
-  currentTier?: string | null;
-  availablePoints?: number;
-  totalSpent?: number;
-  conversionFactor?: number;
-  redemptionFactor?: number;
-  redemptionValue?: number;
-  wasAutoMatched?: boolean;
 }
 
 export interface LoyaltyBalanceDto {
@@ -2703,6 +2642,7 @@ export interface SalesInvoiceDto extends FullAuditedEntityDto<string> {
   netTotal?: number;
   additionalDiscountPercentage?: number;
   discountAmount?: number;
+  applyDiscountOn?: string | null;
   taxAmount?: number;
   grandTotal?: number;
   amountPaid?: number;
@@ -3432,6 +3372,20 @@ export interface SubscriptionDto extends EntityDto<string> {
   finalProratedInvoice?: GeneratedInvoiceDto | null;
 }
 
+export interface SubscriptionInvoiceListItemDto {
+  id?: string;
+  invoiceNumber?: string;
+  invoiceType?: string;
+  issueDate?: string;
+  dueDate?: string | null;
+  fromDate?: string | null;
+  toDate?: string | null;
+  grandTotal?: number;
+  outstandingAmount?: number;
+  status?: number;
+  isReturn?: boolean;
+}
+
 export interface SubscriptionPlanDto {
   id?: string;
   itemId?: string;
@@ -3510,6 +3464,28 @@ export interface UnbilledOrderItemDto {
   salesOrderItemId?: string;
 }
 
+export interface UpdateBlanketOrderDto {
+  orderType?: string;
+  partyId?: string;
+  partyName?: string | null;
+  fromDate?: string;
+  toDate?: string;
+  currency?: string | null;
+  exchangeRate?: number;
+  items?: CreateBlanketOrderItemDto[];
+}
+
+export interface UpdateCouponCodeDto {
+  couponName?: string;
+  pricingRuleId?: string;
+  maximumUse?: number;
+  maximumUsePerCustomer?: number;
+  validFrom?: string | null;
+  validUpto?: string | null;
+  customerId?: string | null;
+  description?: string | null;
+}
+
 export interface UpdateDunningDto extends CreateDunningDto {
 }
 
@@ -3536,6 +3512,30 @@ export interface UpdateSalesPersonDto {
   isGroup?: boolean;
   employeeId?: string | null;
   commissionRate?: number;
+}
+
+export interface UpdateShippingRuleDto {
+  label?: string;
+  accountId?: string;
+  costCenterId?: string | null;
+  projectId?: string | null;
+  calculationMode?: ShippingCalculationMode;
+  ruleType?: ShippingRuleType;
+  fixedAmount?: number;
+  isEnabled?: boolean;
+  conditions?: ShippingConditionDto[];
+  countries?: string[];
+}
+
+export interface UpdateSubscriptionDto {
+  endDate?: string | null;
+  followCalendarMonths?: boolean;
+  isPrepaid?: boolean;
+  daysUntilDue?: number;
+  cancelAfterGraceDays?: number;
+  trialPeriodDays?: number;
+  cancelAtPeriodEnd?: boolean;
+  plans?: CreateSubscriptionPlanDto[] | null;
 }
 
 export interface OrderReceiptDto {

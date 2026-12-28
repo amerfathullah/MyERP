@@ -1,10 +1,4 @@
-import type {
-  CreateWarrantyClaimDto,
-  GetWarrantyClaimListDto,
-  UpdateWarrantyClaimDto,
-  WarrantyClaimDto,
-  WarrantyClaimSerialDefaultsDto,
-} from './models';
+import type { CreateWarrantyClaimDto, GetWarrantyClaimListDto, UpdateWarrantyClaimDto, WarrantyClaimDto, WarrantyClaimSerialDefaultsDto } from './models';
 import { RestService, Rest } from '@abp/ng.core';
 import type { PagedResultDto } from '@abp/ng.core';
 import { Injectable, inject } from '@angular/core';
@@ -92,8 +86,8 @@ export class WarrantyClaimService {
     this.restService.request<any, WarrantyClaimSerialDefaultsDto>({
       method: 'GET',
       headers: { Accept: 'application/json' },
-      url: `/api/app/warranty-claim/serial-no-defaults/${serialNoId}`,
-      params: { customerId, complaintDate },
+      url: '/api/app/warranty-claim/serial-no-defaults',
+      params: { serialNoId, customerId, complaintDate },
     },
       { apiName: this.apiName,...config });
   

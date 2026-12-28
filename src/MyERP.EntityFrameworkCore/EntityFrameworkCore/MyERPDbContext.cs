@@ -1271,6 +1271,7 @@ public class MyERPDbContext :
             b.Property(x => x.CurrencyCode).IsRequired().HasMaxLength(SalesInvoiceConsts.MaxCurrencyCodeLength);
             b.Property(x => x.NetTotal).HasColumnType("decimal(18,4)");
             b.Property(x => x.TaxAmount).HasColumnType("decimal(18,4)");
+            b.Property(x => x.ApplyDiscountOn).HasMaxLength(DocumentDiscount.MaxApplyOnLength);
             b.Property(x => x.GrandTotal).HasColumnType("decimal(18,4)");
             b.Property(x => x.AmountPaid).HasColumnType("decimal(18,4)");
             b.Property(x => x.TotalAdvance).HasColumnType("decimal(18,4)");
@@ -1432,6 +1433,7 @@ public class MyERPDbContext :
             b.Property(x => x.UseTransactionDateExchangeRate);
             b.Property(x => x.NetTotal).HasColumnType("decimal(18,4)");
             b.Property(x => x.TaxAmount).HasColumnType("decimal(18,4)");
+            b.Property(x => x.ApplyDiscountOn).HasMaxLength(DocumentDiscount.MaxApplyOnLength);
             b.Property(x => x.GrandTotal).HasColumnType("decimal(18,4)");
             b.Property(x => x.AmountPaid).HasColumnType("decimal(18,4)");
             b.Property(x => x.TotalAdvance).HasColumnType("decimal(18,4)");

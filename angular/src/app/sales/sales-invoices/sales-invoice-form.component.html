@@ -293,15 +293,15 @@
     <div class="card mb-4">
       <div class="card-header d-flex justify-content-between align-items-center">
         <h5 class="card-title mb-0"><i class="fa fa-tag me-2"></i>{{ '::AdditionalDiscount' | abpLocalization }}</h5>
-        @if (discountAmount() > 0) {
-          <span class="badge bg-success">-{{ discountAmount() | number:'1.2-2' }}</span>
+        @if (discountAmount() !== 0) {
+          <span class="badge bg-success">{{ -discountAmount() | number:'1.2-2' }}</span>
         }
       </div>
       <div class="card-body">
         <div class="row g-3">
           <div class="col-12 col-md-3">
             <label class="form-label">{{ '::ApplyDiscountOn' | abpLocalization }}</label>
-            <select class="form-select" [(ngModel)]="discountOn" [ngModelOptions]="{standalone: true}" (change)="onDiscountChanged()">
+            <select class="form-select" [(ngModel)]="discountOn" [ngModelOptions]="{standalone: true}" [disabled]="!!form.get('isReturn')?.value" (change)="onDiscountChanged()">
               <option value="GrandTotal">{{ '::GrandTotal' | abpLocalization }}</option>
               <option value="NetTotal">{{ '::NetTotal' | abpLocalization }}</option>
             </select>
@@ -309,14 +309,14 @@
           <div class="col-12 col-md-3">
             <label class="form-label">{{ '::DiscountPercent' | abpLocalization }}</label>
             <div class="input-group">
-              <input type="number" class="form-control" [(ngModel)]="discountPercent" [ngModelOptions]="{standalone: true}"
+              <input type="number" class="form-control" [(ngModel)]="discountPercent" [ngModelOptions]="{standalone: true}" [disabled]="!!form.get('isReturn')?.value"
                      (change)="onDiscountPercentChanged()" min="0" max="100" step="0.01">
               <span class="input-group-text">%</span>
             </div>
           </div>
           <div class="col-12 col-md-3">
             <label class="form-label">{{ '::DiscountAmount' | abpLocalization }}</label>
-            <input type="number" class="form-control" [value]="discountAmount()" (change)="onDiscountAmountChanged($any($event.target).value)"
+            <input type="number" class="form-control" [value]="discountAmount()" [disabled]="!!form.get('isReturn')?.value" (change)="onDiscountAmountChanged($any($event.target).value)"
                    min="0" step="0.01">
           </div>
         </div>
@@ -390,9 +390,9 @@
           <div class="col-12 col-md-6 mb-3">
             <label class="form-label">{{ '::TaxTemplate' | abpLocalization }}</label>
             <select class="form-select" (change)="onTaxTemplateChanged($any($event.target).value)">
-              <option value="">— {{ '::SelectTemplate' | abpLocalization }} —</option>
+              <option value="" [selected]="!selectedTaxTemplateId()">— {{ '::SelectTemplate' | abpLocalization }} —</option>
               @for (tmpl of taxTemplates(); track tmpl.id) {
-                <option [value]="tmpl.id" [selected]="tmpl.isDefault">{{ tmpl.name }}</option>
+                <option [value]="tmpl.id" [selected]="tmpl.id === selectedTaxTemplateId()">{{ tmpl.name }}</option>
               }
             </select>
             <small class="form-text text-muted">Auto-populates tax rows from saved template</small>
@@ -419,7 +419,7 @@
                 </tr>
               </thead>
               <tbody>
-                @for (tax of calcResult.taxLines; track tax.taxName) {
+                @for (tax of calcResult.taxLines; track $index) {
                   <tr>
                     <td>{{ tax.taxName }}</td>
                     <td class="text-end">{{ tax.rate | number:'1.2-2' }}</td>
@@ -477,20 +477,30 @@
     <div class="card mb-4">
       <div class="card-body">
         <div class="d-flex flex-column align-items-end gap-2">
+          @if (discountAmount() !== 0) {
+            <div class="d-flex justify-content-between" style="width: 260px">
+              <small class="text-muted">{{ '::Subtotal' | abpLocalization }}</small>
+              <span class="font-monospace">{{ calcResult.subtotal | number:'1.2-2' }}</span>
+            </div>
+            <div class="d-flex justify-content-between text-danger" style="width: 260px">
+              <small>{{ '::AdditionalDiscount' | abpLocalization }} ({{ (discountOn === 'NetTotal' ? '::NetTotal' : '::GrandTotal') | abpLocalization }})</small>
+              <span class="font-monospace">{{ -discountAmount() | number:'1.2-2' }}</span>
+            </div>
+          }
           <div class="d-flex justify-content-between" style="width: 260px">
             <small class="text-muted">{{ '::NetTotal' | abpLocalization }}</small>
             <span class="font-monospace fw-medium">{{ calcResult.netTotal | number:'1.2-2' }}</span>
           </div>
-          @if (discountAmount() > 0) {
-            <div class="d-flex justify-content-between text-danger" style="width: 260px">
-              <small>{{ '::Discount' | abpLocalization }}</small>
-              <span class="font-monospace">-{{ discountAmount() | number:'1.2-2' }}</span>
-            </div>
-          }
-          @for (tax of calcResult.taxLines; track tax.taxName) {
+          @for (tax of calcResult.taxLines; track $index) {
             <div class="d-flex justify-content-between" style="width: 260px">
               <small class="text-muted">{{ tax.taxName }} ({{ tax.rate }}%)</small>
               <span class="font-monospace">{{ tax.taxAmount | number:'1.2-2' }}</span>
+            </div>
+          }
+          @if (calcResult.taxLines.length === 0 && calcResult.totalTax !== 0) {
+            <div class="d-flex justify-content-between" style="width: 260px">
+              <small class="text-muted">{{ '::Tax' | abpLocalization }}</small>
+              <span class="font-monospace">{{ calcResult.totalTax | number:'1.2-2' }}</span>
             </div>
           }
           <div class="d-flex justify-content-between border-top pt-2 mt-2" style="width: 260px">

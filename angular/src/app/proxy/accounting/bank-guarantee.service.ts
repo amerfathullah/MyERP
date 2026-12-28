@@ -1,5 +1,5 @@
-import type { BankGuaranteeDto, BankGuaranteeVoucherDetailsDto, CreateUpdateBankGuaranteeDto, GetBankGuaranteeListInput } from './models';
 import type { BankGuaranteeType } from './bank-guarantee-type.enum';
+import type { BankGuaranteeDto, BankGuaranteeVoucherDetailsDto, CreateUpdateBankGuaranteeDto, GetBankGuaranteeListInput } from './models';
 import { RestService, Rest } from '@abp/ng.core';
 import type { PagedResultDto } from '@abp/ng.core';
 import { Injectable, inject } from '@angular/core';
@@ -58,20 +58,12 @@ export class BankGuaranteeService {
       method: 'GET',
       headers: { Accept: 'application/json' },
       url: '/api/app/bank-guarantee',
-      params: {
-        companyId: input.companyId,
-        bgType: input.bgType,
-        filter: input.filter,
-        status: input.status,
-        fromDate: input.fromDate,
-        toDate: input.toDate,
-        sorting: input.sorting,
-        skipCount: input.skipCount,
-        maxResultCount: input.maxResultCount,
-      },
+      params: { bgType: input.bgType, companyId: input.companyId, filter: input.filter, status: input.status, fromDate: input.fromDate, toDate: input.toDate, sorting: input.sorting, skipCount: input.skipCount, maxResultCount: input.maxResultCount },
     },
       { apiName: this.apiName,...config });
+  
 
+  
   getVoucherDetails = (bgType: BankGuaranteeType, referenceDocId: string, config?: Partial<Rest.Config>) =>
     this.restService.request<any, BankGuaranteeVoucherDetailsDto>({
       method: 'GET',

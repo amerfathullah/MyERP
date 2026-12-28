@@ -945,8 +945,10 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
 
         foreach (var item in input.Items)
         {
+            // Row tax arrives as a magnitude; a return gives tax back.
+            var rowTax = invoice.IsReturn ? -Math.Abs(item.TaxAmount) : item.TaxAmount;
             invoice.AddItem(
-                item.ItemId, item.Description, item.Quantity, item.UnitPrice, item.TaxAmount, item.Uom,
+                item.ItemId, item.Description, item.Quantity, item.UnitPrice, rowTax, item.Uom,
                 item.WarehouseId, item.ReceivedQty, item.RejectedQty, item.RejectedWarehouseId);
             var added = invoice.Items.Last();
             added.FromWarehouseId = item.FromWarehouseId;
@@ -994,6 +996,11 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
 
         // Per ERPNext PR #68338 (commit 3496853eae): clear stale ReceivedQty/RejectedQty when UpdateStock is off
         invoice.ResetReceiptQty();
+
+        if (!invoice.IsReturn)
+            invoice.SetDocumentDiscount(input.AdditionalDiscountPercentage, input.DiscountAmount, input.ApplyDiscountOn);
+        else if (returnAgainstPi != null)
+            invoice.InheritDocumentDiscount(returnAgainstPi);
 
         await PopulateMissingItemClassificationCodesAsync(invoice);
 
@@ -1296,8 +1303,10 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
                 ? input.RejectedWarehouseId
                 : (item.RejectedWarehouseId ?? input.RejectedWarehouseId);
 
+            // Row tax arrives as a magnitude; a return gives tax back.
+            var rowTax = invoice.IsReturn ? -Math.Abs(item.TaxAmount) : item.TaxAmount;
             invoice.AddItem(
-                item.ItemId, item.Description, item.Quantity, item.UnitPrice, item.TaxAmount, item.Uom,
+                item.ItemId, item.Description, item.Quantity, item.UnitPrice, rowTax, item.Uom,
                 effectiveRowWarehouseId, item.ReceivedQty, item.RejectedQty, effectiveRowRejectedWarehouseId);
             var added = invoice.Items.Last();
             added.FromWarehouseId = item.FromWarehouseId;
@@ -1322,6 +1331,16 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
 
         // Per ERPNext PR #68338 (commit 3496853eae): clear stale ReceivedQty/RejectedQty when UpdateStock is turned off
         invoice.ResetReceiptQty();
+
+        if (!invoice.IsReturn)
+        {
+            invoice.SetDocumentDiscount(input.AdditionalDiscountPercentage, input.DiscountAmount, input.ApplyDiscountOn);
+        }
+        else if (invoice.ReturnAgainstId.HasValue
+                 && await _repository.FindAsync(invoice.ReturnAgainstId.Value) is { } returnAgainstPi)
+        {
+            invoice.InheritDocumentDiscount(returnAgainstPi);
+        }
 
         await PopulateMissingItemClassificationCodesAsync(invoice);
 
@@ -1491,18 +1510,10 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
             }
 
             var taxRecalcService = LazyServiceProvider.LazyGetRequiredService<TransactionTaxRecalculationService>();
-            var netForDiscount = invoice.Items.Sum(i => i.LineTotal);
-            var discountAmt = invoice.DiscountAmount;
-            if (discountAmt > 0 && netForDiscount > 0 && invoice.AdditionalDiscountPercentage == 0)
-            {
-                // Per ERPNext PR #47806: calculate discount percentage if discount amount is specified
-                invoice.AdditionalDiscountPercentage = Math.Round(discountAmt / netForDiscount * 100m, 4);
-            }
-            else if (invoice.AdditionalDiscountPercentage > 0 && discountAmt == 0)
-            {
-                discountAmt = Math.Round(netForDiscount * invoice.AdditionalDiscountPercentage / 100m, 2);
-                invoice.DiscountAmount = discountAmt;
-            }
+            // Fill in whichever of percentage / amount is missing (ERPNext PR #47806)
+            if (!invoice.IsReturn && (invoice.AdditionalDiscountPercentage != 0) != (invoice.DiscountAmount != 0))
+                invoice.SetDocumentDiscount(invoice.AdditionalDiscountPercentage, invoice.DiscountAmount, invoice.ApplyDiscountOn);
+
             var totals = await taxRecalcService.RecalculateAsync(new TaxRecalculationInput
             {
                 DocumentType = "PurchaseInvoice",
@@ -1517,6 +1528,7 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
                         ItemId = i.ItemId,
                         Quantity = i.BilledQuantity,
                         UnitPrice = i.UnitPrice,
+                        TaxAmount = i.TaxAmount,
                         ConversionFactor = i.ConversionFactor,
                         RejectedQty = i.RejectedQty,
                         BillsRejectedQuantity = i.BillsRejectedQuantity,
@@ -1524,27 +1536,15 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
                     };
                 }).ToList(),
                 ExchangeRate = invoice.ExchangeRate,
-                DiscountAmount = discountAmt,
+                DiscountAmount = invoice.DiscountAmount,
+                IsDiscountOnGrandTotal = !Tax.DocumentDiscount.IsOnNetTotal(invoice.ApplyDiscountOn),
             });
             invoice.NetTotal = totals.NetTotal;
             invoice.BaseNetTotal = totals.BaseNetTotal;
-            var itemTaxTotal = invoice.Items.Sum(i => i.TaxAmount);
-            if (totals.TaxAmount == 0m && itemTaxTotal != 0m)
-            {
-                var rate = invoice.ExchangeRate > 0m ? invoice.ExchangeRate : 1m;
-                var baseItemTax = Math.Round(itemTaxTotal * rate, 2, MidpointRounding.AwayFromZero);
-                invoice.TaxAmount = itemTaxTotal;
-                invoice.GrandTotal = totals.GrandTotal + itemTaxTotal;
-                invoice.BaseTaxAmount = baseItemTax;
-                invoice.BaseGrandTotal = totals.BaseGrandTotal + baseItemTax;
-            }
-            else
-            {
-                invoice.TaxAmount = totals.TaxAmount;
-                invoice.GrandTotal = totals.GrandTotal;
-                invoice.BaseTaxAmount = totals.BaseTaxAmount;
-                invoice.BaseGrandTotal = totals.BaseGrandTotal;
-            }
+            invoice.TaxAmount = totals.TaxAmount;
+            invoice.GrandTotal = totals.GrandTotal;
+            invoice.BaseTaxAmount = totals.BaseTaxAmount;
+            invoice.BaseGrandTotal = totals.BaseGrandTotal;
         }
 
         // Validate payment schedule integrity before submit
@@ -1881,6 +1881,7 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
                 var ratePerStockUnit = originalItem != null
                     ? (originalItem.ConversionFactor != 0 ? originalItem.UnitPrice / originalItem.ConversionFactor : originalItem.UnitPrice)
                     : (item.ConversionFactor != 0 ? item.UnitPrice / item.ConversionFactor : item.UnitPrice);
+                ratePerStockUnit *= (originalItem != null ? originalPi! : invoice).GetNetRateFactor();
 
                 if (invoice.IsReturn)
                 {
@@ -2443,6 +2444,7 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
                 var ratePerStockUnit = originalItem != null
                     ? (originalItem.ConversionFactor != 0 ? originalItem.UnitPrice / originalItem.ConversionFactor : originalItem.UnitPrice)
                     : (item.ConversionFactor != 0 ? item.UnitPrice / item.ConversionFactor : item.UnitPrice);
+                ratePerStockUnit *= (originalItem != null ? originalPi! : invoice).GetNetRateFactor();
 
                 if (invoice.IsReturn)
                 {
@@ -2815,6 +2817,7 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
         amended.OriginalInvoiceUuid = original.OriginalInvoiceUuid;
         amended.AdditionalDiscountPercentage = original.AdditionalDiscountPercentage;
         amended.DiscountAmount = original.DiscountAmount;
+        amended.ApplyDiscountOn = original.ApplyDiscountOn;
 
         foreach (var item in original.Items)
         {

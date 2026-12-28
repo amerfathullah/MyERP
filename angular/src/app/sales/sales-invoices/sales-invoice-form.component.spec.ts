@@ -279,7 +279,7 @@ describe('SalesInvoice form calculations', () => {
         id: 'tmpl-1',
         name: 'SST 8%',
         isDefault: true,
-        rows: [{ id: 'row-1', rate: 8, description: 'Service Tax 8%', chargeType: 0 }],
+        rows: [{ id: 'row-1', rate: 8, description: 'Service Tax 8%', chargeType: 'On Net Total' }],
       };
       const taxTemplateMock = {
         getActiveTemplates: vi.fn().mockReturnValue(of([tmpl])),
@@ -467,7 +467,7 @@ describe('SalesInvoice form calculations', () => {
           { provide: PartyDetailsService, useValue: { getCustomerDetails: vi.fn().mockReturnValue(of({})) } },
           { provide: TaxCategoryService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
           { provide: TaxRuleService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
-          { provide: TaxChargesTemplateService, useValue: { getActiveTemplates: vi.fn().mockReturnValue(of([])), getDefault: vi.fn().mockReturnValue(of(null)) } },
+          { provide: TaxChargesTemplateService, useValue: { getActiveTemplates: vi.fn().mockReturnValue(of([])), getDefault: vi.fn().mockReturnValue(of({ id: 'tmpl-1', rows: [{ rate: 6 }] })) } },
           { provide: PriceListService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
           { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn(), warn: vi.fn(), info: vi.fn() } },
           { provide: LocalizationService, useValue: { instant: (k: string) => k } },
@@ -480,6 +480,8 @@ describe('SalesInvoice form calculations', () => {
       expect(comp.items.length).toBe(1);
       expect(comp.items.at(0).get('salesOrderItemId')?.value).toBeNull();
       expect(comp.items.at(0).get('deliveryNoteItemId')?.value).toBeNull();
+      // The source was not taxed, so its copy is not either
+      expect(comp.calcResult.grandTotal).toBe(200);
     });
 
     it('uses rounded total when computing automatic write-off amount (commit f2219cf5b9)', () => {

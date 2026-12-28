@@ -511,6 +511,7 @@ public class AccountingRuleEngine : DomainService
 
             case AccountSource.TaxPayable:
                 return rule.FixedAccountId
+                    ?? company.DefaultTaxPayableAccountId
                     ?? throw new BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
                         .WithData("ruleName", rule.Name + " (no tax account configured)");
 

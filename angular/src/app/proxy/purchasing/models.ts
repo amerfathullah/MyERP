@@ -108,6 +108,9 @@ export interface CreatePurchaseInvoiceDto {
   warehouseId?: string | null;
   rejectedWarehouseId?: string | null;
   updateBilledAmountInPurchaseOrder?: boolean;
+  additionalDiscountPercentage?: number;
+  discountAmount?: number;
+  applyDiscountOn?: string | null;
   items: CreatePurchaseInvoiceItemDto[];
 }
 
@@ -758,6 +761,9 @@ export interface PurchaseInvoiceDto extends EntityDto<string> {
   netTotal?: number;
   taxAmount?: number;
   grandTotal?: number;
+  additionalDiscountPercentage?: number;
+  discountAmount?: number;
+  applyDiscountOn?: string | null;
   amountPaid?: number;
   writeOffAmount?: number;
   totalAdvance?: number;

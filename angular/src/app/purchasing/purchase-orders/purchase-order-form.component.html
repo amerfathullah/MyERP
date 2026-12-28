@@ -174,7 +174,7 @@
                   <td><input type="number" class="form-control form-control-sm" formControlName="quantity" /></td>
                   <td><input type="text" class="form-control form-control-sm" formControlName="uom" /></td>
                   <td><input type="number" class="form-control form-control-sm" formControlName="unitPrice" /></td>
-                  <td><input type="number" class="form-control form-control-sm" formControlName="taxAmount" /></td>
+                  <td><input type="number" class="form-control form-control-sm" formControlName="taxAmount" [readonly]="selectedTaxRules().length > 0" /></td>
                   <td class="font-monospace text-end align-middle">{{ getLineTotal($any(row)) | number:'1.2-2' }}</td>
                   <td>
                     <button type="button" class="btn btn-sm btn-outline-danger" (click)="removeItemRow(i)" [attr.aria-label]="'::Remove' | abpLocalization">

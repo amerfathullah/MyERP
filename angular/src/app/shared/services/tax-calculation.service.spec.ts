@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { FormBuilder } from '@angular/forms';
 import { TaxCalculationService } from './tax-calculation.service';
 
 describe('TaxCalculationService', () => {
@@ -173,6 +174,85 @@ describe('TaxCalculationService', () => {
       expect(service.shouldAdjustGrandTotalForInclusiveTax(true, 'NetTotal')).toBe(false);
       expect(service.shouldAdjustGrandTotalForInclusiveTax(true, 'Grand Total')).toBe(true);
       expect(service.shouldAdjustGrandTotalForInclusiveTax(false, 'Net Total')).toBe(true);
+    });
+  });
+
+  describe('calculateDocument', () => {
+    const fb = new FormBuilder();
+    const row = (value: Record<string, unknown>) => fb.group(value);
+    const sst = [{ taxName: 'SST', rate: 6, chargeType: 'OnNetTotal' as const }];
+
+    it('shrinks net and tax together for a Grand Total discount, like the server', () => {
+      const totals = service.calculateDocument([row({ qty: 1, rate: 1000 })], sst, {
+        discount: { applyOn: 'GrandTotal', ratio: 0.1 },
+      });
+
+      expect(totals).toMatchObject({ subtotal: 1000, discountAmount: 106, netTotal: 900, totalTax: 54, grandTotal: 954 });
+      expect(totals.taxLines[0].taxAmount).toBe(54);
+      // The server applies the discount itself, so rows are sent before it
+      expect(totals.rows).toEqual([{ unitPrice: 1000, taxAmount: 60 }]);
+    });
+
+    it('applies a Net Total amount and never goes below zero', () => {
+      const rows = [row({ qty: 1, rate: 1000 })];
+      expect(service.calculateDocument(rows, sst, { discount: { applyOn: 'NetTotal', amount: 100 } }).grandTotal).toBe(954);
+      expect(service.calculateDocument(rows, sst, { discount: { applyOn: 'NetTotal', amount: 5000 } }).grandTotal).toBe(0);
+    });
+
+    it('spreads tax over rows without losing a cent', () => {
+      const totals = service.calculateDocument([1, 2, 3].map(() => row({ quantity: 1, unitPrice: 33.33 })), sst);
+      expect(totals.totalTax).toBe(6);
+      expect(totals.rows.map(r => r.taxAmount)).toEqual([2, 2, 2]);
+      expect(service.spread(0.1, [1, 1, 1]).reduce((a, b) => a + b, 0)).toBeCloseTo(0.1, 10);
+    });
+
+    it('keeps the tax of copied rows, following quantity changes and returns', () => {
+      const source = { quantity: 4, unitPrice: 250, taxAmount: 60 };
+      const taxRatio = service.getTaxRatio(source);
+      const totals = service.calculateDocument([row({ qty: -1, rate: 250, taxRatio })], [], {
+        discount: { applyOn: 'GrandTotal', ratio: service.getDiscountRatio({ discountAmount: 106, applyDiscountOn: 'GrandTotal', items: [source] }) },
+      });
+      expect(totals).toMatchObject({ discountAmount: -26.5, netTotal: -225, totalTax: -13.5, grandTotal: -238.5 });
+    });
+
+    it('sends the price before a pricing rule that the server applies again, and after a typed discount', () => {
+      const byRule = row({ qty: 1, rate: 100, discountPercent: 10, pricingRulePercent: 10 });
+      const typed = row({ qty: 1, rate: 100, discountPercent: 10 });
+      const selling = service.calculateDocument([byRule, typed], [], { serverAppliesPricingRules: true });
+      expect(selling.rows.map(r => r.unitPrice)).toEqual([100, 90]);
+      expect(selling.netTotal).toBe(180);
+      expect(service.calculateDocument([byRule], []).rows[0].unitPrice).toBe(90);
+    });
+
+    it('takes inclusive tax out of the price', () => {
+      const rules = service.toTaxRules([{ chargeType: 'On Net Total', rate: 6, includedInPrintRate: true }]);
+      const totals = service.calculateDocument([row({ qty: 1000, rate: 100 })], rules);
+      expect(totals.grandTotal).toBe(100000);
+      expect(totals.netTotal).toBe(94339.6);
+      expect(totals.rows[0].unitPrice).toBe(94.3396);
+    });
+
+    it('maps template rows: charge types, zero-based references, valuation rows', () => {
+      const rules = service.toTaxRules([
+        { chargeType: 'On Net Total', rate: 10 },
+        { chargeType: 'On Previous Row Amount', rate: 50, referenceRowIndex: 0 },
+        { chargeType: 'Actual', rate: 7 },
+        { chargeType: 'On Item Quantity', rate: 2 },
+        { chargeType: 'Actual', rate: 99, taxCategory: 'Valuation' },
+      ]);
+      const totals = service.calculateDocument([row({ qty: 2, rate: 50 })], rules);
+      expect(totals.taxLines.map(t => t.taxAmount)).toEqual([10, 5, 7, 4]);
+      expect(totals.grandTotal).toBe(126);
+    });
+
+    it('picks the one tax category rule in force', () => {
+      const rules = [
+        { rate: 6, isActive: true, effectiveFrom: '2018-09-01T00:00:00', effectiveTo: '2024-02-29T00:00:00' },
+        { rate: 8, isActive: true, effectiveFrom: '2024-03-01T00:00:00', effectiveTo: null },
+        { rate: 9, isActive: false, effectiveFrom: '2024-03-01T00:00:00' },
+      ];
+      expect(service.getApplicableTaxRules(rules, '2026-12-28').map(r => r.rate)).toEqual([8]);
+      expect(service.getApplicableTaxRules(rules, '2024-02-29').map(r => r.rate)).toEqual([6]);
     });
   });
 });

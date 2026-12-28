@@ -4,6 +4,7 @@ using System.Linq;
 using MyERP.Accounting.DomainServices;
 using MyERP.Core;
 using MyERP.Sales;
+using MyERP.Tax;
 using Volo.Abp;
 using Volo.Abp.Domain.Entities.Auditing;
 using Volo.Abp.MultiTenancy;
@@ -65,6 +66,9 @@ public class PurchaseInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAc
     // Discount on grand total
     public decimal AdditionalDiscountPercentage { get; set; }
     public decimal DiscountAmount { get; set; }
+
+    /// <summary>"GrandTotal" (default) or "NetTotal" — the total the discount refers to.</summary>
+    public string? ApplyDiscountOn { get; set; }
 
     // Base (company) currency amounts
     public decimal BaseNetTotal { get; set; }
@@ -925,10 +929,52 @@ public class PurchaseInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAc
             || (updateStock && (valuationRate != 0m || voucherWiseStockValue != 0m));
     }
 
+    /// <summary>
+    /// Sets the additional discount from a percentage or an amount and refreshes the totals.
+    /// Call it once all rows are in place, because a percentage refers to their total.
+    /// </summary>
+    public void SetDocumentDiscount(decimal percentage, decimal amount, string? applyDiscountOn)
+    {
+        var baseAmount = DocumentDiscount.BaseAmount(
+            _items.Sum(i => i.LineTotal), _items.Sum(i => i.TaxAmount), applyDiscountOn);
+        (AdditionalDiscountPercentage, DiscountAmount) = DocumentDiscount.Resolve(percentage, amount, baseAmount);
+        ApplyDiscountOn = DiscountAmount != 0m ? DocumentDiscount.Normalize(applyDiscountOn) : null;
+        RecalculateTotals();
+    }
+
+    /// <summary>
+    /// Gives a return the discount share of the invoice it reverses, so it credits what was
+    /// actually charged for the returned rows rather than their undiscounted price.
+    /// </summary>
+    public void InheritDocumentDiscount(PurchaseInvoice original)
+    {
+        var originalBase = DocumentDiscount.BaseAmount(
+            original._items.Sum(i => i.LineTotal), original._items.Sum(i => i.TaxAmount), original.ApplyDiscountOn);
+        if (original.DiscountAmount == 0m || originalBase == 0m) return;
+
+        var baseAmount = DocumentDiscount.BaseAmount(
+            _items.Sum(i => i.LineTotal), _items.Sum(i => i.TaxAmount), original.ApplyDiscountOn);
+        AdditionalDiscountPercentage = original.AdditionalDiscountPercentage;
+        ApplyDiscountOn = original.ApplyDiscountOn;
+        DiscountAmount = Math.Round(
+            baseAmount * original.DiscountAmount / originalBase, 2, MidpointRounding.AwayFromZero);
+        RecalculateTotals();
+    }
+
+    /// <summary>
+    /// Share of a row's price left after the document discount. Received stock is valued at this
+    /// net rate (ERPNext: item.net_rate), so stock and ledger carry the same cost.
+    /// </summary>
+    public decimal GetNetRateFactor()
+    {
+        var gross = _items.Sum(i => i.LineTotal);
+        return DiscountAmount != 0m && gross != 0m ? NetTotal / gross : 1m;
+    }
+
     private void RecalculateTotals()
     {
-        NetTotal = _items.Sum(i => i.LineTotal);
-        TaxAmount = _items.Sum(i => i.TaxAmount);
+        (NetTotal, TaxAmount) = DocumentDiscount.Apply(
+            _items.Sum(i => i.LineTotal), _items.Sum(i => i.TaxAmount), DiscountAmount, ApplyDiscountOn);
         GrandTotal = NetTotal + TaxAmount;
         BaseNetTotal = NetTotal * ExchangeRate;
         BaseTaxAmount = TaxAmount * ExchangeRate;

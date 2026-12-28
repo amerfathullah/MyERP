@@ -344,11 +344,11 @@
     <div class="d-flex justify-content-end">
       <div class="card card-narrow">
         <div class="card-body">
-          <div class="d-flex justify-content-between mb-2">
-            <span class="text-muted">{{ '::NetTotal' | abpLocalization }}</span>
-            <span class="font-monospace">{{ invoice.netTotal | number:'1.2-2' }}</span>
-          </div>
-          @if ((invoice.discountAmount ?? 0) > 0) {
+          @if ((invoice.discountAmount ?? 0) !== 0) {
+            <div class="d-flex justify-content-between mb-2">
+              <span class="text-muted">{{ '::Subtotal' | abpLocalization }}</span>
+              <span class="font-monospace">{{ getSubtotal() | number:'1.2-2' }}</span>
+            </div>
             <div class="d-flex justify-content-between mb-2 text-success">
               <span>
                 {{ '::AdditionalDiscount' | abpLocalization }}
@@ -356,10 +356,14 @@
                   ({{ invoice.additionalDiscountPercentage | number:'1.0-2' }}%)
                 }
               </span>
-              <span class="font-monospace">-{{ invoice.discountAmount | number:'1.2-2' }}</span>
+              <span class="font-monospace">{{ -(invoice.discountAmount ?? 0) | number:'1.2-2' }}</span>
             </div>
           }
-          @if ((invoice.taxAmount ?? 0) > 0) {
+          <div class="d-flex justify-content-between mb-2">
+            <span class="text-muted">{{ '::NetTotal' | abpLocalization }}</span>
+            <span class="font-monospace">{{ invoice.netTotal | number:'1.2-2' }}</span>
+          </div>
+          @if ((invoice.taxAmount ?? 0) !== 0) {
             <div class="d-flex justify-content-between mb-2">
               <span class="text-muted">{{ '::Tax' | abpLocalization }}</span>
               <span class="font-monospace">{{ invoice.taxAmount | number:'1.2-2' }}</span>

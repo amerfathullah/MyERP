@@ -25,6 +25,9 @@ public class PurchaseInvoiceDto : EntityDto<Guid>
     public decimal NetTotal { get; set; }
     public decimal TaxAmount { get; set; }
     public decimal GrandTotal { get; set; }
+    public decimal AdditionalDiscountPercentage { get; set; }
+    public decimal DiscountAmount { get; set; }
+    public string? ApplyDiscountOn { get; set; }
     public decimal AmountPaid { get; set; }
     public decimal WriteOffAmount { get; set; }
     public decimal TotalAdvance { get; set; }
@@ -238,6 +241,15 @@ public class CreatePurchaseInvoiceDto
     /// <summary>When true, return/debit note updates (reduces) billed quantity on linked Purchase Orders.</summary>
     public bool UpdateBilledAmountInPurchaseOrder { get; set; } = true;
 
+    /// <summary>Additional discount percentage (0–100) of the total named by ApplyDiscountOn.</summary>
+    public decimal AdditionalDiscountPercentage { get; set; }
+
+    /// <summary>Additional discount amount. Takes precedence over the percentage when both are given.</summary>
+    public decimal DiscountAmount { get; set; }
+
+    /// <summary>"GrandTotal" (default) or "NetTotal" — the total the discount refers to.</summary>
+    [StringLength(20)] public string? ApplyDiscountOn { get; set; }
+
     [Required][MinLength(1)] public List<CreatePurchaseInvoiceItemDto> Items { get; set; } = new();
 }
 
@@ -251,6 +263,7 @@ public class CreatePurchaseInvoiceItemDto
     public decimal RejectedQty { get; set; }
     public Guid? RejectedWarehouseId { get; set; }
     [Required][Range(0, double.MaxValue)] public decimal UnitPrice { get; set; }
+    /// <summary>Row tax before the document discount, always positive. Subtracted on returns.</summary>
     [Range(0, double.MaxValue)] public decimal TaxAmount { get; set; }
     [StringLength(50)] public string Uom { get; set; } = "Unit";
     public decimal? ConversionFactor { get; set; }

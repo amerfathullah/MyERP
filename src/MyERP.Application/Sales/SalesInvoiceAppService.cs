@@ -988,7 +988,9 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
 
         foreach (var item in input.Items)
         {
-            invoice.AddItem(item.ItemId, item.Description, item.Quantity, item.UnitPrice, item.TaxAmount, item.Uom);
+            // Row tax arrives as a magnitude; a return gives tax back.
+            var rowTax = invoice.IsReturn ? -Math.Abs(item.TaxAmount) : item.TaxAmount;
+            invoice.AddItem(item.ItemId, item.Description, item.Quantity, item.UnitPrice, rowTax, item.Uom);
             var added = invoice.Items.Last();
             added.SalesOrderItemId = item.SalesOrderItemId;
             added.DeliveryNoteItemId = item.DeliveryNoteItemId;
@@ -1124,27 +1126,6 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
             }
         }
 
-        // Map document-level discount fields & validate against Item.MaxDiscount ceiling (ERPNext selling_controller.validate_max_discount, Gotcha #3222)
-        if (!invoice.IsReturn)
-        {
-            invoice.AdditionalDiscountPercentage = input.AdditionalDiscountPercentage;
-            invoice.DiscountAmount = input.DiscountAmount;
-            var netSubtotal = invoice.Items.Sum(i => i.LineTotal);
-            if (invoice.DiscountAmount > 0 && netSubtotal > 0 && invoice.AdditionalDiscountPercentage == 0)
-            {
-                invoice.AdditionalDiscountPercentage = Math.Round(invoice.DiscountAmount / netSubtotal * 100m, 4);
-            }
-            else if (invoice.AdditionalDiscountPercentage > 0 && invoice.DiscountAmount == 0 && netSubtotal > 0)
-            {
-                invoice.DiscountAmount = Math.Round(netSubtotal * invoice.AdditionalDiscountPercentage / 100m, 2);
-            }
-
-            if (invoice.AdditionalDiscountPercentage != 0 || invoice.DiscountAmount != 0)
-            {
-                await ValidateInvoiceDiscountCeilingAsync(invoice);
-            }
-        }
-
         // Apply pricing rules (auto-discount based on configured rules)
         if (!invoice.IsReturn)
         {
@@ -1168,6 +1149,20 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
                     invoice.Items[idx].UnitPrice = ctx.DiscountedRate;
                 }
             }
+        }
+
+        // Document-level discount. Comes after the pricing rules: a percentage refers to the rates they leave.
+        if (invoice.IsReturn)
+        {
+            if (originalInvoice != null) invoice.InheritDocumentDiscount(originalInvoice);
+        }
+        else
+        {
+            invoice.SetDocumentDiscount(input.AdditionalDiscountPercentage, input.DiscountAmount, input.ApplyDiscountOn);
+
+            // Item.MaxDiscount ceiling (ERPNext selling_controller.validate_max_discount, Gotcha #3222)
+            if (invoice.DiscountAmount != 0)
+                await ValidateInvoiceDiscountCeilingAsync(invoice);
         }
 
         // Auto-generate due date from Payment Terms Template
@@ -1657,52 +1652,30 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
         if (!invoice.IsOpening)
         {
             var taxRecalcService = LazyServiceProvider.LazyGetRequiredService<TransactionTaxRecalculationService>();
-            var netForDiscount = invoice.Items.Sum(i => i.LineTotal);
-            var discountAmt = invoice.DiscountAmount;
-            if (discountAmt > 0 && netForDiscount > 0 && invoice.AdditionalDiscountPercentage == 0)
-            {
-                // Per ERPNext PR #47806: calculate discount percentage if discount amount is specified
-                invoice.AdditionalDiscountPercentage = Math.Round(discountAmt / netForDiscount * 100m, 4);
-            }
-            else if (invoice.AdditionalDiscountPercentage > 0 && discountAmt == 0)
-            {
-                discountAmt = Math.Round(netForDiscount * invoice.AdditionalDiscountPercentage / 100m, 2);
-                invoice.DiscountAmount = discountAmt;
-            }
-            if (!invoice.IsReturn && (invoice.AdditionalDiscountPercentage != 0 || discountAmt != 0))
-            {
+            // Fill in whichever of percentage / amount is missing (ERPNext PR #47806)
+            if (!invoice.IsReturn && (invoice.AdditionalDiscountPercentage != 0) != (invoice.DiscountAmount != 0))
+                invoice.SetDocumentDiscount(invoice.AdditionalDiscountPercentage, invoice.DiscountAmount, invoice.ApplyDiscountOn);
+            if (!invoice.IsReturn && invoice.DiscountAmount != 0)
                 await ValidateInvoiceDiscountCeilingAsync(invoice);
-            }
+
             var totals = await taxRecalcService.RecalculateAsync(new TaxRecalculationInput
             {
                 DocumentType = "SalesInvoice",
                 DocumentId = invoice.Id,
                 Items = invoice.Items.Select(i => new TaxItemInput
                 {
-                    ItemId = i.ItemId, Quantity = i.Quantity, UnitPrice = i.UnitPrice
+                    ItemId = i.ItemId, Quantity = i.Quantity, UnitPrice = i.UnitPrice, TaxAmount = i.TaxAmount
                 }).ToList(),
                 ExchangeRate = invoice.ExchangeRate,
-                DiscountAmount = discountAmt,
+                DiscountAmount = invoice.DiscountAmount,
+                IsDiscountOnGrandTotal = !Tax.DocumentDiscount.IsOnNetTotal(invoice.ApplyDiscountOn),
             });
             invoice.NetTotal = totals.NetTotal;
             invoice.BaseNetTotal = totals.BaseNetTotal;
-            var itemTaxTotal = invoice.Items.Sum(i => i.TaxAmount);
-            if (totals.TaxAmount == 0m && itemTaxTotal != 0m)
-            {
-                var rate = invoice.ExchangeRate > 0m ? invoice.ExchangeRate : 1m;
-                var baseItemTax = Math.Round(itemTaxTotal * rate, 2, MidpointRounding.AwayFromZero);
-                invoice.TaxAmount = itemTaxTotal;
-                invoice.GrandTotal = totals.GrandTotal + itemTaxTotal;
-                invoice.BaseTaxAmount = baseItemTax;
-                invoice.BaseGrandTotal = totals.BaseGrandTotal + baseItemTax;
-            }
-            else
-            {
-                invoice.TaxAmount = totals.TaxAmount;
-                invoice.GrandTotal = totals.GrandTotal;
-                invoice.BaseTaxAmount = totals.BaseTaxAmount;
-                invoice.BaseGrandTotal = totals.BaseGrandTotal;
-            }
+            invoice.TaxAmount = totals.TaxAmount;
+            invoice.GrandTotal = totals.GrandTotal;
+            invoice.BaseTaxAmount = totals.BaseTaxAmount;
+            invoice.BaseGrandTotal = totals.BaseGrandTotal;
         }
 
         // Validate payment schedule integrity before submit
@@ -2852,6 +2825,7 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
         amended.OriginalInvoiceUuid = original.OriginalInvoiceUuid;
         amended.AdditionalDiscountPercentage = original.AdditionalDiscountPercentage;
         amended.DiscountAmount = original.DiscountAmount;
+        amended.ApplyDiscountOn = original.ApplyDiscountOn;
         amended.SalesPartnerId = original.SalesPartnerId;
         amended.CommissionRate = original.CommissionRate;
 

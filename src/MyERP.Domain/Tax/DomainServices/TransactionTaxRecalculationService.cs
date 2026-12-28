@@ -57,20 +57,10 @@ public class TransactionTaxRecalculationService : DomainService
             }
         }
 
-        if (taxRows.Count == 0 && input.Items.Count > 0 && input.DiscountAmount == 0 && !input.Items.Any(i => i.MappedAdditionalDiscountAmount > 0))
-        {
-            // No tax rows and no discount — totals are just net amounts
-            var netTotal = input.Items.Sum(i => i.Quantity * i.UnitPrice);
-            return new RecalculatedTotals
-            {
-                NetTotal = netTotal,
-                TaxAmount = 0,
-                GrandTotal = netTotal,
-                BaseNetTotal = netTotal * input.ExchangeRate,
-                BaseTaxAmount = 0,
-                BaseGrandTotal = netTotal * input.ExchangeRate,
-            };
-        }
+        // Tax entered on the item rows has no tax row behind it. The cascade below only knows tax
+        // rows, so it would reset that tax to zero.
+        if (taxRows.Count == 0 && !input.Items.Any(i => i.MappedAdditionalDiscountAmount > 0))
+            return CalculateFromItemRows(input);
 
         // Build transaction items for the calculator
         var transactionItems = input.Items.Select(i => new TransactionItem
@@ -96,6 +86,14 @@ public class TransactionTaxRecalculationService : DomainService
             input.IsDiscountOnGrandTotal ? "Grand Total" : "Net Total",
             roundRowWiseTax: roundRowWiseTax);
 
+        if (input.DiscountAmount != 0m && input.IsDiscountOnGrandTotal)
+        {
+            // The cascade takes a Grand Total discount off the grand total only.
+            var (net, tax) = DocumentDiscount.Apply(
+                calcResult.NetTotal, calcResult.TotalTax, input.DiscountAmount, DocumentDiscount.OnGrandTotal);
+            return ToTotals(net, tax, input.ExchangeRate);
+        }
+
         return new RecalculatedTotals
         {
             NetTotal = calcResult.NetTotal,
@@ -106,6 +104,28 @@ public class TransactionTaxRecalculationService : DomainService
             BaseGrandTotal = calcResult.BaseGrandTotal,
         };
     }
+
+    /// <summary>Totals for a document whose tax, if any, is entered on the item rows.</summary>
+    public static RecalculatedTotals CalculateFromItemRows(TaxRecalculationInput input)
+    {
+        var applyOn = input.IsDiscountOnGrandTotal ? DocumentDiscount.OnGrandTotal : DocumentDiscount.OnNetTotal;
+        var net = input.Items.Sum(i => i.Quantity * i.UnitPrice);
+        var tax = input.Items.Sum(i => i.TaxAmount);
+        DocumentDiscount.EnsureWithinBase(input.DiscountAmount, DocumentDiscount.BaseAmount(net, tax, applyOn));
+
+        (net, tax) = DocumentDiscount.Apply(net, tax, input.DiscountAmount, applyOn);
+        return ToTotals(net, tax, input.ExchangeRate);
+    }
+
+    private static RecalculatedTotals ToTotals(decimal net, decimal tax, decimal exchangeRate) => new()
+    {
+        NetTotal = net,
+        TaxAmount = tax,
+        GrandTotal = net + tax,
+        BaseNetTotal = net * exchangeRate,
+        BaseTaxAmount = tax * exchangeRate,
+        BaseGrandTotal = (net + tax) * exchangeRate,
+    };
 
     /// <summary>
     /// Quick net total calculation without tax cascade (for documents without tax rows).
@@ -189,6 +209,9 @@ public class TaxItemInput
     public Guid ItemId { get; set; }
     public decimal Quantity { get; set; }
     public decimal UnitPrice { get; set; }
+
+    /// <summary>Tax entered on the row itself. Used only when the document has no tax rows.</summary>
+    public decimal TaxAmount { get; set; }
     public decimal ConversionFactor { get; set; } = 1m;
     public decimal RejectedQty { get; set; }
     public bool BillsRejectedQuantity { get; set; }

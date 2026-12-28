@@ -6,7 +6,8 @@ import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { InvoiceItemGridComponent } from '../sales-invoices/components/invoice-item-grid.component';
-import { TaxCalculationService, TaxCalculationResult } from '../../shared/services/tax-calculation.service';
+import { TaxCalculationService, DocumentTotals } from '../../shared/services/tax-calculation.service';
+import { formatLocalDate, todayLocalDate } from '../../shared/utils/date-defaults.util';
 import { SalesOrderService } from '../../proxy/sales/sales-order.service';
 import { CustomerService } from '../../proxy/sales/customer.service';
 import { TaxCategoryService } from '../../proxy/tax/tax-category.service';
@@ -79,7 +80,7 @@ export class SalesOrderFormComponent implements OnInit {
     items: this.fb.array([]),
   });
 
-  calcResult: TaxCalculationResult = { netTotal: 0, taxLines: [], totalTax: 0, grandTotal: 0 };
+  calcResult: DocumentTotals = this.taxCalc.calculateDocument([], []);
 
   private loadWarehouses(companyId?: string | null): void {
     const cid = companyId || this.form.get('companyId')?.value || this.companyContext.currentCompanyId() || undefined;
@@ -145,6 +146,8 @@ export class SalesOrderFormComponent implements OnInit {
             qty: [item.quantity ?? 1],
             rate: [item.unitPrice ?? 0],
             discountPercent: [0],
+            amount: [{ value: this.taxCalc.calculateItemAmount({ qty: item.quantity ?? 1, rate: item.unitPrice ?? 0 }).amount, disabled: true }],
+            taxRatio: [this.taxCalc.getTaxRatio(item)],
             blanketOrderId: [item.blanketOrderId ?? null],
             deliveredBySupplier: [item.deliveredBySupplier ?? false],
             supplierId: [item.supplierId ?? null],
@@ -225,13 +228,16 @@ export class SalesOrderFormComponent implements OnInit {
     this.selectedTaxCategoryId.set(categoryId);
     if (!categoryId) {
       this.selectedTaxRules.set([]);
+      this.items.controls.forEach(c => c.get('taxRatio')?.setValue(0));
       this.recalculate();
       return;
     }
     this.taxRuleService.getList(categoryId, { skipCount: 0, maxResultCount: 50, sorting: '' })
       .subscribe({
         next: (res) => {
-          this.selectedTaxRules.set(res.items ?? []);
+          const orderDate = this.form.get('orderDate')?.value;
+          this.selectedTaxRules.set(this.taxCalc.getApplicableTaxRules(
+            res.items ?? [], orderDate instanceof Date ? formatLocalDate(orderDate) : orderDate || todayLocalDate()));
           this.recalculate();
         },
         error: (err: any) => { this.selectedTaxRules.set([]); this.recalculate(); this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')); },
@@ -239,12 +245,8 @@ export class SalesOrderFormComponent implements OnInit {
   }
 
   recalculate(): void {
-    const itemValues = this.items.controls.map(c => ({
-      qty: c.get('qty')?.value ?? 0,
-      rate: c.get('rate')?.value ?? 0,
-      discountPercent: c.get('discountPercent')?.value ?? 0,
-    }));
-    this.calcResult = this.taxCalc.calculate(itemValues, this.selectedTaxRules());
+    this.calcResult = this.taxCalc.calculateDocument(
+      this.items.controls, this.taxCalc.toTaxRules(this.selectedTaxRules()), { serverAppliesPricingRules: true });
   }
 
   save(): void {
@@ -255,12 +257,12 @@ export class SalesOrderFormComponent implements OnInit {
     const warehouseId = raw.warehouseId || null;
     const dto = {
       ...raw,
-      items: (raw.items ?? []).map((item: any) => ({
+      items: (raw.items ?? []).map((item: any, i: number) => ({
         itemId: item.itemId,
         description: item.itemName || item.description || '',
         quantity: item.qty ?? item.quantity ?? 0,
-        unitPrice: item.rate ?? item.unitPrice ?? 0,
-        taxAmount: 0,
+        unitPrice: this.calcResult.rows[i].unitPrice,
+        taxAmount: this.calcResult.rows[i].taxAmount,
         uom: item.uom ?? 'Unit',
         warehouseId,
         blanketOrderId: item.blanketOrderId || null,

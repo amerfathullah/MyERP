@@ -13,6 +13,7 @@ import type { PaymentOrderType } from './payment-order-type.enum';
 import type { DeferredAccountingType } from './deferred-accounting-type.enum';
 import type { UnreconcileVoucherType } from './unreconcile-voucher-type.enum';
 import type { ShareTransferType } from './share-transfer-type.enum';
+import type { CompanyFilteredPagedRequestDto } from '../shared/models';
 import type { PaymentTaxChargeType } from './payment-tax-charge-type.enum';
 import type { TaxAddDeduct } from './tax-add-deduct.enum';
 
@@ -350,30 +351,6 @@ export interface BankDto extends FullAuditedEntityDto<string> {
   isActive?: boolean;
 }
 
-export interface GetBankGuaranteeListInput extends PagedAndSortedResultRequestDto {
-  companyId?: string | null;
-  bgType?: BankGuaranteeType | null;
-  filter?: string | null;
-  status?: string | null;
-  fromDate?: string | null;
-  toDate?: string | null;
-}
-
-export interface BankGuaranteeVoucherDetailsDto {
-  companyId?: string;
-  referenceDocType?: string;
-  referenceDocId?: string;
-  referenceDocName?: string | null;
-  amount?: number;
-  customerId?: string | null;
-  customerName?: string | null;
-  supplierId?: string | null;
-  supplierName?: string | null;
-  projectId?: string | null;
-  projectName?: string | null;
-  suggestedBeneficiaryName?: string | null;
-}
-
 export interface BankGuaranteeDto extends FullAuditedEntityDto<string> {
   companyId?: string;
   bgType?: BankGuaranteeType;
@@ -404,6 +381,21 @@ export interface BankGuaranteeDto extends FullAuditedEntityDto<string> {
   fixedDepositNumber?: string | null;
   clausesAndConditions?: string | null;
   status?: DocumentStatus;
+}
+
+export interface BankGuaranteeVoucherDetailsDto {
+  companyId?: string;
+  referenceDocType?: string;
+  referenceDocId?: string;
+  referenceDocName?: string | null;
+  amount?: number;
+  customerId?: string | null;
+  customerName?: string | null;
+  supplierId?: string | null;
+  supplierName?: string | null;
+  projectId?: string | null;
+  projectName?: string | null;
+  suggestedBeneficiaryName?: string | null;
 }
 
 export interface BankPaymentFileResultDto {
@@ -1245,38 +1237,6 @@ export interface CreatePaymentRequestDto {
   message?: string | null;
 }
 
-export interface UpdatePaymentRequestDto {
-  grandTotal?: number;
-  currency?: string;
-  bankAccountId?: string | null;
-  paymentGateway?: string | null;
-  paymentUrl?: string | null;
-  emailTo?: string | null;
-  subject?: string | null;
-  message?: string | null;
-}
-
-export interface PaymentRequestReferenceDefaultsDto {
-  companyId?: string;
-  paymentRequestType?: string;
-  referenceDoctype?: string;
-  referenceId?: string;
-  referenceNumber?: string | null;
-  partyType?: string;
-  partyId?: string;
-  partyName?: string | null;
-  emailTo?: string | null;
-  currency?: string;
-  referenceGrandTotal?: number;
-  existingRequestedAmount?: number;
-  remainingRequestableAmount?: number;
-  defaultBankAccountId?: string | null;
-  isASubscription?: boolean;
-  subscriptionId?: string | null;
-  suggestedSubject?: string | null;
-  suggestedMessage?: string | null;
-}
-
 export interface CreatePaymentTermDto {
   invoicePortion?: number;
   creditDays?: number;
@@ -1965,6 +1925,10 @@ export interface GetBankClearanceEntriesInput {
   fromDate: string;
   toDate: string;
   includeCleared?: boolean;
+}
+
+export interface GetBankGuaranteeListInput extends CompanyFilteredPagedRequestDto {
+  bgType?: BankGuaranteeType | null;
 }
 
 export interface GetBankListDto extends PagedAndSortedResultRequestDto {
@@ -2752,6 +2716,27 @@ export interface PaymentRequestDto extends EntityDto<string> {
   creationTime?: string;
 }
 
+export interface PaymentRequestReferenceDefaultsDto {
+  companyId?: string;
+  paymentRequestType?: string;
+  referenceDoctype?: string;
+  referenceId?: string;
+  referenceNumber?: string | null;
+  partyType?: string;
+  partyId?: string;
+  partyName?: string | null;
+  emailTo?: string | null;
+  currency?: string;
+  referenceGrandTotal?: number;
+  existingRequestedAmount?: number;
+  remainingRequestableAmount?: number;
+  defaultBankAccountId?: string | null;
+  isASubscription?: boolean;
+  subscriptionId?: string | null;
+  suggestedSubject?: string | null;
+  suggestedMessage?: string | null;
+}
+
 export interface PaymentRequestSubscriptionPlanDto {
   planId?: string;
   itemId?: string;
@@ -3459,6 +3444,17 @@ export interface UpdateLedgerHealthMonitorSettingsDto {
   companyId?: string;
   isEnabled?: boolean;
   lookbackPeriodDays?: number;
+}
+
+export interface UpdatePaymentRequestDto {
+  grandTotal?: number;
+  currency?: string;
+  bankAccountId?: string | null;
+  paymentGateway?: string | null;
+  paymentUrl?: string | null;
+  emailTo?: string | null;
+  subject?: string | null;
+  message?: string | null;
 }
 
 export interface UpdateProcessDeferredAccountingDto {

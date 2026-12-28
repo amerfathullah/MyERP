@@ -43,6 +43,16 @@ export class PromotionalSchemeService {
   
 
   
+  getGeneratedPricingRules = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, PricingRuleDto[]>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/promotional-scheme/${id}/generated-pricing-rules`,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
   getList = (input: CompanyFilteredPagedRequestDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, PagedResultDto<PromotionalSchemeDto>>({
       method: 'GET',
@@ -54,23 +64,6 @@ export class PromotionalSchemeService {
   
 
   
-  update = (id: string, input: CreateUpdatePromotionalSchemeDto, config?: Partial<Rest.Config>) =>
-    this.restService.request<any, PromotionalSchemeDto>({
-      method: 'PUT',
-      headers: { Accept: 'application/json' },
-      url: `/api/app/promotional-scheme/${id}`,
-      body: input,
-    },
-      { apiName: this.apiName,...config });
-
-  getGeneratedPricingRules = (id: string, config?: Partial<Rest.Config>) =>
-    this.restService.request<any, PricingRuleDto[]>({
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      url: `/api/app/promotional-scheme/${id}/generated-pricing-rules`,
-    },
-      { apiName: this.apiName,...config });
-
   regeneratePricingRules = (id: string, config?: Partial<Rest.Config>) =>
     this.restService.request<any, PromotionalSchemeDto>({
       method: 'POST',
@@ -78,13 +71,26 @@ export class PromotionalSchemeService {
       url: `/api/app/promotional-scheme/${id}/regenerate-pricing-rules`,
     },
       { apiName: this.apiName,...config });
+  
 
+  
   setDisabled = (id: string, isDisabled: boolean, config?: Partial<Rest.Config>) =>
     this.restService.request<any, PromotionalSchemeDto>({
       method: 'POST',
       headers: { Accept: 'application/json' },
       url: `/api/app/promotional-scheme/${id}/set-disabled`,
       params: { isDisabled },
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  update = (id: string, input: CreateUpdatePromotionalSchemeDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, PromotionalSchemeDto>({
+      method: 'PUT',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/promotional-scheme/${id}`,
+      body: input,
     },
       { apiName: this.apiName,...config });
 }
