@@ -135,6 +135,35 @@ public class WarrantyClaim : FullAuditedAggregateRoot<Guid>, IMultiTenant
         ResolutionDate = null;
     }
 
+    /// <summary>Update editable claim fields while Open or WorkInProgress.</summary>
+    public void UpdateDetails(
+        Guid customerId,
+        Guid itemId,
+        DateTime complaintDate,
+        Guid? serialNoId,
+        Guid? salesInvoiceId,
+        DateTime? warrantyExpiryDate,
+        DateTime? amcExpiryDate,
+        string? complaint)
+    {
+        if (Status is not (WarrantyClaimStatus.Open or WarrantyClaimStatus.WorkInProgress))
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("from", Status.ToString())
+                .WithData("detail", "Only Open or Work In Progress Warranty Claims can be edited.");
+
+        Check.NotDefaultOrNull<Guid>(customerId, nameof(customerId));
+        Check.NotDefaultOrNull<Guid>(itemId, nameof(itemId));
+
+        CustomerId = customerId;
+        ItemId = itemId;
+        ComplaintDate = complaintDate;
+        SerialNoId = serialNoId;
+        SalesInvoiceId = salesInvoiceId;
+        WarrantyExpiryDate = warrantyExpiryDate;
+        AmcExpiryDate = amcExpiryDate;
+        Complaint = complaint;
+    }
+
     /// <summary>Check if the claim is within warranty coverage.</summary>
     public bool IsUnderWarranty(DateTime? asOfDate = null)
     {
@@ -144,6 +173,34 @@ public class WarrantyClaim : FullAuditedAggregateRoot<Guid>, IMultiTenant
         if (AmcExpiryDate.HasValue && AmcExpiryDate.Value.Date >= checkDate)
             return true;
         return false;
+    }
+
+    /// <summary>
+    /// Compute ERPNext warranty_amc_status evaluated on ComplaintDate (or asOfDate):
+    /// Under Warranty > Under AMC > Out of AMC > Out of Warranty.
+    /// </summary>
+    public string? GetWarrantyAmcStatus(DateTime? asOfDate = null)
+    {
+        var checkDate = (asOfDate ?? ComplaintDate).Date;
+        return ComputeWarrantyAmcStatus(WarrantyExpiryDate, AmcExpiryDate, checkDate);
+    }
+
+    /// <summary>Pure helper matching ERPNext warranty_claim.py set_warranty_amc_status().</summary>
+    public static string? ComputeWarrantyAmcStatus(
+        DateTime? warrantyExpiryDate,
+        DateTime? amcExpiryDate,
+        DateTime referenceDate)
+    {
+        var checkDate = referenceDate.Date;
+        if (warrantyExpiryDate.HasValue && warrantyExpiryDate.Value.Date >= checkDate)
+            return "Under Warranty";
+        if (amcExpiryDate.HasValue && amcExpiryDate.Value.Date >= checkDate)
+            return "Under AMC";
+        if (amcExpiryDate.HasValue && amcExpiryDate.Value.Date < checkDate)
+            return "Out of AMC";
+        if (warrantyExpiryDate.HasValue && warrantyExpiryDate.Value.Date < checkDate)
+            return "Out of Warranty";
+        return null;
     }
 
     /// <summary>

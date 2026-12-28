@@ -162,6 +162,17 @@ export interface MakeMaintenanceVisitInput {
   maintenanceType?: number | null;
 }
 
+export interface UpdateWarrantyClaimDto {
+  customerId: string;
+  itemId: string;
+  serialNoId?: string | null;
+  salesInvoiceId?: string | null;
+  warrantyExpiryDate?: string | null;
+  amcExpiryDate?: string | null;
+  complaintDate?: string;
+  complaint?: string | null;
+}
+
 export interface WarrantyClaimDto extends EntityDto<string> {
   companyId?: string;
   claimNumber?: string;
@@ -170,7 +181,9 @@ export interface WarrantyClaimDto extends EntityDto<string> {
   itemId?: string;
   itemName?: string | null;
   serialNoId?: string | null;
+  serialNumber?: string | null;
   salesInvoiceId?: string | null;
+  salesInvoiceNumber?: string | null;
   warrantyExpiryDate?: string | null;
   amcExpiryDate?: string | null;
   complaintDate?: string;
@@ -179,5 +192,20 @@ export interface WarrantyClaimDto extends EntityDto<string> {
   resolutionDate?: string | null;
   status?: number;
   isUnderWarranty?: boolean;
+  warrantyAmcStatus?: string | null;
+  serialNoOwnershipWarning?: string | null;
+  linkedMaintenanceVisitCount?: number;
+}
+
+export interface WarrantyClaimSerialDefaultsDto {
+  serialNoId?: string;
+  serialNumber?: string;
+  itemId?: string;
+  itemName?: string | null;
+  customerId?: string | null;
+  customerName?: string | null;
+  warrantyExpiryDate?: string | null;
+  amcExpiryDate?: string | null;
+  warrantyAmcStatus?: string | null;
   serialNoOwnershipWarning?: string | null;
 }

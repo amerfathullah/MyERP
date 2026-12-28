@@ -6,11 +6,9 @@ import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { WarrantyClaimService } from '../../proxy/maintenance/warranty-claim.service';
-import { CustomerService } from '../../proxy/sales/customer.service';
-import { ItemService } from '../../proxy/inventory/item.service';
-import { Confirmation, ToasterService , ConfirmationService } from '@abp/ng.theme.shared';
+import type { WarrantyClaimDto } from '../../proxy/maintenance/models';
+import { Confirmation, ToasterService, ConfirmationService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
-import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
@@ -22,10 +20,10 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
     <abp-page [title]="'::WarrantyClaims' | abpLocalization">
       <div class="d-flex justify-content-between mb-3">
         <div class="d-flex gap-2">
-          <input type="text" class="form-control form-control-sm" style="max-width: 250px"
+          <input type="text" class="form-control form-control-sm" style="max-width: 260px"
             [placeholder]="'::Placeholder:Search' | abpLocalization"
             [(ngModel)]="searchTerm" (keyup.enter)="onSearch()">
-          <select class="form-select form-select-sm" style="max-width: 160px"
+          <select class="form-select form-select-sm" style="max-width: 170px"
             [(ngModel)]="statusFilter" (ngModelChange)="onSearch()">
             <option value="">{{ '::AllStatuses' | abpLocalization }}</option>
             <option value="0">Open</option>
@@ -34,53 +32,33 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
             <option value="3">Cancelled</option>
           </select>
         </div>
-        <button class="btn btn-primary btn-sm" (click)="showCreateForm = !showCreateForm">
+        <a class="btn btn-primary btn-sm" routerLink="/maintenance/warranty-claims/new">
           <i class="fa fa-plus me-1"></i>{{ '::NewWarrantyClaim' | abpLocalization }}
-        </button>
+        </a>
       </div>
 
-      @if (showCreateForm) {
-        <div class="card mb-3"><div class="card-body">
-          <h6>{{ '::NewWarrantyClaim' | abpLocalization }}</h6>
-          <div class="row g-2">
-            <div class="col-md-4">
-              <label class="form-label">{{ '::Customer' | abpLocalization }}</label>
-              <select class="form-select form-select-sm" [(ngModel)]="newClaim.customerId">
-                <option value="">{{ '::Select' | abpLocalization }}</option>
-                @for (c of customers(); track c.id) {
-                  <option [value]="c.id">{{ c.name }}</option>
-                }
-              </select>
-            </div>
-            <div class="col-md-4">
-              <label class="form-label">{{ '::Item' | abpLocalization }}</label>
-              <select class="form-select form-select-sm" [(ngModel)]="newClaim.itemId">
-                <option value="">{{ '::Select' | abpLocalization }}</option>
-                @for (i of items(); track i.id) {
-                  <option [value]="i.id">{{ i.itemCode }} - {{ i.itemName }}</option>
-                }
-              </select>
-            </div>
-            <div class="col-md-4">
-              <label class="form-label">{{ '::ComplaintDate' | abpLocalization }}</label>
-              <input type="date" class="form-control form-control-sm" [(ngModel)]="newClaim.complaintDate">
+      @if (showResolutionInput()) {
+        <div class="card mb-3 border-success">
+          <div class="card-body">
+            <h6 class="mb-2">
+              {{ '::CloseWarrantyClaim' | abpLocalization }}
+              @if (closingClaimNumber) {
+                <span class="text-muted ms-1">({{ closingClaimNumber }})</span>
+              }
+            </h6>
+            <textarea class="form-control form-control-sm mb-2" rows="3"
+              [(ngModel)]="resolutionText"
+              [placeholder]="'::Placeholder:Resolution' | abpLocalization"></textarea>
+            <div class="d-flex gap-2">
+              <button class="btn btn-success btn-sm" (click)="confirmClose()">
+                <i class="fa fa-check me-1"></i>{{ '::Confirm' | abpLocalization }}
+              </button>
+              <button class="btn btn-outline-secondary btn-sm" (click)="cancelClosePrompt()">
+                {{ '::Cancel' | abpLocalization }}
+              </button>
             </div>
           </div>
-          <div class="row g-2 mt-1">
-            <div class="col-md-12">
-              <label class="form-label">{{ '::Complaint' | abpLocalization }}</label>
-              <textarea class="form-control form-control-sm" rows="2" [(ngModel)]="newClaim.complaint"></textarea>
-            </div>
-          </div>
-          <div class="mt-2">
-            <button class="btn btn-success btn-sm me-2" (click)="create()">
-              <i class="fa fa-check me-1"></i>{{ '::Save' | abpLocalization }}
-            </button>
-            <button class="btn btn-outline-secondary btn-sm" (click)="showCreateForm = false">
-              {{ '::Cancel' | abpLocalization }}
-            </button>
-          </div>
-        </div></div>
+        </div>
       }
 
       @if (isLoading) {
@@ -98,10 +76,11 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
               <th>{{ '::ClaimNumber' | abpLocalization }}</th>
               <th>{{ '::Customer' | abpLocalization }}</th>
               <th>{{ '::Item' | abpLocalization }}</th>
+              <th>{{ '::SerialNo' | abpLocalization }}</th>
               <th>{{ '::ComplaintDate' | abpLocalization }}</th>
-              <th>{{ '::Warranty' | abpLocalization }}</th>
+              <th>{{ '::WarrantyAmcStatus' | abpLocalization }}</th>
               <th>{{ '::Status' | abpLocalization }}</th>
-              <th></th>
+              <th class="text-end"></th>
             </tr></thead>
             <tbody>
               @for (c of claims; track c.id) {
@@ -109,16 +88,21 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                   <td><a [routerLink]="['/maintenance/warranty-claims', c.id]"><strong>{{ c.claimNumber }}</strong></a></td>
                   <td>{{ c.customerName || '—' }}</td>
                   <td>{{ c.itemName || '—' }}</td>
+                  <td>{{ c.serialNumber || '—' }}</td>
                   <td>{{ c.complaintDate | date:'dd/MM/yyyy' }}</td>
                   <td>
-                    <span class="badge" [class]="c.isUnderWarranty ? 'bg-success' : 'bg-warning text-dark'">
-                      {{ c.isUnderWarranty ? 'Under Warranty' : 'Expired' }}
+                    <span class="badge" [class]="getWarrantyBadgeClass(c)">
+                      {{ getWarrantyStatusLabel(c) }}
                     </span>
                   </td>
                   <td>
-                    <span class="badge" [class]="getStatusClass(c.status)">{{ getStatusName(c.status) }}</span>
+                    <span class="badge" [class]="getStatusClass(c.status ?? 0)">{{ getStatusName(c.status ?? 0) }}</span>
                   </td>
-                  <td>
+                  <td class="text-end text-nowrap">
+                    @if (c.status === 0 || c.status === 1) {
+                      <a class="btn btn-outline-secondary btn-sm me-1" [routerLink]="['/maintenance/warranty-claims', c.id, 'edit']"
+                        [title]="'::Edit' | abpLocalization"><i class="fa fa-edit"></i></a>
+                    }
                     @if (c.status === 0) {
                       <button class="btn btn-outline-primary btn-sm me-1" (click)="startWork(c)"
                         [title]="'::StartWork' | abpLocalization"><i class="fa fa-wrench"></i></button>
@@ -126,8 +110,16 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                     @if (c.status === 0 || c.status === 1) {
                       <button class="btn btn-outline-success btn-sm me-1" (click)="close(c)"
                         [title]="'::Close' | abpLocalization"><i class="fa fa-check"></i></button>
-                      <button class="btn btn-outline-danger btn-sm" (click)="cancel(c)"
+                      <button class="btn btn-outline-danger btn-sm me-1" (click)="cancel(c)"
                         [title]="'::Cancel' | abpLocalization"><i class="fa fa-times"></i></button>
+                    }
+                    @if (c.status === 0 && (c.linkedMaintenanceVisitCount ?? 0) === 0) {
+                      <button class="btn btn-outline-danger btn-sm" (click)="deleteClaim(c)"
+                        [title]="'::Delete' | abpLocalization"><i class="fa fa-trash"></i></button>
+                    }
+                    @if (c.status === 2) {
+                      <button class="btn btn-outline-warning btn-sm" (click)="reopen(c)"
+                        [title]="'::Reopen' | abpLocalization"><i class="fa fa-rotate-left"></i></button>
                     }
                   </td>
                 </tr>
@@ -143,35 +135,28 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 })
 export class WarrantyClaimListComponent implements OnInit {
   private claimService = inject(WarrantyClaimService);
-  private customerService = inject(CustomerService);
-  private itemServiceProxy = inject(ItemService);
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
   private companyContext = inject(CompanyContextService);
 
-  claims: any[] = [];
+  claims: WarrantyClaimDto[] = [];
   isLoading = false;
   totalCount = 0;
   pageSize = 50;
   currentPage = 0;
   searchTerm = '';
   statusFilter = '';
-  showCreateForm = false;
-  customers = signal<any[]>([]);
-  items = signal<any[]>([]);
 
-  newClaim: any = { customerId: '', itemId: '', complaintDate: todayLocalDate(), complaint: '' };
+  showResolutionInput = signal(false);
+  resolutionText = '';
+  closingClaimId: string | null = null;
+  closingClaimNumber: string | null = null;
 
   private statusNames = ['Open', 'Work In Progress', 'Closed', 'Cancelled'];
   private statusClasses = ['bg-primary', 'bg-info', 'bg-success', 'bg-secondary'];
 
   ngOnInit() {
     this.loadData();
-    const companyId = this.companyContext.currentCompanyId() || undefined;
-    this.customerService.getList({ skipCount: 0, maxResultCount: 200 } as any).subscribe(
-      (res: any) => this.customers.set(res.items ?? []));
-    this.itemServiceProxy.getList({ companyId, skipCount: 0, maxResultCount: 500 } as any).subscribe(
-      (res: any) => this.items.set(res.items ?? []));
   }
 
   loadData() {
@@ -180,8 +165,8 @@ export class WarrantyClaimListComponent implements OnInit {
     const cid = this.companyContext.currentCompanyId();
     if (cid) params.companyId = cid;
     if (this.searchTerm) params.filter = this.searchTerm;
-    if (this.statusFilter) params.status = this.statusFilter;
-    this.claimService.getList(params as any).subscribe({
+    if (this.statusFilter !== '') params.status = Number(this.statusFilter);
+    this.claimService.getList(params).subscribe({
       next: (res: any) => { this.claims = res.items ?? []; this.totalCount = res.totalCount ?? 0; this.isLoading = false; },
       error: (err: any) => { this.isLoading = false; this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); }
     });
@@ -192,50 +177,83 @@ export class WarrantyClaimListComponent implements OnInit {
   getStatusName(s: number) { return this.statusNames[s] ?? 'Unknown'; }
   getStatusClass(s: number) { return this.statusClasses[s] ?? 'bg-secondary'; }
 
-  create() {
-    const companyId = this.companyContext.currentCompanyId();
-    if (!companyId || !this.newClaim.customerId || !this.newClaim.itemId) {
-      this.toaster.warn('::PleaseFillAllRequiredFields');
-      return;
-    }
-    this.claimService.create({
-      ...this.newClaim, companyId
-    } as any).subscribe({
-      next: () => { this.toaster.success('::SuccessfullyCreated'); this.showCreateForm = false; this.loadData(); },
-      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
-    });
+  getWarrantyStatusLabel(c: WarrantyClaimDto): string {
+    if (c.warrantyAmcStatus) return c.warrantyAmcStatus;
+    return c.isUnderWarranty ? 'Under Warranty' : '—';
   }
 
-  startWork(c: any) {
+  getWarrantyBadgeClass(c: WarrantyClaimDto): string {
+    switch (c.warrantyAmcStatus) {
+      case 'Under Warranty': return 'bg-success';
+      case 'Under AMC': return 'bg-info';
+      case 'Out of Warranty':
+      case 'Out of AMC': return 'bg-warning text-dark';
+      default: return c.isUnderWarranty ? 'bg-success' : 'bg-secondary';
+    }
+  }
+
+  startWork(c: WarrantyClaimDto) {
+    if (!c.id) return;
     this.claimService.startWork(c.id).subscribe({
       next: () => { this.toaster.success('::SuccessfullyStarted'); this.loadData(); },
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
-  showResolutionInput = signal(false);
-  resolutionText = '';
-  closingClaimId: string | null = null;
-
-  close(c: any) {
-    this.closingClaimId = c.id;
+  close(c: WarrantyClaimDto) {
+    this.closingClaimId = c.id ?? null;
+    this.closingClaimNumber = c.claimNumber ?? null;
     this.resolutionText = '';
     this.showResolutionInput.set(true);
   }
 
+  cancelClosePrompt() {
+    this.showResolutionInput.set(false);
+    this.closingClaimId = null;
+    this.closingClaimNumber = null;
+    this.resolutionText = '';
+  }
+
   confirmClose(): void {
     if (!this.closingClaimId) return;
-    this.claimService.close(this.closingClaimId!, this.resolutionText).subscribe({
-      next: () => { this.toaster.success('::SuccessfullyClosed'); this.showResolutionInput.set(false); this.loadData(); },
+    this.claimService.close(this.closingClaimId, this.resolutionText).subscribe({
+      next: () => {
+        this.toaster.success('::SuccessfullyClosed');
+        this.cancelClosePrompt();
+        this.loadData();
+      },
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }
 
-  cancel(c: any) {
+  reopen(c: WarrantyClaimDto) {
+    if (!c.id) return;
+    this.confirmation.warn('::ReopenConfirmationMessage', '::AreYouSure').subscribe(status => {
+      if (status !== Confirmation.Status.confirm) return;
+      this.claimService.reopen(c.id!).subscribe({
+        next: () => { this.toaster.success('::WarrantyClaimReopened'); this.loadData(); },
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
+      });
+    });
+  }
+
+  cancel(c: WarrantyClaimDto) {
+    if (!c.id) return;
     this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe(status => {
       if (status !== Confirmation.Status.confirm) return;
-      this.claimService.cancel(c.id).subscribe({
+      this.claimService.cancel(c.id!).subscribe({
         next: () => { this.toaster.success('::SuccessfullyCancelled'); this.loadData(); },
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
+      });
+    });
+  }
+
+  deleteClaim(c: WarrantyClaimDto) {
+    if (!c.id) return;
+    this.confirmation.warn('::DeleteWarrantyClaimConfirm', '::AreYouSure').subscribe(status => {
+      if (status !== Confirmation.Status.confirm) return;
+      this.claimService.delete(c.id!).subscribe({
+        next: () => { this.toaster.success('::WarrantyClaimDeleted'); this.loadData(); },
         error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
       });
     });

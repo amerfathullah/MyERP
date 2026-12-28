@@ -4878,6 +4878,13 @@ export const APP_ROUTES: Routes = [
     data: { requiredPolicy: 'MyERP.WarrantyClaims.Create' },
   },
   {
+    path: 'maintenance/warranty-claims/:id/edit',
+    loadComponent: () => import('./maintenance/warranty-claims/warranty-claim-form.component').then(c => c.WarrantyClaimFormComponent),
+    canActivate: [authGuard, permissionGuard],
+    canDeactivate: [unsavedChangesGuard],
+    data: { requiredPolicy: 'MyERP.WarrantyClaims.Edit' },
+  },
+  {
     path: 'maintenance/warranty-claims/:id',
     loadComponent: () => import('./maintenance/warranty-claims/warranty-claim-detail.component').then(c => c.WarrantyClaimDetailComponent),
     canActivate: [authGuard, permissionGuard],

@@ -1,4 +1,10 @@
-import type { CreateWarrantyClaimDto, GetWarrantyClaimListDto, WarrantyClaimDto } from './models';
+import type {
+  CreateWarrantyClaimDto,
+  GetWarrantyClaimListDto,
+  UpdateWarrantyClaimDto,
+  WarrantyClaimDto,
+  WarrantyClaimSerialDefaultsDto,
+} from './models';
 import { RestService, Rest } from '@abp/ng.core';
 import type { PagedResultDto } from '@abp/ng.core';
 import { Injectable, inject } from '@angular/core';
@@ -52,6 +58,15 @@ export class WarrantyClaimService {
   
 
   
+  delete = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, void>({
+      method: 'DELETE',
+      url: `/api/app/warranty-claim/${id}`,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
   get = (id: string, config?: Partial<Rest.Config>) =>
     this.restService.request<any, WarrantyClaimDto>({
       method: 'GET',
@@ -73,10 +88,41 @@ export class WarrantyClaimService {
   
 
   
+  getSerialNoDefaults = (serialNoId: string, customerId?: string, complaintDate?: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, WarrantyClaimSerialDefaultsDto>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/warranty-claim/serial-no-defaults/${serialNoId}`,
+      params: { customerId, complaintDate },
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  reopen = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, void>({
+      method: 'POST',
+      url: `/api/app/warranty-claim/${id}/reopen`,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
   startWork = (id: string, config?: Partial<Rest.Config>) =>
     this.restService.request<any, void>({
       method: 'POST',
       url: `/api/app/warranty-claim/${id}/start-work`,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  update = (id: string, input: UpdateWarrantyClaimDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, WarrantyClaimDto>({
+      method: 'PUT',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/warranty-claim/${id}`,
+      body: input,
     },
       { apiName: this.apiName,...config });
 }
