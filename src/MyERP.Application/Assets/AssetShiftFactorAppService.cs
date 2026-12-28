@@ -39,6 +39,40 @@ public class AssetShiftFactorAppService : ApplicationService, IAssetShiftFactorA
         return new PagedResultDto<AssetShiftFactorDto>(totalCount, items.Select(MapToDto).ToList());
     }
 
+    private async Task ValidateUniqueNameAndSingleDefaultAsync(string shiftName, bool isDefault, Guid? excludeId = null)
+    {
+        var query = await _repository.GetQueryableAsync();
+        if (query == null) return;
+
+        var normalized = shiftName.Trim().ToLowerInvariant();
+        var duplicateName = await AsyncExecuter.AnyAsync(query.Where(s =>
+            (!excludeId.HasValue || s.Id != excludeId.Value) &&
+            s.ShiftName.ToLower() == normalized));
+
+        if (duplicateName)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.DuplicateRecord)
+                .WithData("field", nameof(AssetShiftFactor.ShiftName))
+                .WithData("value", shiftName.Trim())
+                .WithData("detail", $"Asset Shift Factor '{shiftName.Trim()}' already exists.");
+        }
+
+        // Per ERPNext asset_shift_factor.py validate_default(): only one default shift factor allowed
+        if (isDefault)
+        {
+            var existingDefault = await AsyncExecuter.FirstOrDefaultAsync(query.Where(s =>
+                s.IsDefault && (!excludeId.HasValue || s.Id != excludeId.Value)));
+
+            if (existingDefault != null)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.DuplicateRecord)
+                    .WithData("field", nameof(AssetShiftFactor.IsDefault))
+                    .WithData("existingDefault", existingDefault.ShiftName)
+                    .WithData("detail", $"Asset Shift Factor '{existingDefault.ShiftName}' is set as default currently. Please change it first.");
+            }
+        }
+    }
+
     [Authorize(MyERPPermissions.AssetCategories.Create)]
     public async Task<AssetShiftFactorDto> CreateAsync(CreateUpdateAssetShiftFactorDto input)
     {
@@ -48,18 +82,24 @@ public class AssetShiftFactorAppService : ApplicationService, IAssetShiftFactorA
                 .WithData("field", "Factor");
         }
 
-        var entity = new AssetShiftFactor(GuidGenerator.Create(), input.ShiftName, input.Factor, CurrentTenant.Id)
+        var trimmedName = Check.NotNullOrWhiteSpace(input.ShiftName, nameof(input.ShiftName), AssetShiftFactorConsts.MaxShiftNameLength).Trim();
+        await ValidateUniqueNameAndSingleDefaultAsync(trimmedName, input.IsDefault);
+
+        var entity = new AssetShiftFactor(GuidGenerator.Create(), trimmedName, input.Factor, CurrentTenant.Id)
         {
             IsDefault = input.IsDefault,
         };
         await _repository.InsertAsync(entity);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "AssetShiftFactor", entity.Id,
-            "Created", Guid.Empty,
-            entity.ShiftName, "Draft", "Active", CurrentUser.Id,
-            $"Asset shift factor '{entity.ShiftName}' created (Factor: {entity.Factor})", CurrentTenant.Id));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "AssetShiftFactor", entity.Id,
+                "Created", Guid.Empty,
+                entity.ShiftName, "Draft", "Active", CurrentUser.Id,
+                $"Asset shift factor '{entity.ShiftName}' created (Factor: {entity.Factor})", CurrentTenant.Id));
+        }
 
         return MapToDto(entity);
     }
@@ -73,18 +113,24 @@ public class AssetShiftFactorAppService : ApplicationService, IAssetShiftFactorA
                 .WithData("field", "Factor");
         }
 
+        var trimmedName = Check.NotNullOrWhiteSpace(input.ShiftName, nameof(input.ShiftName), AssetShiftFactorConsts.MaxShiftNameLength).Trim();
+        await ValidateUniqueNameAndSingleDefaultAsync(trimmedName, input.IsDefault, id);
+
         var entity = await _repository.GetAsync(id);
-        entity.ShiftName = input.ShiftName;
-        entity.Factor = input.Factor;
+        entity.SetShiftName(trimmedName);
+        entity.SetFactor(input.Factor);
         entity.IsDefault = input.IsDefault;
         await _repository.UpdateAsync(entity);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "AssetShiftFactor", entity.Id,
-            "Updated", Guid.Empty,
-            entity.ShiftName, "Active", "Active", CurrentUser.Id,
-            $"Asset shift factor '{entity.ShiftName}' updated (Factor: {entity.Factor})", CurrentTenant.Id));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "AssetShiftFactor", entity.Id,
+                "Updated", Guid.Empty,
+                entity.ShiftName, "Active", "Active", CurrentUser.Id,
+                $"Asset shift factor '{entity.ShiftName}' updated (Factor: {entity.Factor})", CurrentTenant.Id));
+        }
 
         return MapToDto(entity);
     }

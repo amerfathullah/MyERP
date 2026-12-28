@@ -25,8 +25,25 @@ public class AssetShiftFactor : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     public AssetShiftFactor(Guid id, string shiftName, decimal factor, Guid? tenantId = null) : base(id)
     {
-        ShiftName = Check.NotNullOrWhiteSpace(shiftName, nameof(shiftName), AssetShiftFactorConsts.MaxShiftNameLength);
-        Factor = factor;
+        ShiftName = Check.NotNullOrWhiteSpace(shiftName, nameof(shiftName), AssetShiftFactorConsts.MaxShiftNameLength).Trim();
+        SetFactor(factor);
         TenantId = tenantId;
+    }
+
+    public void SetShiftName(string shiftName)
+    {
+        ShiftName = Check.NotNullOrWhiteSpace(shiftName, nameof(shiftName), AssetShiftFactorConsts.MaxShiftNameLength).Trim();
+    }
+
+    public void SetFactor(decimal factor)
+    {
+        if (factor <= 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
+                .WithData("field", nameof(Factor))
+                .WithData("detail", "Shift Factor must be greater than zero.");
+        }
+
+        Factor = factor;
     }
 }

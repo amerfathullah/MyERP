@@ -77,6 +77,27 @@ public class AssetMaintenanceLog : FullAuditedAggregateRoot<Guid>, IMultiTenant
             throw new BusinessException("MyERP.Assets:CannotCompleteCancelledMaintenanceLog");
         }
 
+        if (Status == AssetMaintenanceStatus.Completed)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("documentType", "AssetMaintenanceLog")
+                .WithData("status", Status.ToString());
+        }
+
+        // Per ERPNext asset_maintenance_log.py validate(): Completion Date cannot be in the future
+        if (completionDate.Date > DateTime.UtcNow.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", nameof(CompletionDate))
+                .WithData("detail", "Completion Date cannot be in the future.");
+        }
+
+        if (cost.HasValue && cost.Value < 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
+                .WithData("field", nameof(Cost));
+        }
+
         Status = AssetMaintenanceStatus.Completed;
         CompletionDate = completionDate;
         ActionsPerformed = actionsPerformed;
@@ -88,6 +109,13 @@ public class AssetMaintenanceLog : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     public void Cancel()
     {
+        if (Status == AssetMaintenanceStatus.Cancelled)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("documentType", "AssetMaintenanceLog")
+                .WithData("status", Status.ToString());
+        }
+
         Status = AssetMaintenanceStatus.Cancelled;
     }
 

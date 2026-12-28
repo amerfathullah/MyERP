@@ -64,11 +64,11 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
                 <div class="row mb-3">
                   <div class="col-md-6">
                     <label class="form-label required">{{ '::CompletionDate' | abpLocalization }}</label>
-                    <input type="date" class="form-control" formControlName="completionDate" />
+                    <input type="date" class="form-control" [max]="todayDate" formControlName="completionDate" />
                   </div>
                   <div class="col-md-6">
                     <label class="form-label">{{ '::Cost' | abpLocalization }}</label>
-                    <input type="number" step="0.01" class="form-control" formControlName="cost" placeholder="0.00" />
+                    <input type="number" min="0" step="0.01" class="form-control" formControlName="cost" placeholder="0.00" />
                   </div>
                 </div>
 
@@ -113,7 +113,7 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
                 </div>
                 <div class="col-md-6">
                   <label class="form-label">{{ '::Cost' | abpLocalization }}</label>
-                  <input type="text" class="form-control" [value]="log()!.cost ? (log()!.cost | number:'1.2-2') : '—'" readonly />
+                  <input type="text" class="form-control" [value]="log()!.cost !== null && log()!.cost !== undefined ? (log()!.cost | number:'1.2-2') : '—'" readonly />
                 </div>
               </div>
               <div class="mb-3">
@@ -135,13 +135,14 @@ export class AssetMaintenanceLogFormComponent implements OnInit {
   private route = inject(ActivatedRoute);
 
   AssetMaintenanceStatus = AssetMaintenanceStatus;
+  todayDate = todayLocalDate();
   log = signal<AssetMaintenanceLogDto | null>(null);
   isSaving = signal(false);
   logId = signal<string | null>(null);
 
   form: FormGroup = this.fb.group({
     completionDate: [todayLocalDate(), Validators.required],
-    cost: [null],
+    cost: [null, [Validators.min(0)]],
     actionsPerformed: [''],
     hasCertificate: [false],
     certificateDetails: [''],
@@ -157,30 +158,44 @@ export class AssetMaintenanceLogFormComponent implements OnInit {
   }
 
   loadLog(id: string) {
-    this.service.get(id).subscribe((res) => {
-      this.log.set(res);
-      if (res.completionDate) {
-        this.form.patchValue({
-          completionDate: res.completionDate.substring(0, 10),
-          cost: res.cost,
-          actionsPerformed: res.actionsPerformed,
-          hasCertificate: res.hasCertificate,
-          certificateDetails: res.certificateDetails,
-          remarks: res.remarks,
-        });
-      }
+    this.service.get(id).subscribe({
+      next: (res) => {
+        this.log.set(res);
+        if (res.completionDate) {
+          this.form.patchValue({
+            completionDate: res.completionDate.substring(0, 10),
+            cost: res.cost,
+            actionsPerformed: res.actionsPerformed,
+            hasCertificate: res.hasCertificate,
+            certificateDetails: res.certificateDetails,
+            remarks: res.remarks,
+          });
+        }
+      },
+      error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
 
   completeLog() {
     if (this.form.invalid) return;
+    const val = this.form.value;
+    if (val.completionDate && val.completionDate > todayLocalDate()) {
+      this.toaster.error('::ValidationFailed');
+      return;
+    }
+
+    const parsedCost = val.cost !== null && val.cost !== undefined && val.cost !== '' ? Number(val.cost) : null;
+    if (parsedCost !== null && parsedCost < 0) {
+      this.toaster.error('::ValidationFailed');
+      return;
+    }
+
     this.isSaving.set(true);
 
-    const val = this.form.value;
     this.service
       .complete(this.logId()!, {
         completionDate: new Date(val.completionDate).toISOString(),
-        cost: val.cost ? Number(val.cost) : null,
+        cost: parsedCost,
         actionsPerformed: val.actionsPerformed || null,
         hasCertificate: !!val.hasCertificate,
         certificateDetails: val.certificateDetails || null,

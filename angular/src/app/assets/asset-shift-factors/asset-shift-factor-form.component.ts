@@ -70,20 +70,34 @@ export class AssetShiftFactorFormComponent implements OnInit {
     if (id) {
       this.isEdit.set(true);
       this.editId.set(id);
-      this.service.get(id).subscribe(f => {
-        this.form.patchValue({
-          shiftName: f.shiftName,
-          factor: f.factor,
-          isDefault: f.isDefault,
-        });
+      this.service.get(id).subscribe({
+        next: f => {
+          this.form.patchValue({
+            shiftName: f.shiftName,
+            factor: f.factor,
+            isDefault: f.isDefault,
+          });
+        },
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     }
   }
 
   save(): void {
     if (this.form.invalid) return;
+    const raw = this.form.getRawValue();
+    const trimmedName = (raw.shiftName ?? '').trim();
+    if (!trimmedName) {
+      this.toaster.error('::RequiredField');
+      return;
+    }
+
     this.isSaving.set(true);
-    const val = this.form.getRawValue() as any;
+    const val = {
+      ...raw,
+      shiftName: trimmedName,
+      factor: Number(raw.factor),
+    } as any;
     const req$ = this.isEdit()
       ? this.service.update(this.editId()!, val)
       : this.service.create(val);

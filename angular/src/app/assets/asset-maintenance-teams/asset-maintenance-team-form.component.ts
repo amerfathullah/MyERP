@@ -39,6 +39,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
               <tr>
                 <td>
                   <select class="form-select form-select-sm" [(ngModel)]="m.employeeId">
+                    <option value="">--</option>
                     @for (e of employees(); track e.id) { <option [value]="e.id">{{ e.fullName }}</option> }
                   </select>
                 </td>
@@ -85,11 +86,14 @@ export class AssetMaintenanceTeamFormComponent implements OnInit {
     if (id) {
       this.isEdit.set(true);
       this.teamId = id;
-      this.service.get(id).subscribe(t => {
-        this.form = {
-          teamName: t.teamName!, maintenanceManagerId: t.maintenanceManagerId ?? '',
-          members: (t.members ?? []).map(m => ({ employeeId: m.employeeId!, maintenanceRole: m.maintenanceRole ?? '' })),
-        };
+      this.service.get(id).subscribe({
+        next: t => {
+          this.form = {
+            teamName: t.teamName!, maintenanceManagerId: t.maintenanceManagerId ?? '',
+            members: (t.members ?? []).map(m => ({ employeeId: m.employeeId!, maintenanceRole: m.maintenanceRole ?? '' })),
+          };
+        },
+        error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     }
   }
@@ -99,12 +103,33 @@ export class AssetMaintenanceTeamFormComponent implements OnInit {
   }
 
   save(): void {
+    const trimmedName = (this.form.teamName ?? '').trim();
+    if (!trimmedName) {
+      this.toaster.error('::RequiredField');
+      return;
+    }
+
+    const activeMembers = this.form.members.filter(m => m.employeeId);
+    const seenIds = new Set<string>();
+    for (const m of activeMembers) {
+      if (seenIds.has(m.employeeId)) {
+        this.toaster.error('::ValidationFailed');
+        return;
+      }
+      seenIds.add(m.employeeId);
+    }
+
+    if (this.form.maintenanceManagerId && !seenIds.has(this.form.maintenanceManagerId)) {
+      this.toaster.error('::ValidationFailed');
+      return;
+    }
+
     this.saving.set(true);
     const dto = {
       companyId: this.companyContext.currentCompanyId(),
-      teamName: this.form.teamName,
+      teamName: trimmedName,
       maintenanceManagerId: this.form.maintenanceManagerId || null,
-      members: this.form.members.filter(m => m.employeeId),
+      members: activeMembers,
     };
     const req = this.teamId ? this.service.update(this.teamId, dto) : this.service.create(dto);
     req.subscribe({

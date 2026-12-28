@@ -28,8 +28,13 @@ public class AssetMaintenanceTeam : FullAuditedAggregateRoot<Guid>, IMultiTenant
     public AssetMaintenanceTeam(Guid id, Guid companyId, string teamName, Guid? tenantId = null) : base(id)
     {
         CompanyId = companyId;
-        TeamName = Check.NotNullOrWhiteSpace(teamName, nameof(teamName), 140);
+        TeamName = Check.NotNullOrWhiteSpace(teamName, nameof(teamName), 140).Trim();
         TenantId = tenantId;
+    }
+
+    public void SetTeamName(string teamName)
+    {
+        TeamName = Check.NotNullOrWhiteSpace(teamName, nameof(teamName), 140).Trim();
     }
 
     public void SetMembers(IEnumerable<(Guid EmployeeId, string? MaintenanceRole)> members)

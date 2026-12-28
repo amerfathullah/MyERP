@@ -73,6 +73,29 @@ public class AssetMaintenanceLogAppService :
     [Authorize(MyERPPermissions.AssetMaintenanceLogs.Create)]
     public override async Task<AssetMaintenanceLogDto> CreateAsync(CreateUpdateAssetMaintenanceLogDto input)
     {
+        if (input.Cost.HasValue && input.Cost.Value < 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
+                .WithData("field", nameof(input.Cost));
+        }
+
+        // Per ERPNext asset_maintenance_log.py validate_task(): task must belong to the parent Asset Maintenance
+        if (input.AssetMaintenanceTaskId == Guid.Empty)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", nameof(input.AssetMaintenanceTaskId))
+                .WithData("detail", "Please select a Task.");
+        }
+
+        var maintenanceQuery = await _maintenanceRepository.WithDetailsAsync(m => m.Tasks);
+        var maintenance = await AsyncExecuter.FirstOrDefaultAsync(maintenanceQuery.Where(m => m.Id == input.AssetMaintenanceId));
+        if (maintenance == null || !maintenance.Tasks.Any(t => t.Id == input.AssetMaintenanceTaskId))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("field", nameof(input.AssetMaintenanceTaskId))
+                .WithData("detail", "Task does not belong to the specified Asset Maintenance.");
+        }
+
         var entity = new AssetMaintenanceLog(
             GuidGenerator.Create(),
             input.CompanyId,
@@ -107,6 +130,12 @@ public class AssetMaintenanceLogAppService :
     [Authorize(MyERPPermissions.AssetMaintenanceLogs.Edit)]
     public override async Task<AssetMaintenanceLogDto> UpdateAsync(Guid id, CreateUpdateAssetMaintenanceLogDto input)
     {
+        if (input.Cost.HasValue && input.Cost.Value < 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
+                .WithData("field", nameof(input.Cost));
+        }
+
         var entity = await Repository.GetAsync(id);
         if (entity.Status == AssetMaintenanceStatus.Completed || entity.Status == AssetMaintenanceStatus.Cancelled)
         {
@@ -231,8 +260,91 @@ public class AssetMaintenanceLogAppService :
     public async Task<AssetMaintenanceLogDto> CancelAsync(Guid id)
     {
         var entity = await Repository.GetAsync(id);
+        var wasCompleted = entity.Status == AssetMaintenanceStatus.Completed;
+        var completedDate = entity.CompletionDate;
+        var originalDueDate = entity.DueDate;
+        var cancelledCreationTime = entity.CreationTime;
+
         entity.Cancel();
         await Repository.UpdateAsync(entity, autoSave: true);
+
+        var maintenanceQuery = await _maintenanceRepository.WithDetailsAsync(m => m.Tasks);
+        var maintenance = await AsyncExecuter.FirstOrDefaultAsync(maintenanceQuery.Where(m => m.Id == entity.AssetMaintenanceId));
+        var task = maintenance?.Tasks.FirstOrDefault(t => t.Id == entity.AssetMaintenanceTaskId);
+
+        if (maintenance != null && task != null)
+        {
+            if (wasCompleted)
+            {
+                // Per ERPNext asset_maintenance_log.py on_cancel() -> revert_maintenance_task()
+                var taskLogs = await Repository.GetListAsync(l =>
+                    l.AssetMaintenanceTaskId == task.Id && l.Id != entity.Id);
+
+                var droveSchedule = task.LastCompletionDate.HasValue
+                    && completedDate.HasValue
+                    && task.LastCompletionDate.Value.Date == completedDate.Value.Date
+                    && !taskLogs.Any(l =>
+                        l.Status == AssetMaintenanceStatus.Completed &&
+                        l.CompletionDate.HasValue &&
+                        l.CompletionDate.Value.Date == completedDate.Value.Date &&
+                        l.CreationTime > cancelledCreationTime);
+
+                if (droveSchedule)
+                {
+                    var previousCompleted = taskLogs
+                        .Where(l => l.Status == AssetMaintenanceStatus.Completed && l.CompletionDate.HasValue)
+                        .OrderByDescending(l => l.CompletionDate!.Value)
+                        .FirstOrDefault();
+
+                    task.LastCompletionDate = previousCompleted?.CompletionDate;
+                    task.NextDueDate = originalDueDate;
+                    task.MaintenanceStatus = AssetMaintenanceStatus.Planned;
+                    task.SetStatus(DateTime.UtcNow.Date);
+
+                    // Cancel any auto-generated open follow-up log scheduled after this log's due date
+                    foreach (var futureOpenLog in taskLogs.Where(l =>
+                        (l.Status == AssetMaintenanceStatus.Planned || l.Status == AssetMaintenanceStatus.Overdue) &&
+                        l.DueDate.Date > originalDueDate.Date))
+                    {
+                        futureOpenLog.Cancel();
+                        await Repository.UpdateAsync(futureOpenLog, autoSave: false);
+                    }
+
+                    await _maintenanceRepository.UpdateAsync(maintenance, autoSave: true);
+                }
+            }
+            else
+            {
+                // Per ERPNext asset_maintenance_log.py update_maintenance_task() on Cancelled status
+                var hasOtherOpenLogs = await Repository.AnyAsync(l =>
+                    l.AssetMaintenanceTaskId == task.Id &&
+                    l.Id != entity.Id &&
+                    (l.Status == AssetMaintenanceStatus.Planned || l.Status == AssetMaintenanceStatus.Overdue));
+
+                if (!hasOtherOpenLogs)
+                {
+                    task.MaintenanceStatus = AssetMaintenanceStatus.Cancelled;
+                    await _maintenanceRepository.UpdateAsync(maintenance, autoSave: true);
+                }
+            }
+        }
+
+        // Exit InMaintenance if no open due logs remain on this asset
+        var hasDueLogs = await Repository.AnyAsync(l =>
+            l.AssetId == entity.AssetId &&
+            l.Id != entity.Id &&
+            (l.Status == AssetMaintenanceStatus.Planned || l.Status == AssetMaintenanceStatus.Overdue) &&
+            l.DueDate.Date <= DateTime.UtcNow.Date);
+        if (!hasDueLogs)
+        {
+            var asset = await _assetRepository.FindAsync(entity.AssetId);
+            if (asset != null && asset.Status == AssetStatus.InMaintenance)
+            {
+                asset.ResetMaintenanceStatus();
+                await _assetRepository.UpdateAsync(asset, autoSave: true);
+            }
+        }
+
         return ObjectMapper.Map<AssetMaintenanceLog, AssetMaintenanceLogDto>(entity);
     }
 

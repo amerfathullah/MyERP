@@ -1,5 +1,6 @@
 import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
@@ -14,13 +15,20 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 @Component({
   selector: 'app-asset-maintenance-log-list',
   standalone: true,
-  imports: [CommonModule, RouterLink, PageModule, LocalizationPipe, PaginationComponent],
+  imports: [CommonModule, FormsModule, RouterLink, PageModule, LocalizationPipe, PaginationComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <abp-page [title]="'::AssetMaintenanceLogs' | abpLocalization">
       <div class="card">
         <div class="card-header d-flex justify-content-between align-items-center">
           <h5 class="mb-0">{{ '::AssetMaintenanceLogs' | abpLocalization }}</h5>
+          <select class="form-select form-select-sm" style="width: 180px" [(ngModel)]="selectedStatus" (ngModelChange)="onStatusFilterChange()">
+            <option [ngValue]="null">{{ '::All' | abpLocalization }}</option>
+            <option [ngValue]="AssetMaintenanceStatus.Planned">{{ '::Planned' | abpLocalization }}</option>
+            <option [ngValue]="AssetMaintenanceStatus.Overdue">{{ '::Overdue' | abpLocalization }}</option>
+            <option [ngValue]="AssetMaintenanceStatus.Completed">{{ '::Completed' | abpLocalization }}</option>
+            <option [ngValue]="AssetMaintenanceStatus.Cancelled">{{ '::Cancelled' | abpLocalization }}</option>
+          </select>
         </div>
         <div class="card-body">
           @if (isLoading()) {
@@ -69,7 +77,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                     </td>
                     <td>{{ log.completionDate ? (log.completionDate | date:'dd/MM/yyyy') : '—' }}</td>
                     <td class="text-end fw-semibold">
-                      {{ log.cost ? (log.cost | number:'1.2-2') : '—' }}
+                      {{ log.cost !== null && log.cost !== undefined ? (log.cost | number:'1.2-2') : '—' }}
                     </td>
                     <td class="text-end">
                       <a class="btn btn-sm btn-outline-secondary me-1" [routerLink]="['/assets/maintenance-logs', log.id]" [title]="'::View' | abpLocalization">
@@ -79,6 +87,8 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                         <button class="btn btn-sm btn-outline-success me-1" (click)="completeLog(log.id!)" [title]="'::Complete' | abpLocalization">
                           <i class="fa fa-check"></i>
                         </button>
+                      }
+                      @if (log.status !== AssetMaintenanceStatus.Cancelled) {
                         <button class="btn btn-sm btn-outline-danger" (click)="cancelLog(log.id!)" [title]="'::Cancel' | abpLocalization">
                           <i class="fa fa-ban"></i>
                         </button>
@@ -112,8 +122,14 @@ export class AssetMaintenanceLogListComponent implements OnInit {
   isLoading = signal(false);
   currentPage = 0;
   pageSize = 10;
+  selectedStatus: AssetMaintenanceStatus | null = null;
 
   ngOnInit() {
+    this.loadData();
+  }
+
+  onStatusFilterChange() {
+    this.currentPage = 0;
     this.loadData();
   }
 
@@ -123,6 +139,7 @@ export class AssetMaintenanceLogListComponent implements OnInit {
     this.service
       .getList({
         companyId: companyId || undefined,
+        status: this.selectedStatus ?? undefined,
         skipCount: this.currentPage * this.pageSize,
         maxResultCount: this.pageSize,
       })
