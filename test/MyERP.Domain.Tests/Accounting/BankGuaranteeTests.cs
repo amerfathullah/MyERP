@@ -95,4 +95,23 @@ public class BankGuaranteeTests
         var bg = CreateBg();
         Should.Throw<BusinessException>(() => bg.Cancel());
     }
+
+    [Fact]
+    public void RecalculateEndDate_ClearsEndDateWhenValidityZero_AndValidatesAmountsAndReferenceType()
+    {
+        var bg = CreateBg(validityDays: 90);
+        bg.EndDate.ShouldNotBeNull();
+        bg.ValidityDays = 0;
+        bg.RecalculateEndDate();
+        bg.EndDate.ShouldBeNull();
+
+        bg.ReferenceDocType = "PurchaseOrder";
+        Should.Throw<BusinessException>(() => bg.ValidateReferenceDocType());
+
+        bg.ReferenceDocType = "SalesOrder";
+        bg.ValidateReferenceDocType();
+
+        bg.MarginMoney = -10m;
+        Should.Throw<BusinessException>(() => bg.ValidateAmounts());
+    }
 }

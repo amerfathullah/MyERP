@@ -5,8 +5,7 @@ import { computed, inject } from '@angular/core';
 import { pipe, switchMap, tap, catchError, EMPTY, map } from 'rxjs';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { BankGuaranteeService } from '../../proxy/accounting/bank-guarantee.service';
-import type { BankGuaranteeDto, CreateUpdateBankGuaranteeDto } from '../../proxy/accounting/models';
-import type { PagedAndSortedResultRequestDto } from '@abp/ng.core';
+import type { BankGuaranteeDto, CreateUpdateBankGuaranteeDto, GetBankGuaranteeListInput } from '../../proxy/accounting/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 type BankGuaranteeEntity = BankGuaranteeDto & { id: EntityId };
@@ -24,7 +23,7 @@ export const BankGuaranteeStore = signalStore(
     hasEntries: computed(() => store.ids().length > 0),
   })),
   withMethods((store, service = inject(BankGuaranteeService), toaster = inject(ToasterService)) => ({
-    load: rxMethod<PagedAndSortedResultRequestDto>(
+    load: rxMethod<GetBankGuaranteeListInput>(
       pipe(
         tap(() => patchState(store, { isLoading: true })),
         switchMap((query) => service.getList(query)),

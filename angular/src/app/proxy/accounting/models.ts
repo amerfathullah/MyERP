@@ -350,6 +350,30 @@ export interface BankDto extends FullAuditedEntityDto<string> {
   isActive?: boolean;
 }
 
+export interface GetBankGuaranteeListInput extends PagedAndSortedResultRequestDto {
+  companyId?: string | null;
+  bgType?: BankGuaranteeType | null;
+  filter?: string | null;
+  status?: string | null;
+  fromDate?: string | null;
+  toDate?: string | null;
+}
+
+export interface BankGuaranteeVoucherDetailsDto {
+  companyId?: string;
+  referenceDocType?: string;
+  referenceDocId?: string;
+  referenceDocName?: string | null;
+  amount?: number;
+  customerId?: string | null;
+  customerName?: string | null;
+  supplierId?: string | null;
+  supplierName?: string | null;
+  projectId?: string | null;
+  projectName?: string | null;
+  suggestedBeneficiaryName?: string | null;
+}
+
 export interface BankGuaranteeDto extends FullAuditedEntityDto<string> {
   companyId?: string;
   bgType?: BankGuaranteeType;

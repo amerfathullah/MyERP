@@ -8160,6 +8160,10 @@
     "NoGeneratedPricingRulesYet": "No pricing rules generated yet.",
     "PricingRulesRegenerated": "Pricing rules regenerated successfully.",
     "ConfirmDeletePromotionalScheme": "Delete this promotional scheme and all its generated pricing rules?",
-    "SuccessfullyEnabled": "Successfully enabled."
+    "SuccessfullyEnabled": "Successfully enabled.",
+    "BankGuarantee": "Bank Guarantee",
+    "BankGuaranteeDetails": "Bank Guarantee Details",
+    "ReferenceOrder": "Reference Order",
+    "FetchOrderDetails": "Fetch Order Details"
   }
 }

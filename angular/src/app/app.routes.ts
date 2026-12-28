@@ -4904,6 +4904,12 @@ export const APP_ROUTES: Routes = [
     canDeactivate: [unsavedChangesGuard],
     data: { requiredPolicy: 'MyERP.BankGuarantees.Edit' },
   },
+  {
+    path: 'accounting/bank-guarantees/:id',
+    loadComponent: () => import('./accounting/bank-guarantees/bank-guarantee-detail.component').then(c => c.BankGuaranteeDetailComponent),
+    canActivate: [authGuard, permissionGuard],
+    data: { requiredPolicy: 'MyERP.BankGuarantees' },
+  },
 
   // Customs Tariff Numbers
   {

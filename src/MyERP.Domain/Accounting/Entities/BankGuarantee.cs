@@ -81,9 +81,56 @@ public class BankGuarantee : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     public void RecalculateEndDate()
     {
-        if (ValidityDays > 0)
+        EndDate = ValidityDays > 0 ? StartDate.AddDays(ValidityDays) : null;
+    }
+
+    public void ValidateAmounts()
+    {
+        if (Amount <= 0m)
         {
-            EndDate = StartDate.AddDays(ValidityDays);
+            throw new BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
+                .WithData("field", "Amount");
+        }
+
+        if (ValidityDays < 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Validity Days cannot be negative.");
+        }
+
+        if (MarginMoney < 0m)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
+                .WithData("field", "MarginMoney");
+        }
+
+        if (Charges < 0m)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
+                .WithData("field", "Charges");
+        }
+    }
+
+    public void ValidateReferenceDocType()
+    {
+        if (string.IsNullOrWhiteSpace(ReferenceDocType))
+        {
+            return;
+        }
+
+        var normalized = ReferenceDocType.Trim();
+        if (BgType == BankGuaranteeType.Receiving
+            && !string.Equals(normalized, "SalesOrder", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Receiving Bank Guarantee can only reference a SalesOrder.");
+        }
+
+        if (BgType == BankGuaranteeType.Providing
+            && !string.Equals(normalized, "PurchaseOrder", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Providing Bank Guarantee can only reference a PurchaseOrder.");
         }
     }
 

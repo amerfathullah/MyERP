@@ -3,7 +3,11 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using MyERP.Accounting.Entities;
+using MyERP.Core;
+using MyERP.Core.Entities;
 using MyERP.Permissions;
+using MyERP.Purchasing.Entities;
+using MyERP.Sales.Entities;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Domain.Repositories;
 
@@ -22,12 +26,41 @@ public class BankGuaranteeAppService : MyERPAppService, IBankGuaranteeAppService
     public async Task<BankGuaranteeDto> GetAsync(Guid id)
     {
         var entity = await _repository.GetAsync(id);
-        return new BankGuaranteeMapper().Map(entity);
+        return MapToDto(entity);
     }
 
-    public async Task<PagedResultDto<BankGuaranteeDto>> GetListAsync(PagedAndSortedResultRequestDto input)
+    public async Task<PagedResultDto<BankGuaranteeDto>> GetListAsync(GetBankGuaranteeListInput input)
     {
         var query = await _repository.GetQueryableAsync();
+
+        if (input.CompanyId.HasValue)
+            query = query.Where(x => x.CompanyId == input.CompanyId.Value);
+
+        if (input.BgType.HasValue)
+            query = query.Where(x => x.BgType == input.BgType.Value);
+
+        if (!string.IsNullOrWhiteSpace(input.Status) && Enum.TryParse<DocumentStatus>(input.Status, true, out var status))
+            query = query.Where(x => x.Status == status);
+
+        if (!string.IsNullOrWhiteSpace(input.Filter))
+        {
+            var filter = input.Filter.Trim().ToLower();
+            query = query.Where(x =>
+                (x.BankGuaranteeNumber != null && x.BankGuaranteeNumber.ToLower().Contains(filter))
+                || (x.NameOfBeneficiary != null && x.NameOfBeneficiary.ToLower().Contains(filter))
+                || (x.CustomerName != null && x.CustomerName.ToLower().Contains(filter))
+                || (x.SupplierName != null && x.SupplierName.ToLower().Contains(filter))
+                || (x.Bank != null && x.Bank.ToLower().Contains(filter))
+                || (x.ReferenceDocName != null && x.ReferenceDocName.ToLower().Contains(filter))
+                || (x.ProjectName != null && x.ProjectName.ToLower().Contains(filter)));
+        }
+
+        if (input.FromDate.HasValue)
+            query = query.Where(x => x.StartDate >= input.FromDate.Value);
+
+        if (input.ToDate.HasValue)
+            query = query.Where(x => x.StartDate <= input.ToDate.Value);
+
         var totalCount = await AsyncExecuter.CountAsync(query);
         var entities = await AsyncExecuter.ToListAsync(
             query.OrderByDescending(x => x.CreationTime)
@@ -37,7 +70,7 @@ public class BankGuaranteeAppService : MyERPAppService, IBankGuaranteeAppService
 
         return new PagedResultDto<BankGuaranteeDto>(
             totalCount,
-            entities.Select(e => new BankGuaranteeMapper().Map(e)).ToList()
+            entities.Select(MapToDto).ToList()
         );
     }
 
@@ -55,7 +88,7 @@ public class BankGuaranteeAppService : MyERPAppService, IBankGuaranteeAppService
             input.SupplierId,
             CurrentTenant.Id)
         {
-            ReferenceDocType = input.ReferenceDocType,
+            ReferenceDocType = string.IsNullOrWhiteSpace(input.ReferenceDocType) ? null : input.ReferenceDocType.Trim(),
             ReferenceDocId = input.ReferenceDocId,
             ReferenceDocName = input.ReferenceDocName,
             CustomerName = input.CustomerName,
@@ -77,26 +110,26 @@ public class BankGuaranteeAppService : MyERPAppService, IBankGuaranteeAppService
             ClausesAndConditions = input.ClausesAndConditions
         };
 
-        if (input.Amount <= 0)
-        {
-            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.AmountMustBePositive)
-                .WithData("field", "Amount");
-        }
-
+        entity.ValidateAmounts();
+        entity.ValidateReferenceDocType();
         await ValidateProjectCompanyAsync(entity.CompanyId, entity.ProjectId);
+        await EnrichLinkedDetailsAsync(entity);
 
         entity.RecalculateEndDate();
         await _repository.InsertAsync(entity);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<Volo.Abp.Domain.Repositories.IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "BankGuarantee", entity.Id,
-            "Created", entity.CompanyId,
-            entity.BankGuaranteeNumber ?? entity.Id.ToString()[..8], "Draft", "Draft",
-            CurrentUser.Id,
-            $"Bank guarantee '{entity.BankGuaranteeNumber}' created with amount {entity.Amount:C}", CurrentTenant.Id));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new DocumentActivityLog(
+                GuidGenerator.Create(), "BankGuarantee", entity.Id,
+                "Created", entity.CompanyId,
+                entity.BankGuaranteeNumber ?? entity.Id.ToString()[..8], "Draft", "Draft",
+                CurrentUser.Id,
+                $"Bank guarantee '{entity.BankGuaranteeNumber}' created with amount {entity.Amount:C}", CurrentTenant.Id));
+        }
 
-        return new BankGuaranteeMapper().Map(entity);
+        return MapToDto(entity);
     }
 
     [Authorize(MyERPPermissions.BankGuarantees.Edit)]
@@ -109,13 +142,13 @@ public class BankGuaranteeAppService : MyERPAppService, IBankGuaranteeAppService
         }
 
         var entity = await _repository.GetAsync(id);
-        if (entity.Status != Core.DocumentStatus.Draft)
+        if (entity.Status != DocumentStatus.Draft)
         {
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
                 .WithData("detail", "Only Draft Bank Guarantees can be updated.");
         }
         entity.BgType = input.BgType;
-        entity.ReferenceDocType = input.ReferenceDocType;
+        entity.ReferenceDocType = string.IsNullOrWhiteSpace(input.ReferenceDocType) ? null : input.ReferenceDocType.Trim();
         entity.ReferenceDocId = input.ReferenceDocId;
         entity.ReferenceDocName = input.ReferenceDocName;
         entity.CustomerId = input.CustomerId;
@@ -142,27 +175,33 @@ public class BankGuaranteeAppService : MyERPAppService, IBankGuaranteeAppService
         entity.ClausesAndConditions = input.ClausesAndConditions;
 
         entity.RecalculateEndDate();
+        entity.ValidateAmounts();
         entity.ValidateParty();
+        entity.ValidateReferenceDocType();
         await ValidateProjectCompanyAsync(entity.CompanyId, entity.ProjectId);
+        await EnrichLinkedDetailsAsync(entity);
 
         await _repository.UpdateAsync(entity);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<Volo.Abp.Domain.Repositories.IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "BankGuarantee", entity.Id,
-            "Updated", entity.CompanyId,
-            entity.BankGuaranteeNumber ?? entity.Id.ToString()[..8], "Draft", "Draft",
-            CurrentUser.Id,
-            $"Bank guarantee '{entity.BankGuaranteeNumber}' updated", CurrentTenant.Id));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new DocumentActivityLog(
+                GuidGenerator.Create(), "BankGuarantee", entity.Id,
+                "Updated", entity.CompanyId,
+                entity.BankGuaranteeNumber ?? entity.Id.ToString()[..8], "Draft", "Draft",
+                CurrentUser.Id,
+                $"Bank guarantee '{entity.BankGuaranteeNumber}' updated", CurrentTenant.Id));
+        }
 
-        return new BankGuaranteeMapper().Map(entity);
+        return MapToDto(entity);
     }
 
     [Authorize(MyERPPermissions.BankGuarantees.Delete)]
     public async Task DeleteAsync(Guid id)
     {
         var entity = await _repository.GetAsync(id);
-        if (entity.Status != Core.DocumentStatus.Draft)
+        if (entity.Status != DocumentStatus.Draft)
         {
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
                 .WithData("detail", "Submitted or cancelled Bank Guarantees cannot be deleted; cancel instead.");
@@ -178,15 +217,18 @@ public class BankGuaranteeAppService : MyERPAppService, IBankGuaranteeAppService
         entity.Submit();
         await _repository.UpdateAsync(entity);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<Volo.Abp.Domain.Repositories.IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "BankGuarantee", entity.Id,
-            "Submitted", entity.CompanyId,
-            entity.BankGuaranteeNumber ?? entity.Id.ToString()[..8], "Draft", "Submitted",
-            CurrentUser.Id,
-            $"Bank guarantee '{entity.BankGuaranteeNumber}' submitted", CurrentTenant.Id));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new DocumentActivityLog(
+                GuidGenerator.Create(), "BankGuarantee", entity.Id,
+                "Submitted", entity.CompanyId,
+                entity.BankGuaranteeNumber ?? entity.Id.ToString()[..8], "Draft", "Submitted",
+                CurrentUser.Id,
+                $"Bank guarantee '{entity.BankGuaranteeNumber}' submitted", CurrentTenant.Id));
+        }
 
-        return new BankGuaranteeMapper().Map(entity);
+        return MapToDto(entity);
     }
 
     [Authorize(MyERPPermissions.BankGuarantees.Cancel)]
@@ -196,15 +238,96 @@ public class BankGuaranteeAppService : MyERPAppService, IBankGuaranteeAppService
         entity.Cancel();
         await _repository.UpdateAsync(entity);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<Volo.Abp.Domain.Repositories.IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "BankGuarantee", entity.Id,
-            "Cancelled", entity.CompanyId,
-            entity.BankGuaranteeNumber ?? entity.Id.ToString()[..8], "Submitted", "Cancelled",
-            CurrentUser.Id,
-            $"Bank guarantee '{entity.BankGuaranteeNumber}' cancelled", CurrentTenant.Id));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new DocumentActivityLog(
+                GuidGenerator.Create(), "BankGuarantee", entity.Id,
+                "Cancelled", entity.CompanyId,
+                entity.BankGuaranteeNumber ?? entity.Id.ToString()[..8], "Submitted", "Cancelled",
+                CurrentUser.Id,
+                $"Bank guarantee '{entity.BankGuaranteeNumber}' cancelled", CurrentTenant.Id));
+        }
 
-        return new BankGuaranteeMapper().Map(entity);
+        return MapToDto(entity);
+    }
+
+    public async Task<BankGuaranteeVoucherDetailsDto> GetVoucherDetailsAsync(BankGuaranteeType bgType, Guid referenceDocId)
+    {
+        if (bgType == BankGuaranteeType.Receiving)
+        {
+            var soRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<SalesOrder, Guid>>();
+            var so = await soRepo.GetAsync(referenceDocId);
+
+            string? customerName = null;
+            var customerRepo = LazyServiceProvider.LazyGetService<IRepository<Customer, Guid>>();
+            if (customerRepo != null)
+            {
+                customerName = (await customerRepo.FindAsync(so.CustomerId))?.Name;
+            }
+
+            string? projectName = null;
+            if (so.ProjectId.HasValue)
+            {
+                var projectRepo = LazyServiceProvider.LazyGetService<IRepository<MyERP.Projects.Entities.Project, Guid>>();
+                if (projectRepo != null)
+                {
+                    projectName = (await projectRepo.FindAsync(so.ProjectId.Value))?.ProjectName;
+                }
+            }
+
+            string? companyName = null;
+            var companyRepo = LazyServiceProvider.LazyGetService<IRepository<Company, Guid>>();
+            if (companyRepo != null)
+            {
+                companyName = (await companyRepo.FindAsync(so.CompanyId))?.Name;
+            }
+
+            return new BankGuaranteeVoucherDetailsDto
+            {
+                CompanyId = so.CompanyId,
+                ReferenceDocType = "SalesOrder",
+                ReferenceDocId = so.Id,
+                ReferenceDocName = so.OrderNumber,
+                Amount = so.GrandTotal,
+                CustomerId = so.CustomerId,
+                CustomerName = customerName,
+                ProjectId = so.ProjectId,
+                ProjectName = projectName,
+                SuggestedBeneficiaryName = companyName,
+            };
+        }
+        else
+        {
+            var poRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<PurchaseOrder, Guid>>();
+            var po = await poRepo.GetAsync(referenceDocId);
+
+            string? supplierName = null;
+            var supplierRepo = LazyServiceProvider.LazyGetService<IRepository<Supplier, Guid>>();
+            if (supplierRepo != null)
+            {
+                supplierName = (await supplierRepo.FindAsync(po.SupplierId))?.Name;
+            }
+
+            return new BankGuaranteeVoucherDetailsDto
+            {
+                CompanyId = po.CompanyId,
+                ReferenceDocType = "PurchaseOrder",
+                ReferenceDocId = po.Id,
+                ReferenceDocName = po.OrderNumber,
+                Amount = po.GrandTotal,
+                SupplierId = po.SupplierId,
+                SupplierName = supplierName,
+                SuggestedBeneficiaryName = supplierName,
+            };
+        }
+    }
+
+    private BankGuaranteeDto MapToDto(BankGuarantee entity)
+    {
+        return LazyServiceProvider != null
+            ? ObjectMapper.Map<BankGuarantee, BankGuaranteeDto>(entity)
+            : new BankGuaranteeMapper().Map(entity);
     }
 
     private async Task ValidateProjectCompanyAsync(Guid companyId, Guid? projectId)
@@ -212,7 +335,7 @@ public class BankGuaranteeAppService : MyERPAppService, IBankGuaranteeAppService
         if (!projectId.HasValue || projectId.Value == Guid.Empty || LazyServiceProvider == null)
             return;
 
-        var projectRepo = LazyServiceProvider.LazyGetService<Volo.Abp.Domain.Repositories.IRepository<MyERP.Projects.Entities.Project, Guid>>();
+        var projectRepo = LazyServiceProvider.LazyGetService<IRepository<MyERP.Projects.Entities.Project, Guid>>();
         if (projectRepo == null)
             return;
 
@@ -226,6 +349,87 @@ public class BankGuaranteeAppService : MyERPAppService, IBankGuaranteeAppService
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
                 .WithData("projectCompany", project.CompanyId)
                 .WithData("bankGuaranteeCompany", companyId);
+        }
+    }
+
+    private async Task EnrichLinkedDetailsAsync(BankGuarantee entity)
+    {
+        if (LazyServiceProvider == null)
+            return;
+
+        if (entity.CustomerId.HasValue && string.IsNullOrWhiteSpace(entity.CustomerName))
+        {
+            var customerRepo = LazyServiceProvider.LazyGetService<IRepository<Customer, Guid>>();
+            var customer = customerRepo != null ? await customerRepo.FindAsync(entity.CustomerId.Value) : null;
+            if (customer != null)
+                entity.CustomerName = customer.Name;
+        }
+
+        if (entity.SupplierId.HasValue && string.IsNullOrWhiteSpace(entity.SupplierName))
+        {
+            var supplierRepo = LazyServiceProvider.LazyGetService<IRepository<Supplier, Guid>>();
+            var supplier = supplierRepo != null ? await supplierRepo.FindAsync(entity.SupplierId.Value) : null;
+            if (supplier != null)
+                entity.SupplierName = supplier.Name;
+        }
+
+        if (entity.ProjectId.HasValue && string.IsNullOrWhiteSpace(entity.ProjectName))
+        {
+            var projectRepo = LazyServiceProvider.LazyGetService<IRepository<MyERP.Projects.Entities.Project, Guid>>();
+            var project = projectRepo != null ? await projectRepo.FindAsync(entity.ProjectId.Value) : null;
+            if (project != null)
+                entity.ProjectName = project.ProjectName;
+        }
+
+        if (entity.ReferenceDocId.HasValue && !string.IsNullOrWhiteSpace(entity.ReferenceDocType))
+        {
+            if (string.Equals(entity.ReferenceDocType, "SalesOrder", StringComparison.OrdinalIgnoreCase))
+            {
+                var soRepo = LazyServiceProvider.LazyGetService<IRepository<SalesOrder, Guid>>();
+                var so = soRepo != null ? await soRepo.FindAsync(entity.ReferenceDocId.Value) : null;
+                if (so != null)
+                {
+                    if (entity.CompanyId != Guid.Empty && so.CompanyId != Guid.Empty && so.CompanyId != entity.CompanyId)
+                        throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                            .WithData("referenceCompany", so.CompanyId)
+                            .WithData("bankGuaranteeCompany", entity.CompanyId);
+                    if (string.IsNullOrWhiteSpace(entity.ReferenceDocName))
+                        entity.ReferenceDocName = so.OrderNumber;
+                }
+            }
+            else if (string.Equals(entity.ReferenceDocType, "PurchaseOrder", StringComparison.OrdinalIgnoreCase))
+            {
+                var poRepo = LazyServiceProvider.LazyGetService<IRepository<PurchaseOrder, Guid>>();
+                var po = poRepo != null ? await poRepo.FindAsync(entity.ReferenceDocId.Value) : null;
+                if (po != null)
+                {
+                    if (entity.CompanyId != Guid.Empty && po.CompanyId != Guid.Empty && po.CompanyId != entity.CompanyId)
+                        throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                            .WithData("referenceCompany", po.CompanyId)
+                            .WithData("bankGuaranteeCompany", entity.CompanyId);
+                    if (string.IsNullOrWhiteSpace(entity.ReferenceDocName))
+                        entity.ReferenceDocName = po.OrderNumber;
+                }
+            }
+        }
+
+        if (entity.BankAccountId.HasValue)
+        {
+            var bankAccountRepo = LazyServiceProvider.LazyGetService<IRepository<BankAccount, Guid>>();
+            var bankAccount = bankAccountRepo != null ? await bankAccountRepo.FindAsync(entity.BankAccountId.Value) : null;
+            if (bankAccount != null)
+            {
+                if (bankAccount.IsCompanyAccount && entity.CompanyId != Guid.Empty && bankAccount.CompanyId != entity.CompanyId)
+                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                        .WithData("bankAccountCompany", bankAccount.CompanyId)
+                        .WithData("bankGuaranteeCompany", entity.CompanyId);
+
+                if (string.IsNullOrWhiteSpace(entity.Bank)) entity.Bank = bankAccount.BankName;
+                if (string.IsNullOrWhiteSpace(entity.BankAccountNumber)) entity.BankAccountNumber = bankAccount.BankAccountNo;
+                if (string.IsNullOrWhiteSpace(entity.Iban)) entity.Iban = bankAccount.Iban;
+                if (string.IsNullOrWhiteSpace(entity.BranchCode)) entity.BranchCode = bankAccount.BranchCode;
+                if (string.IsNullOrWhiteSpace(entity.SwiftNumber)) entity.SwiftNumber = bankAccount.SwiftCode;
+            }
         }
     }
 }
