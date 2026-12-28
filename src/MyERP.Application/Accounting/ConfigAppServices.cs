@@ -93,7 +93,7 @@ public class ModeOfPaymentAppService : ApplicationService, IModeOfPaymentAppServ
             if (activeProfilesWithMop.Count > 0)
             {
                 throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                    .WithData("message", $"Cannot disable Mode of Payment '{entity.Name}' as it is configured in active POS Profile(s): {string.Join(", ", activeProfilesWithMop)}");
+                    .WithData("detail", $"Cannot disable Mode of Payment '{entity.Name}' as it is configured in active POS Profile(s): {string.Join(", ", activeProfilesWithMop)}");
             }
         }
 
@@ -119,13 +119,13 @@ public class ModeOfPaymentAppService : ApplicationService, IModeOfPaymentAppServ
         if (account == null)
         {
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                .WithData("message", $"Account '{defaultAccountId.Value}' not found.");
+                .WithData("detail", $"Account '{defaultAccountId.Value}' not found.");
         }
 
         if (companyId.HasValue && account.CompanyId != companyId.Value)
         {
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                .WithData("message", $"Account '{account.AccountName}' does not match with Company in Mode of Payment: '{mopName}'.");
+                .WithData("detail", $"Account '{account.AccountName}' does not match with Company in Mode of Payment: '{mopName}'.");
         }
 
         if (account.IsGroup || (account.AccountSubType != AccountSubType.BankAccount &&
@@ -133,13 +133,13 @@ public class ModeOfPaymentAppService : ApplicationService, IModeOfPaymentAppServ
                                 account.AccountSubType != AccountSubType.AccountsReceivable))
         {
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                .WithData("message", $"Account '{account.AccountName}' must be a ledger account of type Bank, Cash or Receivable.");
+                .WithData("detail", $"Account '{account.AccountName}' must be a ledger account of type Bank, Cash or Receivable.");
         }
 
         if (!account.IsActive)
         {
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                .WithData("message", $"Account '{account.AccountName}' is disabled.");
+                .WithData("detail", $"Account '{account.AccountName}' is disabled.");
         }
     }
 
@@ -158,7 +158,7 @@ public class ModeOfPaymentAppService : ApplicationService, IModeOfPaymentAppServ
         if (activeProfilesWithMop.Count > 0)
         {
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                .WithData("message", $"Cannot delete Mode of Payment '{entity.Name}' as it is configured in active POS Profile(s): {string.Join(", ", activeProfilesWithMop)}");
+                .WithData("detail", $"Cannot delete Mode of Payment '{entity.Name}' as it is configured in active POS Profile(s): {string.Join(", ", activeProfilesWithMop)}");
         }
 
         await _repository.DeleteAsync(entity, autoSave: true);

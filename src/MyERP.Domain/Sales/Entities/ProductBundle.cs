@@ -46,7 +46,7 @@ public class ProductBundle : FullAuditedAggregateRoot<Guid>, IMultiTenant
         if (componentItemId == ItemId)
         {
             throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                .WithData("message", "A Product Bundle cannot contain its own parent Item.")
+                .WithData("detail", "A Product Bundle cannot contain its own parent Item.")
                 .WithData("itemId", componentItemId);
         }
 

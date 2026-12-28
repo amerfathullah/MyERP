@@ -2402,7 +2402,7 @@
     "MyERP:00002": "A branch with this code already exists.",
     "MyERP:00006": "The requested record was not found.",
     "MyERP:00007": "This document cannot be edited in its current state.",
-    "MyERP:00008": "Validation failed: {message}",
+    "MyERP:00008": "Validation failed: {detail}",
     "MyERP:01002": "Cannot cancel document with active payments. Reverse payments first.",
     "MyERP:10006": "Work order overproduction: maximum allowed is {maxAllowed}, already produced {produced}, attempting {attempted}.",
     "MyERP:01004": "Exchange rate must be 1.0 for base currency transactions.",

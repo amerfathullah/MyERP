@@ -467,7 +467,7 @@ public class PosAppService : ApplicationService, IPosAppService
         if (disabled != null)
         {
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                .WithData("message", $"Mode of Payment '{disabled.Name}' is disabled.");
+                .WithData("detail", $"Mode of Payment '{disabled.Name}' is disabled.");
         }
 
         return requested.Select(r =>

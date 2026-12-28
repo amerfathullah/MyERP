@@ -38,7 +38,7 @@ public class ProductBundleAppService : ApplicationService, IProductBundleAppServ
         if (input.Items.Any(i => i.ComponentItemId == input.ItemId))
         {
             throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                .WithData("message", "A Product Bundle cannot contain its own parent Item.")
+                .WithData("detail", "A Product Bundle cannot contain its own parent Item.")
                 .WithData("itemId", input.ItemId);
         }
 
@@ -89,7 +89,7 @@ public class ProductBundleAppService : ApplicationService, IProductBundleAppServ
         if (childIsBundle)
         {
             throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                .WithData("message", "A Product Bundle cannot contain another Product Bundle.");
+                .WithData("detail", "A Product Bundle cannot contain another Product Bundle.");
         }
 
         // 2b. Validate parent item is not already a component of another active Product Bundle
@@ -99,7 +99,7 @@ public class ProductBundleAppService : ApplicationService, IProductBundleAppServ
         if (outerBundles.Any())
         {
             throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                .WithData("message", $"Item is already a component of active Product Bundle; nested bundles are not supported.");
+                .WithData("detail", $"Item is already a component of active Product Bundle; nested bundles are not supported.");
         }
 
         // 3. Child items UOM validation (ERPNext PR #62149 / commit 80590d5e40):

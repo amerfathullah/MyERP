@@ -177,7 +177,7 @@ public class PosProfileAppService : CrudAppService<
                 if (mop != null && !mop.IsActive)
                 {
                     throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                        .WithData("message", $"Mode of Payment '{mop.Name}' is disabled.");
+                        .WithData("detail", $"Mode of Payment '{mop.Name}' is disabled.");
                 }
 
                 var method = new PosProfilePaymentMethod(
@@ -301,7 +301,7 @@ public class PosProfileAppService : CrudAppService<
                 if (mop != null && !mop.IsActive)
                 {
                     throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                        .WithData("message", $"Mode of Payment '{mop.Name}' is disabled.");
+                        .WithData("detail", $"Mode of Payment '{mop.Name}' is disabled.");
                 }
 
                 var method = new PosProfilePaymentMethod(

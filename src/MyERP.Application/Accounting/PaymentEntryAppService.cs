@@ -2796,7 +2796,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
         if (mop != null && !mop.IsActive)
         {
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                .WithData("message", $"Mode of Payment '{mop.Name}' is disabled.");
+                .WithData("detail", $"Mode of Payment '{mop.Name}' is disabled.");
         }
     }
 
