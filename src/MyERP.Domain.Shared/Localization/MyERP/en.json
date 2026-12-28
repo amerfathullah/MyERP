@@ -8256,6 +8256,8 @@
     "Reversal": "Reversal",
     "CreateReversalDraftConfirmation": "This will create a Draft reversal Journal Entry with debit/credit swapped. Review and post it from Journal Entries. Continue?",
     "NoEligibleAccountsForRevaluation": "No foreign-currency Balance Sheet accounts have unrealized exchange gain or loss for this date.",
-    "RoundingLossAllowanceRangeError": "Rounding Loss Allowance must be at least 0 and less than 1."
+    "RoundingLossAllowanceRangeError": "Rounding Loss Allowance must be at least 0 and less than 1.",
+    "SubcontractingReceipt": "Subcontracting Receipt",
+    "TotalDistributed": "Total Distributed"
   }
 }

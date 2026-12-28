@@ -13,6 +13,7 @@ import { CostCenterService } from '../../proxy/accounting/cost-center.service';
 import { ProjectService } from '../../proxy/projects/project.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
+import { AccountSubType } from '../../proxy/accounting/account-sub-type.enum';
 
 @Component({
   selector: 'app-lcv-form', standalone: true,
@@ -44,6 +45,7 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
               <option value="PurchaseReceipt">PurchaseReceipt</option>
               <option value="PurchaseInvoice">PurchaseInvoice</option>
               <option value="StockEntry">{{ '::StockEntry' | abpLocalization }}</option>
+              <option value="SubcontractingReceipt">{{ '::SubcontractingReceipt' | abpLocalization }}</option>
             </select>
           </div>
           <div class="col-md-6">
@@ -70,7 +72,13 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
                 <td>{{ itemLabel(item.itemId) }}</td>
                 <td><input type="number" class="form-control form-control-sm" min="0" (ngModelChange)="isDirty=true" [(ngModel)]="item.quantity" /></td>
                 <td><input type="number" class="form-control form-control-sm" min="0" step="0.01" (ngModelChange)="isDirty=true" [(ngModel)]="item.amount" /></td>
-                <td class="font-monospace text-end align-middle">{{ (item.applicableCharges ?? 0) | number:'1.2-2' }}</td>
+                <td class="font-monospace text-end align-middle">
+                  @if (form.distributionMethod === 2) {
+                    <input type="number" class="form-control form-control-sm text-end" min="0" step="0.01" (ngModelChange)="isDirty=true" [(ngModel)]="item.applicableCharges" />
+                  } @else {
+                    {{ (item.applicableCharges ?? 0) | number:'1.2-2' }}
+                  }
+                </td>
                 <td><button class="btn btn-sm btn-outline-danger" (click)="form.items.splice($index,1); isDirty=true"><i class="fa fa-trash"></i></button></td>
               </tr>
             }
@@ -120,7 +128,14 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
         <button class="btn btn-sm btn-outline-primary mb-3" (click)="addCharge()"><i class="fa fa-plus me-1"></i>{{ '::AddItem' | abpLocalization }}</button>
 
         <div class="d-flex justify-content-between align-items-center">
-          <span class="fw-bold">{{ '::TotalCharges' | abpLocalization }}: {{ getTotalCharges() | number:'1.2-2' }}</span>
+          <div class="d-flex gap-3 align-items-center">
+            <span class="fw-bold">{{ '::TotalCharges' | abpLocalization }}: {{ getTotalCharges() | number:'1.2-2' }}</span>
+            @if (form.distributionMethod === 2) {
+              <span class="fw-bold" [class.text-danger]="Math.abs(getTotalDistributed() - getTotalCharges()) > 0.02" [class.text-success]="Math.abs(getTotalDistributed() - getTotalCharges()) <= 0.02">
+                {{ '::TotalDistributed' | abpLocalization }}: {{ getTotalDistributed() | number:'1.2-2' }}
+              </span>
+            }
+          </div>
           <div class="d-flex gap-2">
             <button type="button" class="btn btn-outline-info" (click)="previewDistribution()" [disabled]="calculatingDistribution() || form.items.length === 0 || getTotalCharges() <= 0">
               @if (calculatingDistribution()) { <span class="spinner-border spinner-border-sm me-1"></span> }
@@ -146,6 +161,7 @@ export class LandedCostFormComponent implements OnInit {
   private toaster = inject(ToasterService);
   private l = inject(LocalizationService);
 
+  readonly Math = Math;
   saving = false;
   isDirty = false;
   calculatingDistribution = signal(false);
@@ -158,6 +174,7 @@ export class LandedCostFormComponent implements OnInit {
   receipts = signal<{ id: string; number: string }[]>([]);
   invoices = signal<{ id: string; number: string }[]>([]);
   stockEntries = signal<{ id: string; number: string }[]>([]);
+  subcontractingReceipts = signal<{ id: string; number: string }[]>([]);
   costCenters = signal<{ id: string; name: string }[]>([]);
   projects = signal<{ id: string; projectName: string }[]>([]);
 
@@ -165,6 +182,7 @@ export class LandedCostFormComponent implements OnInit {
     const type = this.selectedReceiptType();
     if (type === 'PurchaseInvoice') return this.invoices();
     if (type === 'StockEntry') return this.stockEntries();
+    if (type === 'SubcontractingReceipt') return this.subcontractingReceipts();
     return this.receipts();
   });
 
@@ -183,13 +201,19 @@ export class LandedCostFormComponent implements OnInit {
     this.accountService.getList({ companyId: cid || undefined, maxResultCount: 500, skipCount: 0, sorting: '' } as any).subscribe(r =>
       this.accounts.set(
         (r.items ?? [])
-          .filter((a: any) => !a.isGroup && (!cid || !a.companyId || a.companyId === cid))
+          .filter((a: any) =>
+            !a.isGroup
+            && a.accountSubType !== AccountSubType.Stock
+            && a.accountSubType !== AccountSubType.AccountsReceivable
+            && a.accountSubType !== AccountSubType.AccountsPayable
+            && (!cid || !a.companyId || a.companyId === cid))
           .map((a: any) => ({ id: a.id, accountCode: a.accountCode, accountName: a.accountName }))
       )
     );
     this.loadEligibleReceipts('PurchaseReceipt');
     this.loadEligibleReceipts('PurchaseInvoice');
     this.loadEligibleReceipts('StockEntry');
+    this.loadEligibleReceipts('SubcontractingReceipt');
     this.costCenterService.getList({ companyId: cid || undefined, maxResultCount: 500, skipCount: 0, sorting: '' } as any).subscribe({
       next: (r) => this.costCenters.set(
         (r.items ?? [])
@@ -211,6 +235,7 @@ export class LandedCostFormComponent implements OnInit {
     const qPiId = this.route?.snapshot?.queryParamMap?.get('purchaseInvoiceId') ?? qp['purchaseInvoiceId'];
     const qPrId = this.route?.snapshot?.queryParamMap?.get('purchaseReceiptId') ?? qp['purchaseReceiptId'];
     const qSeId = this.route?.snapshot?.queryParamMap?.get('stockEntryId') ?? qp['stockEntryId'];
+    const qScrId = this.route?.snapshot?.queryParamMap?.get('subcontractingReceiptId') ?? qp['subcontractingReceiptId'];
     if (qPiId) {
       this.loadReceiptType = 'PurchaseInvoice';
       this.loadReceiptId = qPiId;
@@ -222,6 +247,10 @@ export class LandedCostFormComponent implements OnInit {
     } else if (qSeId) {
       this.loadReceiptType = 'StockEntry';
       this.loadReceiptId = qSeId;
+      this.loadItemsFromReceipt();
+    } else if (qScrId) {
+      this.loadReceiptType = 'SubcontractingReceipt';
+      this.loadReceiptId = qScrId;
       this.loadItemsFromReceipt();
     }
   }
@@ -243,6 +272,8 @@ export class LandedCostFormComponent implements OnInit {
           this.invoices.set(mapped);
         } else if (receiptType === 'StockEntry') {
           this.stockEntries.set(mapped);
+        } else if (receiptType === 'SubcontractingReceipt') {
+          this.subcontractingReceipts.set(mapped);
         } else {
           this.receipts.set(mapped);
         }
@@ -278,6 +309,7 @@ export class LandedCostFormComponent implements OnInit {
 
   addCharge() { this.form.charges.push({ expenseAccountId: '', description: '', amount: 0, costCenterId: null, projectId: null }); this.isDirty = true; }
   getTotalCharges(): number { return this.form.charges.reduce((s: number, c: any) => s + (c.amount || 0), 0); }
+  getTotalDistributed(): number { return this.form.items.reduce((s: number, i: any) => s + (i.applicableCharges || 0), 0); }
 
   previewDistribution(): void {
     const totalCharges = this.getTotalCharges();
@@ -335,6 +367,7 @@ export class LandedCostFormComponent implements OnInit {
           itemId: i.itemId,
           quantity: i.quantity || 0,
           amount: i.amount || 0,
+          applicableCharges: i.applicableCharges || 0,
         })),
       charges: this.form.charges
         .filter((c: any) => c.expenseAccountId && c.amount > 0)

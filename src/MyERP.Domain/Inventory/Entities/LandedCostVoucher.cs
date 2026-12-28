@@ -46,13 +46,16 @@ public class LandedCostVoucher : FullAuditedAggregateRoot<Guid>, IMultiTenant
     }
 
     public void AddItem(Guid receiptId, string receiptType, Guid itemId,
-        decimal quantity, decimal amount, string? description = null)
+        decimal quantity, decimal amount, string? description = null, decimal applicableCharges = 0m)
     {
         if (Status != DocumentStatus.Draft)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
 
         _items.Add(new LandedCostItem(Guid.NewGuid(), Id, receiptId, receiptType,
-            itemId, quantity, amount, description));
+            itemId, quantity, amount, description)
+        {
+            ApplicableCharges = applicableCharges,
+        });
     }
 
     public void AddCharge(string description, Guid expenseAccountId, decimal amount,

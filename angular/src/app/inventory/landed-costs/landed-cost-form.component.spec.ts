@@ -4,6 +4,7 @@ import { LocalizationService } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
+import { AccountSubType } from '../../proxy/accounting/account-sub-type.enum';
 import { LandedCostFormComponent } from './landed-cost-form.component';
 import { LandedCostVoucherService } from '../../proxy/inventory';
 import { CompanyContextService } from '../../shared/services/company-context.service';
@@ -82,6 +83,7 @@ describe('LandedCostFormComponent Distribution Preview', () => {
     expect(lcvServiceMock.getEligibleReceipts).toHaveBeenCalledWith({ companyId: 'comp-1', receiptType: 'PurchaseReceipt' });
     expect(lcvServiceMock.getEligibleReceipts).toHaveBeenCalledWith({ companyId: 'comp-1', receiptType: 'PurchaseInvoice' });
     expect(lcvServiceMock.getEligibleReceipts).toHaveBeenCalledWith({ companyId: 'comp-1', receiptType: 'StockEntry' });
+    expect(lcvServiceMock.getEligibleReceipts).toHaveBeenCalledWith({ companyId: 'comp-1', receiptType: 'SubcontractingReceipt' });
 
     expect(comp.filteredReceipts().map(r => r.id)).toEqual(['pr-1']);
 
@@ -198,5 +200,63 @@ describe('LandedCostFormComponent Distribution Preview', () => {
     comp.loadReceiptId = 'pr-bad';
     comp.loadItemsFromReceipt();
     expect(toasterMock.error).toHaveBeenCalledWith('Receipt already closed');
+  });
+
+  it('submits manual applicableCharges and excludes Stock/Receivable/Payable charge accounts', () => {
+    const accountMock = {
+      getList: vi.fn().mockReturnValue(of({
+        items: [
+          { id: 'acc-exp', accountCode: '5100', accountName: 'Freight', companyId: 'comp-1', isGroup: false, accountSubType: AccountSubType.OperatingExpense },
+          { id: 'acc-stock', accountCode: '1410', accountName: 'Stock', companyId: 'comp-1', isGroup: false, accountSubType: AccountSubType.Stock },
+          { id: 'acc-ar', accountCode: '1210', accountName: 'Debtors', companyId: 'comp-1', isGroup: false, accountSubType: AccountSubType.AccountsReceivable },
+          { id: 'acc-ap', accountCode: '2110', accountName: 'Creditors', companyId: 'comp-1', isGroup: false, accountSubType: AccountSubType.AccountsPayable },
+        ],
+      })),
+    };
+    const lcvServiceMock = {
+      getEligibleReceipts: vi.fn().mockReturnValue(of([])),
+      create: vi.fn().mockReturnValue(of({ id: 'lcv-1' })),
+    };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: LandedCostVoucherService, useValue: lcvServiceMock },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: AccountService, useValue: accountMock },
+        { provide: CostCenterService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ProjectService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn(), warn: vi.fn() } },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new LandedCostFormComponent());
+    comp.ngOnInit();
+
+    expect(comp.accounts().map(a => a.id)).toEqual(['acc-exp']);
+
+    comp.form.distributionMethod = 2;
+    comp.form.items = [
+      { receiptId: 'pr-1', receiptType: 'PurchaseReceipt', itemId: 'item-1', quantity: 2, amount: 1000, applicableCharges: 120 },
+      { receiptId: 'pr-1', receiptType: 'PurchaseReceipt', itemId: 'item-2', quantity: 4, amount: 2000, applicableCharges: 180 },
+    ];
+    comp.form.charges = [
+      { expenseAccountId: 'acc-exp', description: 'Freight', amount: 300, costCenterId: null, projectId: null },
+    ];
+
+    expect(comp.getTotalDistributed()).toBe(300);
+    comp.save();
+
+    expect(lcvServiceMock.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        distributionMethod: 2,
+        items: [
+          expect.objectContaining({ itemId: 'item-1', applicableCharges: 120 }),
+          expect.objectContaining({ itemId: 'item-2', applicableCharges: 180 }),
+        ],
+      })
+    );
   });
 });

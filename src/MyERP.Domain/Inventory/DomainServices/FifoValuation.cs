@@ -212,6 +212,28 @@ public class FifoValuation
     }
 
     /// <summary>
+    /// Adjusts total queue valuation by <paramref name="valueDelta"/> without changing quantities
+    /// (used for Landed Cost Voucher submission and cancellation). Distributes the per-unit delta
+    /// evenly across positive-quantity bins and floors each bin's rate at zero (ERPNext PR #59291).
+    /// </summary>
+    public void AdjustValue(decimal valueDelta)
+    {
+        if (_queue.Count == 0 || valueDelta == 0m) return;
+
+        var positiveQty = _queue.Where(b => b.Qty > 0m).Sum(b => b.Qty);
+        if (positiveQty <= 0m) return;
+
+        var perUnitDelta = valueDelta / positiveQty;
+        for (var i = 0; i < _queue.Count; i++)
+        {
+            var bin = _queue[i];
+            if (bin.Qty <= 0m) continue;
+            var adjustedRate = Math.Max(0m, bin.Rate + perUnitDelta);
+            _queue[i] = new StockBin(bin.Qty, adjustedRate);
+        }
+    }
+
+    /// <summary>
     /// Rounds a rate to database precision (9 decimals, commercial rounding) to match bin rates without changing them
     /// per ERPNext commit 433707f5f4 (<c>round_rate</c> in <c>stock/valuation.py</c>).
     /// </summary>

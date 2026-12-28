@@ -1,6 +1,7 @@
 using System;
 using MyERP.Core;
 using MyERP.Inventory;
+using MyERP.Inventory.DomainServices;
 using MyERP.Inventory.Entities;
 using Shouldly;
 using Xunit;
@@ -108,5 +109,40 @@ public class LandedCostPostingTests
         lcv.AddItem(Guid.NewGuid(), "PurchaseReceipt", Guid.NewGuid(), 10, 1000m);
 
         Should.Throw<Volo.Abp.BusinessException>(() => lcv.Submit());
+    }
+
+    [Fact]
+    public void LCV_ManualDistribution_UsesProvidedApplicableCharges()
+    {
+        var lcv = CreateLcv();
+        lcv.DistributionMethod = LandedCostDistributionMethod.Manual;
+        lcv.AddItem(Guid.NewGuid(), "PurchaseReceipt", Guid.NewGuid(), 10, 1000m, applicableCharges: 120m);
+        lcv.AddItem(Guid.NewGuid(), "PurchaseReceipt", Guid.NewGuid(), 5, 500m, applicableCharges: 80m);
+        lcv.AddCharge("Freight", Guid.NewGuid(), 200m);
+
+        lcv.Submit();
+
+        lcv.Status.ShouldBe(DocumentStatus.Submitted);
+        lcv.Items[0].ApplicableCharges.ShouldBe(120m);
+        lcv.Items[1].ApplicableCharges.ShouldBe(80m);
+        lcv.TotalDistributedAmount.ShouldBe(200m);
+    }
+
+    [Fact]
+    public void FifoValuation_AdjustValue_IncreasesAndReversesLayerRates()
+    {
+        var fifo = new FifoValuation();
+        fifo.AddStock(5m, 100m);
+        fifo.AddStock(5m, 120m);
+        fifo.TotalValue.ShouldBe(1100m);
+
+        fifo.AdjustValue(200m);
+        fifo.TotalQty.ShouldBe(10m);
+        fifo.TotalValue.ShouldBe(1300m);
+        fifo.ValuationRate.ShouldBe(130m);
+
+        fifo.AdjustValue(-200m);
+        fifo.TotalValue.ShouldBe(1100m);
+        fifo.ValuationRate.ShouldBe(110m);
     }
 }

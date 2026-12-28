@@ -2,12 +2,16 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using MyERP.Accounting;
 using MyERP.Accounting.Entities;
+using MyERP.Assets;
+using MyERP.Assets.Entities;
 using MyERP.Core.DomainServices;
 using MyERP.Dtos;
 using MyERP.Inventory.DomainServices;
 using MyERP.Inventory.Entities;
 using MyERP.Permissions;
+using MyERP.Purchasing;
 using MyERP.Purchasing.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Volo.Abp;
@@ -99,6 +103,23 @@ public class LandedCostVoucherAppService : ApplicationService, ILandedCostVouche
                 return se.Items.FirstOrDefault(i => i.TargetWarehouseId.HasValue)?.TargetWarehouseId;
             }
         }
+        if (string.Equals(receiptType, "SubcontractingReceipt", StringComparison.OrdinalIgnoreCase))
+        {
+            var scrRepo = LazyServiceProvider?.LazyGetService<IRepository<SubcontractingReceipt, Guid>>();
+            if (scrRepo != null)
+            {
+                var scr = await scrRepo.FindAsync(receiptId);
+                if (scr != null)
+                {
+                    if (itemId.HasValue)
+                    {
+                        var itemWh = scr.Items.FirstOrDefault(i => i.ItemId == itemId.Value && i.WarehouseId.HasValue)?.WarehouseId;
+                        if (itemWh.HasValue) return itemWh.Value;
+                    }
+                    return scr.WarehouseId;
+                }
+            }
+        }
         return null;
     }
 
@@ -151,6 +172,23 @@ public class LandedCostVoucherAppService : ApplicationService, ILandedCostVouche
                 throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                     .WithData("detail", $"Landed Cost Voucher can only be made against a Manufacture or Repack Stock Entry. Stock Entry '{se.EntryNumber}' is a {se.EntryType}.");
             return se.Items.Select(i => i.ItemId).ToHashSet();
+        }
+        else if (string.Equals(receiptType, "SubcontractingReceipt", StringComparison.OrdinalIgnoreCase))
+        {
+            var scrRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<SubcontractingReceipt, Guid>>();
+            var scr = await scrRepo.GetAsync(receiptId);
+            if (scr.CompanyId != companyId)
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Subcontracting Receipt '{scr.ReceiptNumber}' belongs to a different company.");
+            if (scr.Status != SubcontractingReceiptStatus.Submitted)
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Subcontracting Receipt '{scr.ReceiptNumber}' must be submitted.");
+            if (scr.IsReturn)
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Subcontracting Receipt '{scr.ReceiptNumber}' is a return and cannot receive landed costs.");
+            return LandedCostVoucher.FilterEligibleSubcontractingReceiptItems(scr.Items)
+                .Select(i => i.ItemId)
+                .ToHashSet();
         }
         else
         {
@@ -224,7 +262,7 @@ public class LandedCostVoucherAppService : ApplicationService, ILandedCostVouche
         foreach (var item in input.Items)
         {
             lcv.AddItem(item.ReceiptId, item.ReceiptType, item.ItemId,
-                item.Quantity, item.Amount, item.Description);
+                item.Quantity, item.Amount, item.Description, item.ApplicableCharges);
         }
 
         // Validate all charge expense accounts belong to the voucher's company (per ERPNext validate_expense_accounts)
@@ -258,6 +296,16 @@ public class LandedCostVoucherAppService : ApplicationService, ILandedCostVouche
                     chargeAccount.AccountName,
                     chargeAccount.AccountSubType,
                     "Expense");
+
+                // Per ERPNext landed_cost_voucher.py:242 (validate_charge_account_types):
+                // Stock accounts cannot be used as landed cost charge expense accounts.
+                if (chargeAccount.AccountSubType == AccountSubType.Stock)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("accountCode", chargeAccount.AccountCode)
+                        .WithData("accountName", chargeAccount.AccountName)
+                        .WithData("detail", $"Row #{i + 1}: Stock account '{chargeAccount.AccountName}' cannot be used for landed cost charges.");
+                }
             }
         }
 
@@ -325,6 +373,11 @@ public class LandedCostVoucherAppService : ApplicationService, ILandedCostVouche
         var postingOrchestrator = LazyServiceProvider.LazyGetRequiredService<Accounting.DomainServices.DocumentPostingOrchestrator>();
         await postingOrchestrator.ValidatePostingPeriodAsync(lcv.CompanyId, lcv.PostingDate, "LandedCostVoucher");
 
+        // Identify fixed-asset items and validate linked Assets BEFORE mutating lcv.Status
+        // (ERPNext landed_cost_voucher.py: validate_asset_qty_and_status + update_draft_assets, commit 46aa39853d).
+        var fixedAssetItemIds = await ResolveFixedAssetItemIdsAsync(lcv.Items.Select(i => i.ItemId).Distinct().ToList());
+        await ValidateAssetsForLandedCostAsync(lcv, fixedAssetItemIds);
+
         lcv.Submit();
 
         // Resolve the real Warehouse for each item's receipt once (ReceiptId is a document ID, not a
@@ -341,16 +394,15 @@ public class LandedCostVoucherAppService : ApplicationService, ILandedCostVouche
             return wid;
         }
 
-        // Update stock valuation: create SLE entries for the additional cost per item
-        // Each item gets a zero-qty entry with value = ApplicableCharges (rate adjustment)
+        // Update stock valuation for non-asset stock items: create zero-qty value-adjustment SLE + update Bin
         foreach (var item in lcv.Items)
         {
-            if (item.ApplicableCharges <= 0) continue;
+            if (item.ApplicableCharges <= 0 || fixedAssetItemIds.Contains(item.ItemId)) continue;
 
             var warehouseId = await GetWarehouseAsync(item.ReceiptType, item.ReceiptId, item.ItemId);
             if (!warehouseId.HasValue) continue;
 
-            // Create a rate-adjustment SLE: qty=0, value=ApplicableCharges
+            // Create a rate-adjustment SLE: qty=0, valueDelta=ApplicableCharges
             await _valuationService.CreateLedgerEntryAsync(
                 lcv.CompanyId,
                 item.ItemId,
@@ -368,20 +420,16 @@ public class LandedCostVoucherAppService : ApplicationService, ILandedCostVouche
                 0, item.ApplicableCharges, lcv.TenantId);
         }
 
-        // Update serial number valuation rates (per DO-NOT: serials must reflect true landed cost)
-        foreach (var item in lcv.Items.Where(i => i.ApplicableCharges > 0))
+        // Update serial number valuation rates for non-asset items (prefer serials linked to the receipt)
+        foreach (var item in lcv.Items.Where(i => i.ApplicableCharges > 0 && !fixedAssetItemIds.Contains(i.ItemId)))
         {
             var warehouseId = await GetWarehouseAsync(item.ReceiptType, item.ReceiptId, item.ItemId);
             if (!warehouseId.HasValue) continue;
 
-            var serialQuery = await _serialNoRepository.GetQueryableAsync();
-            var serials = serialQuery
-                .Where(s => s.ItemId == item.ItemId && s.WarehouseId == warehouseId.Value)
-                .ToList();
-
+            var serials = await ResolveSerialsForLandedCostItemAsync(item.ItemId, warehouseId.Value, item.ReceiptId);
             if (serials.Count > 0)
             {
-                // Distribute landed cost equally across serial numbers for this item
+                // Distribute landed cost equally across serial numbers for this receipt item
                 var perSerialCharge = item.ApplicableCharges / serials.Count;
                 foreach (var serial in serials)
                 {
@@ -391,13 +439,18 @@ public class LandedCostVoucherAppService : ApplicationService, ILandedCostVouche
             }
         }
 
-        // Post GL: DR each affected warehouse's Stock account (sum of ApplicableCharges routed there),
-        // CR each Charge's own ExpenseAccountId (its own Amount) — built manually rather than via
-        // AccountingRuleEngine because each Charge's expense account is chosen per-transaction on the
-        // document itself, not resolvable from a per-company AccountSource the generic engine supports.
+        // Post GL: DR each affected warehouse's Stock account (for stock items) + DR Fixed Asset/CWIP account
+        // (for fixed-asset items), CR each Charge's own ExpenseAccountId (its own Amount).
         var chargeWarehouseTotals = new Dictionary<Guid, decimal>();
+        var fixedAssetChargesByItem = new List<(LandedCostItem Item, decimal Amount)>();
         foreach (var item in lcv.Items.Where(i => i.ApplicableCharges > 0))
         {
+            if (fixedAssetItemIds.Contains(item.ItemId))
+            {
+                fixedAssetChargesByItem.Add((item, item.ApplicableCharges));
+                continue;
+            }
+
             var warehouseId = await GetWarehouseAsync(item.ReceiptType, item.ReceiptId, item.ItemId);
             if (!warehouseId.HasValue) continue;
             chargeWarehouseTotals[warehouseId.Value] = chargeWarehouseTotals.GetValueOrDefault(warehouseId.Value) + item.ApplicableCharges;
@@ -407,7 +460,7 @@ public class LandedCostVoucherAppService : ApplicationService, ILandedCostVouche
         var company = await companyRepo.FindAsync(lcv.CompanyId);
         var isPerpetualInventory = company?.EnablePerpetualInventory ?? true;
 
-        if (isPerpetualInventory && chargeWarehouseTotals.Count > 0 && lcv.Charges.Any())
+        if (isPerpetualInventory && (chargeWarehouseTotals.Count > 0 || fixedAssetChargesByItem.Count > 0) && lcv.Charges.Any())
         {
             var postingDate = lcv.PostingDate.Date;
             var fyQuery = await _fiscalYearRepository.GetQueryableAsync();
@@ -434,15 +487,28 @@ public class LandedCostVoucherAppService : ApplicationService, ILandedCostVouche
                 je.AddLine(stockAccountId, amount, isDebit: true, description: "Landed cost — stock valuation increase");
             }
 
+            foreach (var (assetLcvItem, amount) in fixedAssetChargesByItem)
+            {
+                var assetDebitAccountId = await ResolveFixedAssetDebitAccountAsync(
+                    lcv.CompanyId, assetLcvItem, company?.DefaultInventoryAccountId);
+                if (assetDebitAccountId.HasValue)
+                {
+                    je.AddLine(assetDebitAccountId.Value, amount, isDebit: true, description: "Landed cost — fixed asset valuation increase");
+                }
+            }
+
             foreach (var charge in lcv.Charges)
             {
                 je.AddLineWithDimensions(charge.ExpenseAccountId, charge.Amount, isDebit: false,
                     costCenterId: charge.CostCenterId, projectId: charge.ProjectId, description: charge.Description);
             }
 
-            je.Validate();
-            je.Post();
-            await _journalEntryRepository.InsertAsync(je);
+            if (je.TotalDebit > 0m)
+            {
+                je.Validate();
+                je.Post();
+                await _journalEntryRepository.InsertAsync(je);
+            }
         }
 
         // Update PurchaseReceiptItem.LandedCostVoucherAmount for each item
@@ -485,6 +551,10 @@ public class LandedCostVoucherAppService : ApplicationService, ILandedCostVouche
             }
         }
 
+        // Update linked draft Assets with the new landed-cost-inclusive purchase amount
+        // (ERPNext landed_cost_voucher.py: update_draft_assets, commit 46aa39853d).
+        await UpdateDraftAssetsForReceiptsAsync(lcv, fixedAssetItemIds);
+
         await _repository.UpdateAsync(lcv);
 
         var activityRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Core.Entities.DocumentActivityLog, Guid>>();
@@ -500,13 +570,22 @@ public class LandedCostVoucherAppService : ApplicationService, ILandedCostVouche
     public async Task<LandedCostVoucherDto> CancelAsync(Guid id)
     {
         var lcv = (await _repository.WithDetailsAsync()).First(l => l.Id == id);
+
+        // Validate posting period is not frozen/closed before reversing SLE/GL
+        var postingOrchestrator = LazyServiceProvider.LazyGetService<Accounting.DomainServices.DocumentPostingOrchestrator>();
+        if (postingOrchestrator != null)
+        {
+            await postingOrchestrator.ValidatePostingPeriodAsync(lcv.CompanyId, lcv.PostingDate, "LandedCostVoucher");
+        }
+
         lcv.Cancel();
 
-        // Reverse the valuation adjustments (same warehouse resolution as SubmitAsync — see
-        // ResolveWarehouseIdAsync — ReceiptId is a document ID, not a warehouse ID)
+        var fixedAssetItemIds = await ResolveFixedAssetItemIdsAsync(lcv.Items.Select(i => i.ItemId).Distinct().ToList());
+
+        // Reverse the stock valuation adjustments for non-asset items (same warehouse resolution as SubmitAsync)
         foreach (var item in lcv.Items)
         {
-            if (item.ApplicableCharges <= 0) continue;
+            if (item.ApplicableCharges <= 0 || fixedAssetItemIds.Contains(item.ItemId)) continue;
 
             var warehouseId = await ResolveWarehouseIdAsync(item.ReceiptType, item.ReceiptId, item.ItemId);
             if (!warehouseId.HasValue) continue;
@@ -525,8 +604,7 @@ public class LandedCostVoucherAppService : ApplicationService, ILandedCostVouche
                 0, -item.ApplicableCharges, lcv.TenantId);
         }
 
-        // Reverse the GL entry posted on Submit (eager-load Lines so EF Core actually populates sourceJe.Lines,
-        // falling back to GetQueryableAsync for unit tests that only stub GetQueryableAsync).
+        // Reverse the GL entry posted on Submit at the original LCV posting date (not UtcNow)
         var jeWithDetails = await _journalEntryRepository.WithDetailsAsync(j => j.Lines);
         var sourceJe = jeWithDetails?.FirstOrDefault(j =>
             j.ReferenceType == "LandedCostVoucher" && j.ReferenceId == lcv.Id && !j.ReversalOfId.HasValue);
@@ -539,7 +617,7 @@ public class LandedCostVoucherAppService : ApplicationService, ILandedCostVouche
         if (sourceJe != null && sourceJe.Lines.Any())
         {
             var reversalNumber = await _numberGenerator.GenerateAsync("JE", lcv.CompanyId);
-            var reversal = new JournalEntry(GuidGenerator.Create(), sourceJe.CompanyId, sourceJe.FiscalYearId, DateTime.UtcNow, sourceJe.TenantId)
+            var reversal = new JournalEntry(GuidGenerator.Create(), sourceJe.CompanyId, sourceJe.FiscalYearId, lcv.PostingDate, sourceJe.TenantId)
             {
                 EntryNumber = reversalNumber,
                 VoucherType = Accounting.JournalEntryVoucherType.Reversal,
@@ -600,17 +678,16 @@ public class LandedCostVoucherAppService : ApplicationService, ILandedCostVouche
             }
         }
 
-        // Reverse serial number valuation rate increments applied during SubmitAsync
-        foreach (var lcvItem in lcv.Items.Where(i => i.ApplicableCharges > 0))
+        // Reset linked draft Assets back to their pre-LCV purchase amount (ERPNext commit 46aa39853d)
+        await UpdateDraftAssetsForReceiptsAsync(lcv, fixedAssetItemIds);
+
+        // Reverse serial number valuation rate increments applied during SubmitAsync (non-asset items)
+        foreach (var lcvItem in lcv.Items.Where(i => i.ApplicableCharges > 0 && !fixedAssetItemIds.Contains(i.ItemId)))
         {
             var warehouseId = await ResolveWarehouseIdAsync(lcvItem.ReceiptType, lcvItem.ReceiptId, lcvItem.ItemId);
             if (!warehouseId.HasValue) continue;
 
-            var serialQuery = await _serialNoRepository.GetQueryableAsync();
-            var serials = serialQuery
-                .Where(s => s.ItemId == lcvItem.ItemId && s.WarehouseId == warehouseId.Value)
-                .ToList();
-
+            var serials = await ResolveSerialsForLandedCostItemAsync(lcvItem.ItemId, warehouseId.Value, lcvItem.ReceiptId);
             if (serials.Count > 0)
             {
                 var perSerialCharge = lcvItem.ApplicableCharges / serials.Count;
@@ -778,6 +855,41 @@ public class LandedCostVoucherAppService : ApplicationService, ILandedCostVouche
                 }
             }
         }
+        else if (string.Equals(input.ReceiptType, "SubcontractingReceipt", StringComparison.OrdinalIgnoreCase))
+        {
+            var scrRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<SubcontractingReceipt, Guid>>();
+            var scrQuery = await scrRepo.WithDetailsAsync(s => s.Items);
+            var receipts = scrQuery
+                .Where(s => s.CompanyId == input.CompanyId && input.ReceiptIds.Contains(s.Id))
+                .OrderBy(s => s.CreationTime)
+                .ToList();
+
+            foreach (var receipt in receipts)
+            {
+                if (receipt.Status != SubcontractingReceiptStatus.Submitted)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", $"Subcontracting Receipt '{receipt.ReceiptNumber}' must be submitted.");
+                }
+
+                // Per ERPNext PR #67399 / commit 42258d5660: spread landed cost across Finished Good rows only
+                var eligibleRows = LandedCostVoucher.FilterEligibleSubcontractingReceiptItems(receipt.Items);
+                foreach (var item in eligibleRows)
+                {
+                    result.Add(new LandedCostItemDto
+                    {
+                        Id = Guid.NewGuid(),
+                        ReceiptId = receipt.Id,
+                        ReceiptType = "SubcontractingReceipt",
+                        ItemId = item.ItemId,
+                        Description = item.ItemName,
+                        Quantity = item.Qty,
+                        Amount = Math.Round(item.Amount * receipt.ExchangeRate, 2),
+                        ApplicableCharges = 0m
+                    });
+                }
+            }
+        }
         else
         {
             throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
@@ -846,6 +958,25 @@ public class LandedCostVoucherAppService : ApplicationService, ILandedCostVouche
                     ReceiptType = "StockEntry",
                     DocumentNumber = se.EntryNumber ?? string.Empty,
                     PostingDate = se.PostingDate
+                })
+                .ToList();
+        }
+
+        if (string.Equals(input.ReceiptType, "SubcontractingReceipt", StringComparison.OrdinalIgnoreCase))
+        {
+            var scrRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<SubcontractingReceipt, Guid>>();
+            var scrQuery = await scrRepo.GetQueryableAsync();
+            return scrQuery
+                .Where(s => s.CompanyId == input.CompanyId
+                    && s.Status == SubcontractingReceiptStatus.Submitted
+                    && !s.IsReturn)
+                .OrderByDescending(s => s.PostingDate)
+                .Select(s => new LandedCostReceiptLookupDto
+                {
+                    Id = s.Id,
+                    ReceiptType = "SubcontractingReceipt",
+                    DocumentNumber = s.ReceiptNumber ?? string.Empty,
+                    PostingDate = s.PostingDate
                 })
                 .ToList();
         }
@@ -962,6 +1093,247 @@ public class LandedCostVoucherAppService : ApplicationService, ILandedCostVouche
             TotalDistributedAmount = totalAllocated,
             DistributedItems = items
         });
+    }
+
+    private async Task<HashSet<Guid>> ResolveFixedAssetItemIdsAsync(List<Guid> itemIds)
+    {
+        var fixedAssets = new HashSet<Guid>();
+        if (itemIds.Count == 0 || LazyServiceProvider == null)
+            return fixedAssets;
+
+        var itemRepo = LazyServiceProvider.LazyGetService<IRepository<Item, Guid>>();
+        if (itemRepo == null)
+            return fixedAssets;
+
+        var query = await itemRepo.GetQueryableAsync();
+        var ids = query
+            .Where(i => itemIds.Contains(i.Id) && i.ItemType == ItemType.FixedAsset)
+            .Select(i => i.Id)
+            .ToList();
+
+        foreach (var id in ids)
+        {
+            fixedAssets.Add(id);
+        }
+
+        return fixedAssets;
+    }
+
+    /// <summary>
+    /// Validates linked Asset quantity and status for fixed-asset items on a Landed Cost Voucher
+    /// per ERPNext landed_cost_voucher.py: validate_asset_qty_and_status.
+    /// </summary>
+    private async Task ValidateAssetsForLandedCostAsync(LandedCostVoucher lcv, HashSet<Guid> fixedAssetItemIds)
+    {
+        if (fixedAssetItemIds.Count == 0 || LazyServiceProvider == null)
+            return;
+
+        var assetRepo = LazyServiceProvider.LazyGetService<IRepository<Asset, Guid>>();
+        if (assetRepo == null)
+            return;
+
+        var assetQuery = await assetRepo.GetQueryableAsync();
+
+        foreach (var item in lcv.Items.Where(i => fixedAssetItemIds.Contains(i.ItemId)))
+        {
+            var isPurchaseInvoice = string.Equals(item.ReceiptType, "PurchaseInvoice", StringComparison.OrdinalIgnoreCase);
+            var isPurchaseReceipt = string.Equals(item.ReceiptType, "PurchaseReceipt", StringComparison.OrdinalIgnoreCase);
+            if (!isPurchaseReceipt && !isPurchaseInvoice)
+                continue;
+
+            var linkedAssets = assetQuery
+                .Where(a => a.CompanyId == lcv.CompanyId
+                    && a.ItemId == item.ItemId
+                    && a.Status != AssetStatus.Cancelled
+                    && (isPurchaseInvoice
+                        ? a.PurchaseInvoiceId == item.ReceiptId
+                        : a.PurchaseReceiptId == item.ReceiptId))
+                .ToList();
+
+            var totalAssetQty = linkedAssets.Sum(a => a.AssetQuantity);
+            if (linkedAssets.Count == 0 || totalAssetQty < item.Quantity)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("itemId", item.ItemId)
+                    .WithData("detail", $"For fixed-asset item {item.ItemId}, only {totalAssetQty} assets are linked to {item.ReceiptType} {item.ReceiptId}; {item.Quantity - totalAssetQty} more required.");
+            }
+
+            if (linkedAssets.Any(a => a.Status != AssetStatus.Draft && a.Status != AssetStatus.WorkInProgress))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("itemId", item.ItemId)
+                    .WithData("detail", $"{item.ReceiptType} {item.ReceiptId} has submitted Assets for item {item.ItemId}. Remove the item from the Landed Cost Voucher to continue.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Recalculates PurchaseAmount and ValueAfterDepreciation on linked Draft/WIP Assets from the
+    /// receipt item's current landed-cost-inclusive valuation rate. Called on both Submit and Cancel
+    /// so cancellation resets draft asset amounts back to pre-LCV values (ERPNext PR #71733 / commit 46aa39853d).
+    /// </summary>
+    private async Task UpdateDraftAssetsForReceiptsAsync(LandedCostVoucher lcv, HashSet<Guid> fixedAssetItemIds)
+    {
+        if (fixedAssetItemIds.Count == 0 || LazyServiceProvider == null)
+            return;
+
+        var assetRepo = LazyServiceProvider.LazyGetService<IRepository<Asset, Guid>>();
+        if (assetRepo == null)
+            return;
+
+        var handled = new HashSet<(string ReceiptType, Guid ReceiptId, Guid ItemId)>();
+        foreach (var lcvItem in lcv.Items.Where(i => fixedAssetItemIds.Contains(i.ItemId)))
+        {
+            var isPurchaseInvoice = string.Equals(lcvItem.ReceiptType, "PurchaseInvoice", StringComparison.OrdinalIgnoreCase);
+            var isPurchaseReceipt = string.Equals(lcvItem.ReceiptType, "PurchaseReceipt", StringComparison.OrdinalIgnoreCase);
+            if (!isPurchaseReceipt && !isPurchaseInvoice)
+                continue;
+
+            var key = (isPurchaseInvoice ? "PurchaseInvoice" : "PurchaseReceipt", lcvItem.ReceiptId, lcvItem.ItemId);
+            if (!handled.Add(key))
+                continue;
+
+            var rowRates = new List<(Guid RowId, decimal UnitValuation)>();
+            if (isPurchaseReceipt)
+            {
+                var pr = await _purchaseReceiptRepository.FindAsync(lcvItem.ReceiptId, includeDetails: true);
+                if (pr == null) continue;
+                var prItemRepo = LazyServiceProvider.LazyGetService<IRepository<PurchaseReceiptItem, Guid>>();
+                var prItems = prItemRepo != null
+                    ? (await prItemRepo.GetQueryableAsync())
+                        .Where(pri => pri.PurchaseReceiptId == pr.Id && pri.ItemId == lcvItem.ItemId)
+                        .ToList()
+                    : pr.Items.Where(pri => pri.ItemId == lcvItem.ItemId).ToList();
+
+                foreach (var pri in prItems)
+                {
+                    if (pri.Quantity <= 0m) continue;
+                    var baseAmount = Math.Round(pri.Quantity * pri.UnitPrice * pr.ExchangeRate, 2, MidpointRounding.AwayFromZero);
+                    rowRates.Add((pri.Id, (baseAmount + pri.LandedCostVoucherAmount) / pri.Quantity));
+                }
+            }
+            else
+            {
+                var pi = await _purchaseInvoiceRepository.FindAsync(lcvItem.ReceiptId, includeDetails: true);
+                if (pi == null) continue;
+                var piItemRepo = LazyServiceProvider.LazyGetService<IRepository<PurchaseInvoiceItem, Guid>>();
+                var allPiItems = piItemRepo != null
+                    ? (await piItemRepo.GetQueryableAsync())
+                        .Where(pii => pii.PurchaseInvoiceId == pi.Id)
+                        .ToList()
+                    : pi.Items.ToList();
+
+                var netForDiscount = allPiItems.Sum(i => i.LineTotal);
+                var discountRatio = pi.AdditionalDiscountPercentage > 0m
+                    ? pi.AdditionalDiscountPercentage / 100m
+                    : (pi.DiscountAmount > 0m && netForDiscount > 0m ? pi.DiscountAmount / netForDiscount : 0m);
+
+                foreach (var pii in allPiItems.Where(i => i.ItemId == lcvItem.ItemId))
+                {
+                    if (pii.Quantity <= 0m) continue;
+                    var baseAmount = Math.Round(pii.Quantity * pii.UnitPrice * (1m - discountRatio) * pi.ExchangeRate, 2, MidpointRounding.AwayFromZero);
+                    rowRates.Add((pii.Id, (baseAmount + pii.LandedCostVoucherAmount) / pii.Quantity));
+                }
+            }
+
+            if (rowRates.Count == 0)
+                continue;
+
+            var withDetails = await assetRepo.WithDetailsAsync(a => a.DepreciationDetails);
+            var draftAssets = withDetails
+                .Where(a => a.CompanyId == lcv.CompanyId
+                    && a.ItemId == lcvItem.ItemId
+                    && (a.Status == AssetStatus.Draft || a.Status == AssetStatus.WorkInProgress)
+                    && (isPurchaseInvoice
+                        ? a.PurchaseInvoiceId == lcvItem.ReceiptId
+                        : a.PurchaseReceiptId == lcvItem.ReceiptId))
+                .ToList();
+
+            if (draftAssets.Count == 0)
+            {
+                var plainQuery = await assetRepo.GetQueryableAsync();
+                draftAssets = plainQuery
+                    .Where(a => a.CompanyId == lcv.CompanyId
+                        && a.ItemId == lcvItem.ItemId
+                        && (a.Status == AssetStatus.Draft || a.Status == AssetStatus.WorkInProgress)
+                        && (isPurchaseInvoice
+                            ? a.PurchaseInvoiceId == lcvItem.ReceiptId
+                            : a.PurchaseReceiptId == lcvItem.ReceiptId))
+                    .ToList();
+            }
+
+            foreach (var asset in draftAssets)
+            {
+                var linkedRowId = isPurchaseInvoice ? asset.PurchaseInvoiceItemId : asset.PurchaseReceiptItemId;
+                var matchedRow = linkedRowId.HasValue
+                    ? rowRates.FirstOrDefault(r => r.RowId == linkedRowId.Value)
+                    : rowRates[0];
+                if (matchedRow.RowId == Guid.Empty)
+                    matchedRow = rowRates[0];
+
+                var newAmount = Math.Round(matchedRow.UnitValuation * asset.AssetQuantity, 2, MidpointRounding.AwayFromZero);
+                asset.PurchaseAmount = newAmount;
+                asset.ValueAfterDepreciation = Math.Max(0m, newAmount - asset.OpeningAccumulatedDepreciation);
+                foreach (var detail in asset.DepreciationDetails)
+                {
+                    detail.NetPurchaseAmount = newAmount;
+                    detail.ValueAfterDepreciation = Math.Max(0m, newAmount - detail.OpeningAccumulatedDepreciation);
+                }
+
+                await assetRepo.UpdateAsync(asset);
+            }
+        }
+    }
+
+    private async Task<Guid?> ResolveFixedAssetDebitAccountAsync(
+        Guid companyId, LandedCostItem item, Guid? fallbackAccountId)
+    {
+        if (LazyServiceProvider == null)
+            return fallbackAccountId;
+
+        var assetRepo = LazyServiceProvider.LazyGetService<IRepository<Asset, Guid>>();
+        var catRepo = LazyServiceProvider.LazyGetService<IRepository<AssetCategory, Guid>>();
+        if (assetRepo != null && catRepo != null)
+        {
+            var isPurchaseInvoice = string.Equals(item.ReceiptType, "PurchaseInvoice", StringComparison.OrdinalIgnoreCase);
+            var assetQuery = await assetRepo.GetQueryableAsync();
+            var linkedAsset = assetQuery.FirstOrDefault(a =>
+                a.CompanyId == companyId
+                && a.ItemId == item.ItemId
+                && a.Status != AssetStatus.Cancelled
+                && (isPurchaseInvoice ? a.PurchaseInvoiceId == item.ReceiptId : a.PurchaseReceiptId == item.ReceiptId));
+
+            if (linkedAsset?.AssetCategoryId is Guid categoryId)
+            {
+                var catWithDetails = await catRepo.WithDetailsAsync(c => c.Accounts);
+                var category = catWithDetails.FirstOrDefault(c => c.Id == categoryId)
+                    ?? await catRepo.FindAsync(categoryId);
+                if (category != null)
+                {
+                    var companyAcct = category.Accounts.FirstOrDefault(a => a.CompanyId == companyId);
+                    if (category.EnableCwipAccounting && companyAcct?.CapitalWorkInProgressAccountId is Guid cwipId)
+                        return cwipId;
+                    if (companyAcct?.FixedAssetAccountId is Guid faId)
+                        return faId;
+                    if (category.AssetAccountId is Guid legacyFaId)
+                        return legacyFaId;
+                }
+            }
+        }
+
+        return fallbackAccountId;
+    }
+
+    private async Task<List<SerialNo>> ResolveSerialsForLandedCostItemAsync(
+        Guid itemId, Guid warehouseId, Guid receiptId)
+    {
+        var serialQuery = await _serialNoRepository.GetQueryableAsync();
+        var allForItem = serialQuery
+            .Where(s => s.ItemId == itemId && s.WarehouseId == warehouseId)
+            .ToList();
+
+        var receiptLinked = allForItem.Where(s => s.PurchaseDocumentId == receiptId).ToList();
+        return receiptLinked.Count > 0 ? receiptLinked : allForItem;
     }
 }
 

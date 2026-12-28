@@ -58,6 +58,7 @@ public class CreateLandedCostItemDto
     public string? Description { get; set; }
     public decimal Quantity { get; set; }
     public decimal Amount { get; set; }
+    public decimal ApplicableCharges { get; set; }
 }
 
 public class CreateLandedCostChargeDto

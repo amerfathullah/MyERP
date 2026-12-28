@@ -74,14 +74,59 @@ public class StockValuationService : DomainService
         var item = await _itemRepository.GetAsync(itemId);
         var previousSle = await GetPreviousSleAsync(itemId, warehouseId, postingDate);
 
-        var isAdjustment = isAdjustmentEntry ?? (voucherType == "StockReconciliation" && quantityChange == 0);
+        var isLandedCostAdjustment = voucherType == "LandedCostVoucher" && quantityChange == 0m;
+        var isAdjustment = isAdjustmentEntry ?? ((voucherType == "StockReconciliation" || voucherType == "LandedCostVoucher") && quantityChange == 0);
 
         decimal valuationRate;
         decimal newBalanceQty;
         decimal newBalanceValue;
         string? stockQueue = null;
 
-        if (voucherType == "StockReconciliation")
+        if (isLandedCostAdjustment)
+        {
+            // Pure value adjustment (positive on LCV submit, negative on LCV cancel) without moving qty.
+            // IncomingRate carries the value delta so future backdated reposts replay the exact adjustment.
+            var valueDelta = incomingRate;
+            var prevQty = previousSle?.BalanceQuantity ?? 0m;
+            var prevValue = previousSle?.BalanceValue ?? 0m;
+            newBalanceQty = prevQty;
+
+            if (item.ValuationMethod == ValuationMethod.FIFO || item.ValuationMethod == ValuationMethod.LIFO)
+            {
+                var queue = FifoValuation.Deserialize(previousSle?.StockQueue, item.ValuationMethod == ValuationMethod.LIFO);
+                if (prevQty > 0m)
+                {
+                    queue.AdjustValue(valueDelta);
+                    newBalanceValue = Math.Max(0m, Math.Round(queue.TotalValue, 2, MidpointRounding.AwayFromZero));
+                    valuationRate = Math.Round(newBalanceValue / prevQty, 4, MidpointRounding.AwayFromZero);
+                }
+                else
+                {
+                    newBalanceValue = 0m;
+                    valuationRate = previousSle?.ValuationRate ?? 0m;
+                }
+                stockQueue = queue.Serialize();
+            }
+            else if (item.ValuationMethod == ValuationMethod.StandardCost)
+            {
+                valuationRate = item.StandardBuyingPrice ?? previousSle?.ValuationRate ?? 0m;
+                newBalanceValue = prevQty > 0m ? Math.Max(0m, Math.Round(prevQty * valuationRate, 2, MidpointRounding.AwayFromZero)) : 0m;
+            }
+            else
+            {
+                if (prevQty > 0m)
+                {
+                    newBalanceValue = Math.Max(0m, Math.Round(prevValue + valueDelta, 2, MidpointRounding.AwayFromZero));
+                    valuationRate = Math.Round(newBalanceValue / prevQty, 4, MidpointRounding.AwayFromZero);
+                }
+                else
+                {
+                    newBalanceValue = 0m;
+                    valuationRate = previousSle?.ValuationRate ?? 0m;
+                }
+            }
+        }
+        else if (voucherType == "StockReconciliation")
         {
             if (isAdjustment)
             {
@@ -217,6 +262,7 @@ public class StockValuationService : DomainService
             newBalanceValue = 0m;
         }
 
+        var stockValueDiff = Math.Round(newBalanceValue - (previousSle?.BalanceValue ?? 0), 2);
         var entry = new StockLedgerEntry(
             GuidGenerator.Create(),
             companyId,
@@ -238,8 +284,10 @@ public class StockValuationService : DomainService
             SerialAndBatchBundleId = serialAndBatchBundleId,
             ProjectId = projectId,
             IsAdjustmentEntry = isAdjustment,
-            StockValueDifference = Math.Round(newBalanceValue - (previousSle?.BalanceValue ?? 0), 2),
-            IncomingRate = quantityChange > 0 ? incomingRate : 0m,
+            ViaLandedCostVoucher = isLandedCostAdjustment,
+            StockValue = isLandedCostAdjustment ? stockValueDiff : quantityChange * Math.Round(valuationRate, 4),
+            StockValueDifference = stockValueDiff,
+            IncomingRate = quantityChange > 0 || isLandedCostAdjustment ? incomingRate : 0m,
             OutgoingRate = quantityChange < 0 ? valuationRate : 0m,
         };
 
@@ -1034,6 +1082,27 @@ public class StockValuationService : DomainService
         foreach (var entry in entries)
         {
             var valueBefore = runningValue;
+            if ((entry.VoucherType == "LandedCostVoucher" || entry.ViaLandedCostVoucher) && entry.QuantityChange == 0m)
+            {
+                if (queue.TotalQty > 0m)
+                {
+                    queue.AdjustValue(entry.IncomingRate);
+                    entry.BalanceQuantity = Math.Round(queue.TotalQty, 4);
+                    entry.BalanceValue = Math.Max(0m, Math.Round(queue.TotalValue, 2, MidpointRounding.AwayFromZero));
+                    entry.ValuationRate = Math.Round(entry.BalanceValue / entry.BalanceQuantity, 4, MidpointRounding.AwayFromZero);
+                }
+                else
+                {
+                    entry.BalanceQuantity = Math.Round(queue.TotalQty, 4);
+                    entry.BalanceValue = 0m;
+                }
+                entry.StockValueDifference = Math.Round(entry.BalanceValue - valueBefore, 2, MidpointRounding.AwayFromZero);
+                entry.StockValue = entry.StockValueDifference;
+                runningValue = entry.BalanceValue;
+                entry.StockQueue = queue.Serialize();
+                continue;
+            }
+
             if (entry.VoucherType == "StockReconciliation" && !entry.IsAdjustmentEntry)
             {
                 var newQty = queue.TotalQty + entry.QuantityChange;
@@ -1108,6 +1177,26 @@ public class StockValuationService : DomainService
         foreach (var entry in entries)
         {
             var valueBefore = runningValue;
+            if ((entry.VoucherType == "LandedCostVoucher" || entry.ViaLandedCostVoucher) && entry.QuantityChange == 0m)
+            {
+                if (runningQty > 0m)
+                {
+                    runningValue = Math.Max(0m, Math.Round(runningValue + entry.IncomingRate, 2, MidpointRounding.AwayFromZero));
+                    entry.ValuationRate = Math.Round(runningValue / runningQty, 4, MidpointRounding.AwayFromZero);
+                    entry.BalanceQuantity = Math.Round(runningQty, 4);
+                    entry.BalanceValue = Math.Round(runningValue, 2);
+                }
+                else
+                {
+                    entry.BalanceQuantity = Math.Round(runningQty, 4);
+                    entry.BalanceValue = 0m;
+                    runningValue = 0m;
+                }
+                entry.StockValueDifference = Math.Round(entry.BalanceValue - valueBefore, 2, MidpointRounding.AwayFromZero);
+                entry.StockValue = entry.StockValueDifference;
+                continue;
+            }
+
             if (entry.VoucherType == "StockReconciliation" && !entry.IsAdjustmentEntry)
             {
                 runningQty += entry.QuantityChange;

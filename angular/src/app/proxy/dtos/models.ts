@@ -79,6 +79,7 @@ export interface CreateLandedCostItemDto {
   description?: string | null;
   quantity?: number;
   amount?: number;
+  applicableCharges?: number;
 }
 
 export interface CreateLandedCostVoucherDto {
