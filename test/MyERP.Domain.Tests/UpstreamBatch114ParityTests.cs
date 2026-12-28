@@ -136,10 +136,6 @@ public class UpstreamBatch114ParityTests
 
         var service = new SubcontractingAppService(
             scoRepo, scrRepo, numGen,
-            new StockValuationService(
-                Substitute.For<IRepository<StockLedgerEntry, Guid>>(),
-                itemRepo,
-                Substitute.For<ISettingProvider>()),
             new BinService(Substitute.For<IRepository<Bin, Guid>>()))
         { LazyServiceProvider = lazy };
 

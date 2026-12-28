@@ -41,6 +41,12 @@ public class SubcontractingOrder : FullAuditedAggregateRoot<Guid>, IMultiTenant
     /// <summary>Warehouse where RM is sent to the subcontractor. Per ERPNext: supplier_warehouse.</summary>
     public Guid? SupplierWarehouseId { get; set; }
 
+    /// <summary>
+    /// Company warehouse the raw materials are reserved in and sent from. Per ERPNext:
+    /// set_reserve_warehouse; falls back to the finished good row's own warehouse.
+    /// </summary>
+    public Guid? ReserveWarehouseId { get; set; }
+
     /// <summary>Linked Project (propagated from PO and enforced across subcontracting flow per PR #58965).</summary>
     public Guid? ProjectId { get; set; }
 
@@ -87,8 +93,11 @@ public class SubcontractingOrder : FullAuditedAggregateRoot<Guid>, IMultiTenant
     {
         if (Status == SubcontractingOrderStatus.Cancelled)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
+        var heldReservation = ReservesRawMaterials;
         Status = SubcontractingOrderStatus.Cancelled;
-        AddLocalEvent(new Events.SubcontractingOrderClosedOrCancelledEvent(Id, TenantId));
+        // Draft, Completed and Closed orders hold no reservation, so there is nothing to release.
+        if (heldReservation)
+            AddLocalEvent(new Events.SubcontractingOrderClosedOrCancelledEvent(Id, TenantId));
     }
 
     public void Close()
@@ -107,6 +116,48 @@ public class SubcontractingOrder : FullAuditedAggregateRoot<Guid>, IMultiTenant
         Status = PerReceived > 0
             ? (PerReceived >= 100m ? SubcontractingOrderStatus.Completed : SubcontractingOrderStatus.PartiallyReceived)
             : SubcontractingOrderStatus.Open;
+    }
+
+    /// <summary>Whether pending raw materials of this order count as reserved in Bin.</summary>
+    public bool ReservesRawMaterials =>
+        Status is SubcontractingOrderStatus.Open or SubcontractingOrderStatus.PartiallyReceived;
+
+    /// <summary>Raw material qty Bin currently holds in reserve for a supplied row of this order.</summary>
+    public decimal GetReservedRawMaterialQty(SubcontractingOrderSuppliedItem row)
+        => ReservesRawMaterials
+            ? CalculatePendingRawMaterialReserveQty(row.RequiredQty, row.TransferredQty, row.ConsumedQty)
+            : 0m;
+
+    /// <summary>
+    /// Sets the warehouses raw materials move between. Per ERPNext validate_supplied_items: the
+    /// reserve warehouse must differ from the supplier warehouse. A submitted order only accepts the
+    /// supplier warehouse it lacks: without one it can neither send nor consume raw materials.
+    /// </summary>
+    public void SetWarehouses(Guid? supplierWarehouseId, Guid? reserveWarehouseId)
+    {
+        var fillsMissingSupplierWarehouse = IsMissingSupplierWarehouse && reserveWarehouseId == ReserveWarehouseId;
+        if (Status != SubcontractingOrderStatus.Draft && !fillsMissingSupplierWarehouse)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
+
+        SupplierWarehouseId = supplierWarehouseId;
+        ReserveWarehouseId = reserveWarehouseId;
+        ValidateWarehousesDiffer();
+    }
+
+    private bool IsMissingSupplierWarehouse =>
+        !SupplierWarehouseId.HasValue
+        && Status is (SubcontractingOrderStatus.Open or SubcontractingOrderStatus.PartiallyReceived);
+
+    public void ValidateWarehousesDiffer()
+    {
+        if (!SupplierWarehouseId.HasValue) return;
+
+        if (ReserveWarehouseId == SupplierWarehouseId
+            || _suppliedItems.Any(s => s.ReserveWarehouseId == SupplierWarehouseId))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Reserve Warehouse must be different from Supplier Warehouse.");
+        }
     }
 
     public void MarkPartiallyReceived()
@@ -274,6 +325,14 @@ public class SubcontractingOrderItem : Entity<Guid>
     public decimal ServiceCostPerQty { get; set; }
     public decimal Amount => Qty * Rate;
     public decimal ReceivedQty { get; set; }
+
+    /// <summary>
+    /// Supplier's charge per unit in company currency. Orders without an explicit service cost
+    /// carry it as the row rate.
+    /// </summary>
+    public decimal GetServiceCostPerQty(decimal exchangeRate)
+        => ServiceCostPerQty != 0m ? ServiceCostPerQty : Rate * (exchangeRate > 0m ? exchangeRate : 1m);
+
     public Guid? BomId { get; set; }
     public Guid? WarehouseId { get; set; }
     public Guid? ProjectId { get; set; }
@@ -290,6 +349,13 @@ public class SubcontractingOrderItem : Entity<Guid>
 public class SubcontractingOrderSuppliedItem : Entity<Guid>
 {
     public Guid SubcontractingOrderId { get; set; }
+
+    /// <summary>
+    /// Finished good row this material is for (ERPNext reference_name). Null on orders submitted
+    /// before the link existed; those consume by the order-wide received ratio.
+    /// </summary>
+    public Guid? SubcontractingOrderItemId { get; set; }
+
     public Guid ItemId { get; set; }
     public string ItemName { get; set; } = null!;
     public decimal RequiredQty { get; set; }

@@ -22,8 +22,31 @@ public class SubcontractingOrderDto : AuditedEntityDto<Guid>
     public SubcontractingOrderStatus Status { get; set; }
     public decimal PerReceived { get; set; }
     public Guid? SupplierWarehouseId { get; set; }
+    /// <summary>Warehouse raw materials are reserved in and sent from; null uses each row's own warehouse.</summary>
+    public Guid? ReserveWarehouseId { get; set; }
+    /// <summary>"Open", "Partial Material Transferred" or "Material Transferred".</summary>
+    public string MaterialTransferStatus { get; set; } = "Open";
     public Guid? ProjectId { get; set; }
     public List<ScoItemDto> Items { get; set; } = new();
+    public List<ScoSuppliedItemDto> SuppliedItems { get; set; } = new();
+}
+
+/// <summary>Raw material the order needs, with what the supplier got and used so far.</summary>
+public class ScoSuppliedItemDto : EntityDto<Guid>
+{
+    public Guid? SubcontractingOrderItemId { get; set; }
+    public Guid ItemId { get; set; }
+    public string ItemName { get; set; } = null!;
+    public decimal RequiredQty { get; set; }
+    public decimal TransferredQty { get; set; }
+    public decimal ConsumedQty { get; set; }
+    public Guid? ReserveWarehouseId { get; set; }
+}
+
+public class UpdateSubcontractingOrderWarehousesDto
+{
+    public Guid? SupplierWarehouseId { get; set; }
+    public Guid? ReserveWarehouseId { get; set; }
 }
 
 public class ScoItemDto : EntityDto<Guid>
@@ -36,6 +59,7 @@ public class ScoItemDto : EntityDto<Guid>
     public decimal ReceivedQty { get; set; }
     public Guid? ProjectId { get; set; }
     public Guid? BomId { get; set; }
+    public Guid? WarehouseId { get; set; }
 }
 
 public class CreateSubcontractingOrderDto
@@ -48,6 +72,9 @@ public class CreateSubcontractingOrderDto
     public string? CurrencyCode { get; set; }
     public decimal? ExchangeRate { get; set; }
     public string? Notes { get; set; }
+    /// <summary>Where the supplier holds the raw materials. Needed before an order with raw materials is submitted.</summary>
+    public Guid? SupplierWarehouseId { get; set; }
+    public Guid? ReserveWarehouseId { get; set; }
     public List<CreateScoItemDto> Items { get; set; } = new();
 }
 
@@ -112,6 +139,9 @@ public class SubcontractingReceiptItemDto : EntityDto<Guid>
     public decimal RejectedQty { get; set; }
     public decimal Rate { get; set; }
     public decimal Amount { get; set; }
+    public decimal RmCostPerQty { get; set; }
+    public decimal ServiceCostPerQty { get; set; }
+    public decimal SecondaryItemsCostPerQty { get; set; }
     public Guid? WarehouseId { get; set; }
     public Guid? RejectedWarehouseId { get; set; }
     public bool ReturnQtyFromRejectedWarehouse { get; set; }

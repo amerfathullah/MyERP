@@ -39,7 +39,6 @@ public abstract class UpstreamBatch7IntegrationTests<TStartupModule> : MyERPAppl
             var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
             var fyRepo = GetRequiredService<IRepository<FiscalYear, Guid>>();
             var accountRepo = GetRequiredService<IRepository<Account, Guid>>();
-            var ruleRepo = GetRequiredService<IRepository<AccountingRule, Guid>>();
             var supplierRepo = GetRequiredService<IRepository<Supplier, Guid>>();
             var whRepo = GetRequiredService<IRepository<Warehouse, Guid>>();
             var itemRepo = GetRequiredService<IRepository<Item, Guid>>();
@@ -56,26 +55,17 @@ public abstract class UpstreamBatch7IntegrationTests<TStartupModule> : MyERPAppl
             await seriesRepo.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "SCR-RET", "SCR-RET", "SCR-RET-2026-"), autoSave: true);
 
             var stockAcc = await accountRepo.InsertAsync(new Account(Guid.NewGuid(), company.Id, "1400", "Stock In Hand", AccountType.Asset), autoSave: true);
-            var srbnbAcc = await accountRepo.InsertAsync(new Account(Guid.NewGuid(), company.Id, "2110", "SRBNB", AccountType.Liability), autoSave: true);
-
-            await ruleRepo.InsertAsync(new AccountingRule(
-                Guid.NewGuid(), company.Id, "SCR Stock Dr", "SubcontractingReceipt",
-                isDebit: true, AccountSource.FixedAccount, AmountSource.NetTotal)
-            {
-                FixedAccountId = stockAcc.Id,
-                SortOrder = 1
-            }, autoSave: true);
-            await ruleRepo.InsertAsync(new AccountingRule(
-                Guid.NewGuid(), company.Id, "SCR SRBNB Cr", "SubcontractingReceipt",
-                isDebit: false, AccountSource.FixedAccount, AmountSource.NetTotal)
-            {
-                FixedAccountId = srbnbAcc.Id,
-                SortOrder = 2
-            }, autoSave: true);
+            var expenseAcc = await accountRepo.InsertAsync(new Account(Guid.NewGuid(), company.Id, "5100-SC", "Subcontracting Expense", AccountType.Expense), autoSave: true);
+            company.DefaultInventoryAccountId = stockAcc.Id;
+            company.DefaultExpenseAccountId = expenseAcc.Id;
+            company.DefaultCostCenterId = (await GetRequiredService<IRepository<CostCenter, Guid>>().InsertAsync(
+                new CostCenter(Guid.NewGuid(), company.Id, "Main"), autoSave: true)).Id;
+            await companyRepo.UpdateAsync(company, autoSave: true);
 
             var supplier = await supplierRepo.InsertAsync(new Supplier(Guid.NewGuid(), company.Id, "Cap Supplier"), autoSave: true);
             var acceptedWh = await whRepo.InsertAsync(new Warehouse(Guid.NewGuid(), company.Id, "Accepted WH"), autoSave: true);
             var rejectedWh = await whRepo.InsertAsync(new Warehouse(Guid.NewGuid(), company.Id, "Rejected WH"), autoSave: true);
+            var supplierWh = await whRepo.InsertAsync(new Warehouse(Guid.NewGuid(), company.Id, "Subcontractor Warehouse"), autoSave: true);
 
             var fgItem = await itemRepo.InsertAsync(new Item(Guid.NewGuid(), company.Id, "CAP-FG-01", "Cap FG Item", ItemType.Goods)
             {
@@ -157,6 +147,7 @@ public abstract class UpstreamBatch7IntegrationTests<TStartupModule> : MyERPAppl
                 CompanyId = company.Id,
                 SupplierId = supplier.Id,
                 OrderDate = DateTime.UtcNow.Date,
+                SupplierWarehouseId = supplierWh.Id,
                 Items = new List<CreateScoItemDto>
                 {
                     new()

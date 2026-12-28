@@ -1674,10 +1674,13 @@ public partial class ProjectUpdateMapper : MapperBase<Projects.Entities.ProjectU
 public partial class SubcontractingOrderMapper : MapperBase<Purchasing.Entities.SubcontractingOrder, Purchasing.SubcontractingOrderDto>
 {
     [MapperIgnoreTarget(nameof(Purchasing.SubcontractingOrderDto.SupplierName))]
+    [MapperIgnoreTarget(nameof(Purchasing.SubcontractingOrderDto.MaterialTransferStatus))]
     public override partial Purchasing.SubcontractingOrderDto Map(Purchasing.Entities.SubcontractingOrder source);
     [MapperIgnoreTarget(nameof(Purchasing.SubcontractingOrderDto.SupplierName))]
+    [MapperIgnoreTarget(nameof(Purchasing.SubcontractingOrderDto.MaterialTransferStatus))]
     public override partial void Map(Purchasing.Entities.SubcontractingOrder source, Purchasing.SubcontractingOrderDto destination);
     private partial Purchasing.ScoItemDto MapChild(Purchasing.Entities.SubcontractingOrderItem source);
+    private partial Purchasing.ScoSuppliedItemDto MapSuppliedItem(Purchasing.Entities.SubcontractingOrderSuppliedItem source);
 }
 
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]

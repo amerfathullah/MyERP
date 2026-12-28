@@ -2782,7 +2782,6 @@ public abstract class UpstreamBatch5IntegrationTests<TStartupModule> : MyERPAppl
             var accRepo = GetRequiredService<IRepository<MyERP.Accounting.Entities.Account, Guid>>();
             var ccRepo = GetRequiredService<IRepository<MyERP.Accounting.Entities.CostCenter, Guid>>();
             var fyRepo = GetRequiredService<IRepository<MyERP.Accounting.Entities.FiscalYear, Guid>>();
-            var ruleRepo = GetRequiredService<IRepository<MyERP.Accounting.Entities.AccountingRule, Guid>>();
             var suppRepo = GetRequiredService<IRepository<MyERP.Purchasing.Entities.Supplier, Guid>>();
             var itemRepo = GetRequiredService<IRepository<Item, Guid>>();
             var whRepo = GetRequiredService<IRepository<Warehouse, Guid>>();
@@ -2799,16 +2798,13 @@ public abstract class UpstreamBatch5IntegrationTests<TStartupModule> : MyERPAppl
             await seriesRepo.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "SCR", "SCR", "SCR-B18-"), autoSave: true);
 
             var stockAcc = await accRepo.InsertAsync(new MyERP.Accounting.Entities.Account(Guid.NewGuid(), company.Id, "1400-B18", "Stock In Hand", MyERP.Accounting.AccountType.Asset), autoSave: true);
-            var srbnbAcc = await accRepo.InsertAsync(new MyERP.Accounting.Entities.Account(Guid.NewGuid(), company.Id, "2150-B18", "SRBNB", MyERP.Accounting.AccountType.Liability), autoSave: true);
+            var expenseAcc = await accRepo.InsertAsync(new MyERP.Accounting.Entities.Account(Guid.NewGuid(), company.Id, "5100-SC", "Subcontracting Expense", MyERP.Accounting.AccountType.Expense), autoSave: true);
             var cc = await ccRepo.InsertAsync(new MyERP.Accounting.Entities.CostCenter(Guid.NewGuid(), company.Id, "B18 CC"), autoSave: true);
 
             company.DefaultInventoryAccountId = stockAcc.Id;
-            company.StockReceivedButNotBilledAccountId = srbnbAcc.Id;
+            company.DefaultExpenseAccountId = expenseAcc.Id;
             company.DefaultCostCenterId = cc.Id;
             await companyRepo.UpdateAsync(company, autoSave: true);
-
-            await ruleRepo.InsertAsync(new MyERP.Accounting.Entities.AccountingRule(Guid.NewGuid(), company.Id, "SCR Stock Debit", "SubcontractingReceipt", isDebit: true, MyERP.Accounting.AccountSource.FixedAccount, MyERP.Accounting.AmountSource.NetTotal) { FixedAccountId = stockAcc.Id, SortOrder = 1 }, autoSave: true);
-            await ruleRepo.InsertAsync(new MyERP.Accounting.Entities.AccountingRule(Guid.NewGuid(), company.Id, "SCR SRBNB Credit", "SubcontractingReceipt", isDebit: false, MyERP.Accounting.AccountSource.FixedAccount, MyERP.Accounting.AmountSource.NetTotal) { FixedAccountId = srbnbAcc.Id, SortOrder = 2 }, autoSave: true);
 
             var supplier = await suppRepo.InsertAsync(new MyERP.Purchasing.Entities.Supplier(Guid.NewGuid(), company.Id, "B18 Subcontractor"), autoSave: true);
             var fgItem = await itemRepo.InsertAsync(new Item(Guid.NewGuid(), company.Id, "B18-FG", "Batch 18 FG", ItemType.Goods) { MaintainStock = true, Uom = "Unit" }, autoSave: true);
@@ -2857,8 +2853,9 @@ public abstract class UpstreamBatch5IntegrationTests<TStartupModule> : MyERPAppl
                 .Where(j => j.ReferenceType == "SubcontractingReceipt" && j.ReferenceId == scr.Id)
                 .ToList();
             journalsAfterSubmit.Count.ShouldBe(1);
-            journalsAfterSubmit[0].TotalDebit.ShouldBe(400m);
-            journalsAfterSubmit[0].TotalCredit.ShouldBe(400m);
+            // Service cost of all 10 received units, the 2 rejected ones included
+            journalsAfterSubmit[0].TotalDebit.ShouldBe(500m);
+            journalsAfterSubmit[0].TotalCredit.ShouldBe(500m);
 
             var rejBinBeforeCancel = (await binRepo.GetQueryableAsync()).First(b => b.ItemId == fgItem.Id && b.WarehouseId == rejWh.Id);
             rejBinBeforeCancel.ActualQty.ShouldBe(2m);
@@ -2874,9 +2871,9 @@ public abstract class UpstreamBatch5IntegrationTests<TStartupModule> : MyERPAppl
 
             var allLines = journalsAfterCancel.SelectMany(j => j.Lines).ToList();
             var netStockDebit = allLines.Where(l => l.AccountId == stockAcc.Id).Sum(l => l.IsDebit ? l.Amount : -l.Amount);
-            var netSrbnbCredit = allLines.Where(l => l.AccountId == srbnbAcc.Id).Sum(l => l.IsDebit ? -l.Amount : l.Amount);
+            var netExpenseCredit = allLines.Where(l => l.AccountId == expenseAcc.Id).Sum(l => l.IsDebit ? -l.Amount : l.Amount);
             netStockDebit.ShouldBe(0m);
-            netSrbnbCredit.ShouldBe(0m);
+            netExpenseCredit.ShouldBe(0m);
 
             var accBinAfterCancel = (await binRepo.GetQueryableAsync()).First(b => b.ItemId == fgItem.Id && b.WarehouseId == accWh.Id);
             var rejBinAfterCancel = (await binRepo.GetQueryableAsync()).First(b => b.ItemId == fgItem.Id && b.WarehouseId == rejWh.Id);

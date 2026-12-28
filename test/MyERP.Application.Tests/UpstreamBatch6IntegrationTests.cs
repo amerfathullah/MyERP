@@ -291,7 +291,6 @@ public abstract class UpstreamBatch6IntegrationTests<TStartupModule> : MyERPAppl
             var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
             var fyRepo = GetRequiredService<IRepository<FiscalYear, Guid>>();
             var accountRepo = GetRequiredService<IRepository<Account, Guid>>();
-            var ruleRepo = GetRequiredService<IRepository<AccountingRule, Guid>>();
             var seriesRepo = GetRequiredService<IRepository<DocumentSeries, Guid>>();
             var supplierRepo = GetRequiredService<IRepository<Supplier, Guid>>();
             var itemRepo = GetRequiredService<IRepository<Item, Guid>>();
@@ -307,26 +306,17 @@ public abstract class UpstreamBatch6IntegrationTests<TStartupModule> : MyERPAppl
             await seriesRepo.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "SCR-RET-Series", "SCR-RET", "SCR-RET-"), autoSave: true);
 
             var stockAcc = await accountRepo.InsertAsync(new Account(Guid.NewGuid(), company.Id, "1400", "Stock In Hand", AccountType.Asset), autoSave: true);
-            var srbnbAcc = await accountRepo.InsertAsync(new Account(Guid.NewGuid(), company.Id, "2110", "SRBNB", AccountType.Liability), autoSave: true);
-
-            await ruleRepo.InsertAsync(new AccountingRule(
-                Guid.NewGuid(), company.Id, "SCR Stock Dr", "SubcontractingReceipt",
-                isDebit: true, AccountSource.FixedAccount, AmountSource.NetTotal)
-            {
-                FixedAccountId = stockAcc.Id,
-                SortOrder = 1
-            }, autoSave: true);
-            await ruleRepo.InsertAsync(new AccountingRule(
-                Guid.NewGuid(), company.Id, "SCR SRBNB Cr", "SubcontractingReceipt",
-                isDebit: false, AccountSource.FixedAccount, AmountSource.NetTotal)
-            {
-                FixedAccountId = srbnbAcc.Id,
-                SortOrder = 2
-            }, autoSave: true);
+            var expenseAcc = await accountRepo.InsertAsync(new Account(Guid.NewGuid(), company.Id, "5100-SC", "Subcontracting Expense", AccountType.Expense), autoSave: true);
+            company.DefaultInventoryAccountId = stockAcc.Id;
+            company.DefaultExpenseAccountId = expenseAcc.Id;
+            company.DefaultCostCenterId = (await GetRequiredService<IRepository<CostCenter, Guid>>().InsertAsync(
+                new CostCenter(Guid.NewGuid(), company.Id, "Main"), autoSave: true)).Id;
+            await companyRepo.UpdateAsync(company, autoSave: true);
 
             var supplier = await supplierRepo.InsertAsync(new Supplier(Guid.NewGuid(), company.Id, "Subcontractor Ltd"), autoSave: true);
             var acceptedWh = await whRepo.InsertAsync(new Warehouse(Guid.NewGuid(), company.Id, "Accepted Warehouse"), autoSave: true);
             var rejectedWh = await whRepo.InsertAsync(new Warehouse(Guid.NewGuid(), company.Id, "Rejected Warehouse"), autoSave: true);
+            var supplierWh = await whRepo.InsertAsync(new Warehouse(Guid.NewGuid(), company.Id, "Subcontractor Warehouse"), autoSave: true);
 
             var fgItem = await itemRepo.InsertAsync(new Item(Guid.NewGuid(), company.Id, "SC-FG-01", "Subcontracted FG", ItemType.Goods)
             {
@@ -352,6 +342,7 @@ public abstract class UpstreamBatch6IntegrationTests<TStartupModule> : MyERPAppl
                 CompanyId = company.Id,
                 SupplierId = supplier.Id,
                 OrderDate = new DateTime(2026, 6, 1),
+                SupplierWarehouseId = supplierWh.Id,
                 Items = new List<CreateScoItemDto>
                 {
                     new()
@@ -416,7 +407,7 @@ public abstract class UpstreamBatch6IntegrationTests<TStartupModule> : MyERPAppl
             var scoAfterRejReturn = await scoRepo.GetAsync(scoDto.Id, includeDetails: true);
             scoAfterRejReturn.Items[0].ReceivedQty.ShouldBe(8m);
 
-            // 2) Return row flagged ReturnQtyFromRejectedWarehouse = true BUT warehouse changed to acceptedWh -> treated as ACCEPTED return (Rate = 50, reduces SCO ReceivedQty)
+            // 2) Return row flagged ReturnQtyFromRejectedWarehouse = true BUT warehouse changed to acceptedWh -> treated as ACCEPTED return (Rate = 62.5: 10 units of service cost over 8 accepted, reduces SCO ReceivedQty)
             var accReturnDto1 = await scAppService.CreateReceiptReturnAsync(new CreateSubcontractingReceiptReturnDto
             {
                 ReturnAgainstReceiptId = scrDto.Id,
@@ -433,13 +424,13 @@ public abstract class UpstreamBatch6IntegrationTests<TStartupModule> : MyERPAppl
                     }
                 }
             });
-            accReturnDto1.Items[0].Rate.ShouldBe(50m);
+            accReturnDto1.Items[0].Rate.ShouldBe(62.5m);
             await scAppService.SubmitReceiptAsync(accReturnDto1.Id);
 
             var scoAfterAccReturn1 = await scoRepo.GetAsync(scoDto.Id, includeDetails: true);
             scoAfterAccReturn1.Items[0].ReceivedQty.ShouldBe(6m);
 
-            // 3) Return row with ReturnQtyFromRejectedWarehouse = false AND warehouse = rejectedWh -> treated as ACCEPTED return (Rate = 50, reduces SCO ReceivedQty)
+            // 3) Return row with ReturnQtyFromRejectedWarehouse = false AND warehouse = rejectedWh -> treated as ACCEPTED return (Rate = 62.5: 10 units of service cost over 8 accepted, reduces SCO ReceivedQty)
             var accReturnDto2 = await scAppService.CreateReceiptReturnAsync(new CreateSubcontractingReceiptReturnDto
             {
                 ReturnAgainstReceiptId = scrDto.Id,
@@ -456,7 +447,7 @@ public abstract class UpstreamBatch6IntegrationTests<TStartupModule> : MyERPAppl
                     }
                 }
             });
-            accReturnDto2.Items[0].Rate.ShouldBe(50m);
+            accReturnDto2.Items[0].Rate.ShouldBe(62.5m);
             await scAppService.SubmitReceiptAsync(accReturnDto2.Id);
 
             var scoAfterAccReturn2 = await scoRepo.GetAsync(scoDto.Id, includeDetails: true);

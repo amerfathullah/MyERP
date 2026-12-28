@@ -8,6 +8,7 @@ import { SupplierService } from '../../proxy/purchasing/supplier.service';
 import { PurchaseOrderService } from '../../proxy/purchasing/purchase-order.service';
 import type { PurchaseOrderDto } from '../../proxy/purchasing/models';
 import { ItemService } from '../../proxy/inventory/item.service';
+import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
 import type { SubcontractingBomItemsDto } from '../../proxy/manufacturing/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
@@ -61,6 +62,32 @@ interface ScoFormItem {
         </div>
 
         <div class="row mb-3">
+          <div class="col-md-4">
+            <label class="form-label" for="scoSupplierWarehouse">{{ '::SupplierWarehouse' | abpLocalization }}{{ needsSupplierWarehouse ? ' *' : '' }}</label>
+            <select id="scoSupplierWarehouse" class="form-select" [(ngModel)]="form.supplierWarehouseId" name="supplierWarehouse">
+              <option value="">-- {{ '::SelectWarehouse' | abpLocalization }} --</option>
+              @for (w of warehouses(); track w.id) {
+                <option [value]="w.id">{{ w.name }}</option>
+              }
+            </select>
+            <div class="form-text">{{ '::SupplierWarehouseHint' | abpLocalization }}</div>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label" for="scoReserveWarehouse">{{ '::ReserveWarehouse' | abpLocalization }}</label>
+            <select id="scoReserveWarehouse" class="form-select" [(ngModel)]="form.reserveWarehouseId" name="reserveWarehouse">
+              <option value="">-- {{ '::SelectWarehouse' | abpLocalization }} --</option>
+              @for (w of warehouses(); track w.id) {
+                <option [value]="w.id">{{ w.name }}</option>
+              }
+            </select>
+            <div class="form-text">{{ '::ReserveWarehouseHint' | abpLocalization }}</div>
+          </div>
+          @if (hasSameWarehouses) {
+            <div class="col-12"><div class="text-danger small mt-1">{{ '::SupplierAndReserveWarehouseMustDiffer' | abpLocalization }}</div></div>
+          }
+        </div>
+
+        <div class="row mb-3">
           <div class="col-12">
             <label class="form-label">{{ 'MyERP::Notes' | abpLocalization }}</label>
             <textarea class="form-control" [(ngModel)]="form.notes" name="notes" rows="2"></textarea>
@@ -75,6 +102,7 @@ interface ScoFormItem {
                 <th>{{ 'MyERP::Item' | abpLocalization }} *</th>
                 <th>{{ 'MyERP::Qty' | abpLocalization }} *</th>
                 <th>{{ 'MyERP::Rate' | abpLocalization }}</th>
+                <th>{{ '::TargetWarehouse' | abpLocalization }}</th>
                 <th>{{ 'MyERP::Amount' | abpLocalization }}</th>
                 <th style="width: 50px;"></th>
               </tr>
@@ -93,6 +121,14 @@ interface ScoFormItem {
                   </td>
                   <td><input type="number" class="form-control form-control-sm" [(ngModel)]="item.qty" [name]="'qty'+$index" min="1" (ngModelChange)="onItemChange($index)" /></td>
                   <td><input type="number" class="form-control form-control-sm" [(ngModel)]="item.rate" [name]="'rate'+$index" step="0.01" /></td>
+                  <td>
+                    <select class="form-select form-select-sm" [(ngModel)]="item.warehouseId" [name]="'warehouse'+$index">
+                      <option value="">--</option>
+                      @for (w of warehouses(); track w.id) {
+                        <option [value]="w.id">{{ w.name }}</option>
+                      }
+                    </select>
+                  </td>
                   <td class="text-end font-monospace align-middle">{{ (item.qty * item.rate) | number:'1.2-2' }}</td>
                   <td>
                     <button class="btn btn-sm btn-outline-danger" (click)="removeItem($index)"><i class="bi bi-trash"></i></button>
@@ -102,7 +138,7 @@ interface ScoFormItem {
             </tbody>
             <tfoot>
               <tr>
-                <td colspan="3" class="text-end fw-bold">Total</td>
+                <td colspan="4" class="text-end fw-bold">{{ '::Total' | abpLocalization }}</td>
                 <td class="text-end font-monospace fw-bold">{{ grandTotal | number:'1.2-2' }}</td>
                 <td></td>
               </tr>
@@ -150,7 +186,7 @@ interface ScoFormItem {
 
         <div class="d-flex justify-content-end gap-2 mt-4">
           <a routerLink="/purchasing/subcontracting" class="btn btn-secondary">{{ 'MyERP::Cancel' | abpLocalization }}</a>
-          <button class="btn btn-primary" (click)="save()" [disabled]="saving || !form.supplierId || form.items.length === 0">
+          <button class="btn btn-primary" (click)="save()" [disabled]="saving || !form.supplierId || form.items.length === 0 || hasSameWarehouses">
             <i class="bi bi-check-lg me-1"></i>{{ 'MyERP::Save' | abpLocalization }}
           </button>
         </div>
@@ -163,6 +199,7 @@ export class SubcontractingFormComponent implements OnInit {
   private supplierService = inject(SupplierService);
   private purchaseOrderService = inject(PurchaseOrderService);
   private itemService = inject(ItemService);
+  private warehouseService = inject(WarehouseService);
   private mfgService = inject(ManufacturingService);
   private companyContext = inject(CompanyContextService);
   private router = inject(Router);
@@ -171,6 +208,7 @@ export class SubcontractingFormComponent implements OnInit {
   suppliers = signal<{ id: string; name: string }[]>([]);
   purchaseOrders = signal<PurchaseOrderDto[]>([]);
   items = signal<{ id: string; itemCode: string; itemName: string }[]>([]);
+  warehouses = signal<{ id: string; name: string }[]>([]);
   bomPreview = signal<SubcontractingBomItemsDto | null>(null);
   saving = false;
 
@@ -178,12 +216,23 @@ export class SubcontractingFormComponent implements OnInit {
     supplierId: '',
     orderDate: todayLocalDate(),
     purchaseOrderId: '',
+    supplierWarehouseId: '',
+    reserveWarehouseId: '',
     notes: '',
     items: [{ itemId: '', itemName: '', qty: 1, rate: 0, bomId: '', warehouseId: '' }] as ScoFormItem[],
   };
 
   get grandTotal(): number {
     return this.form.items.reduce((s, i) => s + i.qty * i.rate, 0);
+  }
+
+  /** Raw materials are sent to and consumed from the supplier warehouse, so an order with any needs one. */
+  get needsSupplierWarehouse(): boolean {
+    return this.form.items.some(i => !!i.bomId);
+  }
+
+  get hasSameWarehouses(): boolean {
+    return !!this.form.supplierWarehouseId && this.form.supplierWarehouseId === this.form.reserveWarehouseId;
   }
 
   ngOnInit() {
@@ -193,6 +242,13 @@ export class SubcontractingFormComponent implements OnInit {
     });
     this.itemService.getList({ companyId, skipCount: 0, maxResultCount: 500 } as any).subscribe(res => {
       this.items.set((res.items ?? []).map((i: any) => ({ id: i.id, itemCode: i.itemCode ?? '', itemName: i.itemName ?? '' })));
+    });
+    this.warehouseService.getList({ companyId, skipCount: 0, maxResultCount: 500, sorting: '' } as any).subscribe({
+      next: res => this.warehouses.set(
+        (res.items ?? [])
+          .filter((w: any) => !w.isGroup && (!companyId || !w.companyId || w.companyId === companyId))
+          .map((w: any) => ({ id: w.id, name: w.name ?? w.id }))),
+      error: err => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
     this.purchaseOrderService.getList({ skipCount: 0, maxResultCount: 200, companyId, sorting: '' }).subscribe({
       next: res => this.purchaseOrders.set(res.items ?? []),
@@ -218,8 +274,9 @@ export class SubcontractingFormComponent implements OnInit {
     }
     this.mfgService.getBomItemsForSubcontracting(item.itemId, companyId, item.qty || 1).subscribe({
       next: (bom) => {
-        if (bom?.bomId) item.bomId = bom.bomId;
-        if (bom?.sourceWarehouseId && !item.warehouseId) item.warehouseId = bom.sourceWarehouseId;
+        item.bomId = bom?.bomId ?? '';
+        // The BOM's source warehouse is where the raw materials lie, not where finished goods go.
+        if (bom?.sourceWarehouseId && !this.form.reserveWarehouseId) this.form.reserveWarehouseId = bom.sourceWarehouseId;
         this.bomPreview.set(bom ?? null);
       },
       error: () => this.bomPreview.set(null),
@@ -233,6 +290,8 @@ export class SubcontractingFormComponent implements OnInit {
       supplierId: this.form.supplierId,
       orderDate: this.form.orderDate,
       purchaseOrderId: this.form.purchaseOrderId || undefined,
+      supplierWarehouseId: this.form.supplierWarehouseId || undefined,
+      reserveWarehouseId: this.form.reserveWarehouseId || undefined,
       notes: this.form.notes || undefined,
       items: this.form.items
         .filter(i => i.itemId)

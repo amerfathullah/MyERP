@@ -64,7 +64,6 @@ public class UpstreamBatch59530To59597Tests
             Substitute.For<IRepository<SubcontractingOrder, Guid>>(),
             scrRepo,
             numberGen,
-            valService,
             binService);
 
         SubcontractingReceipt? insertedReceipt = null;

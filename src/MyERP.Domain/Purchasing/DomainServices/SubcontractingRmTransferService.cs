@@ -59,8 +59,22 @@ public class SubcontractingRmTransferService : DomainService
                 scoItem.BomId.Value,
                 scoItem.Qty,
                 scoItem.Id,
-                scoItem.WarehouseId,
+                sco.ReserveWarehouseId ?? scoItem.WarehouseId,
                 requirements);
+        }
+
+        // Rows linked to their finished good carry their own transferred qty.
+        if (sco.SuppliedItems.Count > 0 && sco.SuppliedItems.All(s => s.SubcontractingOrderItemId.HasValue))
+        {
+            foreach (var req in requirements)
+            {
+                req.AlreadyTransferred = sco.SuppliedItems
+                    .Where(s => s.ItemId == req.ItemId && s.SubcontractingOrderItemId == req.ScoItemId)
+                    .Sum(s => s.TransferredQty);
+                req.PendingQty = Math.Max(0m, req.RequiredQty - req.AlreadyTransferred);
+            }
+
+            return requirements;
         }
 
         // Deduct already-transferred quantities using pooled pending caps (PR #67372)
@@ -206,7 +220,9 @@ public class SubcontractingRmTransferService : DomainService
                 var requiredQty = Math.Ceiling(itemQty * 10000m) / 10000m;
 
                 var existing = requirements.FirstOrDefault(r =>
-                    r.ItemId == bomItem.ItemId && r.WarehouseId == warehouseId);
+                    r.ItemId == bomItem.ItemId
+                    && r.WarehouseId == warehouseId
+                    && r.ScoItemId == scoItemId);
 
                 if (existing != null)
                 {
@@ -275,20 +291,29 @@ public class SubcontractingRmTransferService : DomainService
         var sco = (await _scoRepository.WithDetailsAsync())
             .First(s => s.Id == scoId);
 
+        var reservedBefore = SnapshotReservedQty(sco);
         var touchedItemIds = new HashSet<Guid>();
         foreach (var line in transferLines)
         {
-            var suppliedItem = sco.SuppliedItems
-                .FirstOrDefault(s => s.ItemId == line.ItemId);
+            // One material can serve several finished goods: fill each row's own need first.
+            var rows = sco.SuppliedItems.Where(s => s.ItemId == line.ItemId).ToList();
+            if (rows.Count == 0) continue;
 
-            if (suppliedItem == null) continue;
+            var shares = SplitReturnQtyAcrossOrderRows(
+                line.Qty,
+                rows.Select(r => (r.Id, reverse
+                    ? r.TransferredQty - r.ConsumedQty
+                    : r.RequiredQty - r.TransferredQty)));
 
-            if (reverse)
-                suppliedItem.TransferredQty = Math.Max(0, suppliedItem.TransferredQty - line.Qty);
-            else
-                suppliedItem.TransferredQty += line.Qty;
+            foreach (var (rowId, qty) in shares)
+            {
+                var row = rows.First(r => r.Id == rowId);
+                row.TransferredQty = reverse
+                    ? Math.Max(0m, row.TransferredQty - qty)
+                    : row.TransferredQty + qty;
+            }
 
-            touchedItemIds.Add(suppliedItem.ItemId);
+            touchedItemIds.Add(line.ItemId);
             // Rate tracking done via SLE (incoming_rate at transfer time)
         }
 
@@ -297,7 +322,33 @@ public class SubcontractingRmTransferService : DomainService
             ValidateConsumedQtyIsStillSupplied(sco, touchedItemIds);
         }
 
+        await ApplyReservedQtyChangeAsync(sco, reservedBefore);
         await _scoRepository.UpdateAsync(sco);
+    }
+
+    /// <summary>Raw material qty Bin holds in reserve per supplied row, taken before changing the order.</summary>
+    public static IReadOnlyDictionary<Guid, decimal> SnapshotReservedQty(SubcontractingOrder sco)
+        => sco.SuppliedItems.ToDictionary(s => s.Id, sco.GetReservedRawMaterialQty);
+
+    /// <summary>
+    /// Moves Bin.ReservedQtyForSubContract by what a transfer, receipt or status change did to the
+    /// order's pending raw materials since <paramref name="reservedBefore"/> was taken.
+    /// </summary>
+    public async Task ApplyReservedQtyChangeAsync(
+        SubcontractingOrder sco, IReadOnlyDictionary<Guid, decimal> reservedBefore)
+    {
+        var binService = LazyServiceProvider?.LazyGetService<Inventory.DomainServices.BinService>();
+        if (binService == null) return;
+
+        foreach (var row in sco.SuppliedItems.Where(s => s.ReserveWarehouseId.HasValue))
+        {
+            var change = sco.GetReservedRawMaterialQty(row) - reservedBefore.GetValueOrDefault(row.Id, 0m);
+            if (change != 0m)
+            {
+                await binService.UpdateReservedQtyForSubContractAsync(
+                    row.ItemId, row.ReserveWarehouseId!.Value, change, sco.TenantId);
+            }
+        }
     }
 
     /// <summary>

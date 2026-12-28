@@ -1,8 +1,8 @@
 import { Injector, runInInjectionContext } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { PermissionService } from '@abp/ng.core';
-import { ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
-import { of } from 'rxjs';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
+import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { SubcontractingDetailComponent } from './subcontracting-detail.component';
 import { SubcontractingService } from '../../proxy/purchasing/subcontracting.service';
@@ -195,5 +195,86 @@ describe('SubcontractingDetailComponent Order Summary', () => {
     canEdit = true;
     expect(comp.canUnreserveStock).toBe(true);
     expect(comp.getActions().map(a => a.name)).toContain('unreserveStock');
+  });
+
+  function createWith(order: any, service: any = {}) {
+    const serviceMock = {
+      getOrder: vi.fn().mockReturnValue(of(order)),
+      getOrderSummary: vi.fn().mockReturnValue(of(null)),
+      getReceiptsForOrder: vi.fn().mockReturnValue(of([])),
+      ...service,
+    };
+    const toaster = { success: vi.fn(), error: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'sub-1' } } } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: SubcontractingService, useValue: serviceMock },
+        { provide: ConfirmationService, useValue: { warn: () => of(Confirmation.Status.confirm) } },
+        { provide: ToasterService, useValue: toaster },
+        { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [{ id: 'wh-sup', name: 'At Supplier' }] })) } },
+      ],
+    });
+    const comp = runInInjectionContext(injector, () => new SubcontractingDetailComponent());
+    comp.ngOnInit();
+    return { comp, serviceMock, toaster };
+  }
+
+  it('saves warehouses changed on screen before submitting a draft', () => {
+    const calls: string[] = [];
+    const { comp, serviceMock } = createWith({ id: 'sub-1', status: 0, items: [], supplierName: 'Acme' }, {
+      updateOrderWarehouses: vi.fn().mockImplementation(() => {
+        calls.push('warehouses');
+        return of({ id: 'sub-1', status: 0, items: [], supplierWarehouseId: 'wh-sup' });
+      }),
+      submitOrder: vi.fn().mockImplementation(() => { calls.push('submit'); return of({}); }),
+    });
+    comp.supplierWarehouseId = 'wh-sup';
+    comp.onAction('submit');
+    expect(calls).toEqual(['warehouses', 'submit']);
+    expect(serviceMock.updateOrderWarehouses).toHaveBeenCalledWith('sub-1', { supplierWarehouseId: 'wh-sup', reserveWarehouseId: undefined });
+    expect(comp.getWarehouseName('wh-sup')).toBe('At Supplier');
+  });
+
+  it('offers material transfer only while raw materials are still to be sent', () => {
+    const names = (materialTransferStatus: string, suppliedItems: any[]) =>
+      createWith({ id: 'sub-1', status: 1, items: [], materialTransferStatus, suppliedItems }).comp.getActions().map(a => a.name);
+    expect(names('Open', [{ id: 'rm' }])).toContain('transferMaterials');
+    expect(names('Partial Material Transferred', [{ id: 'rm' }])).toContain('transferMaterials');
+    expect(names('Material Transferred', [{ id: 'rm' }])).not.toContain('transferMaterials');
+    expect(names('Open', [])).not.toContain('transferMaterials');
+  });
+
+  it('receives rejected units into the rejected warehouse and keeps a draft visible when submit fails', () => {
+    const order = { id: 'sub-1', companyId: 'co-1', supplierId: 's-1', status: 1, items: [{ itemId: 'fg', itemName: 'FG', qty: 10, receivedQty: 0, rate: 5, warehouseId: 'wh-fg' }] };
+    const { comp, serviceMock, toaster } = createWith(order, {
+      createReceipt: vi.fn().mockReturnValue(of({ id: 'scr-1' })),
+      submitReceipt: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'No stock' } } }))),
+    });
+    comp.openReceiptDialog();
+    expect(comp.receiptWarehouseId).toBe('wh-fg');
+    comp.receiptItems()[0].receiveQty = 8;
+    comp.receiptItems()[0].rejectedQty = 2;
+    expect(comp.canCreateReceipt).toBe(false);
+    comp.receiptRejectedWarehouseId = 'wh-rej';
+    expect(comp.canCreateReceipt).toBe(true);
+
+    comp.createReceipt();
+    expect(serviceMock.createReceipt).toHaveBeenCalledWith(expect.objectContaining({
+      items: [expect.objectContaining({ qty: 8, rejectedQty: 2, warehouseId: 'wh-fg', rejectedWarehouseId: 'wh-rej' })],
+    }));
+    expect(toaster.error).toHaveBeenCalled();
+    expect(comp.showReceiptDialog()).toBe(false);
+    expect(serviceMock.getReceiptsForOrder).toHaveBeenCalledTimes(2);
+  });
+
+  it('cancels a receipt after confirmation and reloads the order', () => {
+    const { comp, serviceMock, toaster } = createWith({ id: 'sub-1', status: 1, items: [] }, {
+      cancelReceipt: vi.fn().mockReturnValue(of({})),
+    });
+    comp.cancelReceipt({ id: 'scr-1' });
+    expect(serviceMock.cancelReceipt).toHaveBeenCalledWith('scr-1');
+    expect(toaster.success).toHaveBeenCalledWith('::SuccessfullyCancelled');
+    expect(serviceMock.getOrder).toHaveBeenCalledTimes(2);
   });
 });

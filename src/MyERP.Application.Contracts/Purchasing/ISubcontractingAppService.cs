@@ -12,6 +12,7 @@ public interface ISubcontractingAppService : IApplicationService
     Task<SubcontractingOrderDto> GetOrderAsync(Guid id);
     Task<PagedResultDto<SubcontractingOrderDto>> GetOrderListAsync(GetScoListDto input);
     Task<SubcontractingOrderDto> CreateOrderAsync(CreateSubcontractingOrderDto input);
+    Task<SubcontractingOrderDto> UpdateOrderWarehousesAsync(Guid id, UpdateSubcontractingOrderWarehousesDto input);
     Task<SubcontractingOrderDto> SubmitOrderAsync(Guid id);
     Task<SubcontractingOrderDto> CancelOrderAsync(Guid id);
     Task<SubcontractingOrderDto> CloseOrderAsync(Guid id);

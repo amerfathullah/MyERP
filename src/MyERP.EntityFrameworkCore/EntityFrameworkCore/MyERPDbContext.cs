@@ -1613,6 +1613,9 @@ public class MyERPDbContext :
             b.Property(x => x.Qty).HasColumnType("decimal(18,4)");
             b.Property(x => x.RejectedQty).HasColumnType("decimal(18,4)");
             b.Property(x => x.Rate).HasColumnType("decimal(18,4)");
+            b.Property(x => x.RmCostPerQty).HasColumnType("decimal(18,4)");
+            b.Property(x => x.ServiceCostPerQty).HasColumnType("decimal(18,4)");
+            b.Property(x => x.SecondaryItemsCostPerQty).HasColumnType("decimal(18,4)");
             b.Property(x => x.SecondaryItemType).HasMaxLength(50);
             b.Property(x => x.CostAllocationPercentage).HasColumnType("decimal(18,4)");
             b.HasIndex(x => x.BomSecondaryItemId);

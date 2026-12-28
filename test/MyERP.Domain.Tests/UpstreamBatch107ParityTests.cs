@@ -221,10 +221,6 @@ public class UpstreamBatch107ParityTests
             Substitute.For<IRepository<SubcontractingOrder, Guid>>(),
             Substitute.For<IRepository<SubcontractingReceipt, Guid>>(),
             Substitute.For<IDocumentNumberGenerator>(),
-            new StockValuationService(
-                Substitute.For<IRepository<StockLedgerEntry, Guid>>(),
-                Substitute.For<IRepository<Item, Guid>>(),
-                Substitute.For<ISettingProvider>()),
             new BinService(Substitute.For<IRepository<Bin, Guid>>()))
         { LazyServiceProvider = lazy };
 

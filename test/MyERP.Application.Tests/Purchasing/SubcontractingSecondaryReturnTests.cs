@@ -26,35 +26,27 @@ public abstract class SubcontractingSecondaryReturnTests<TStartupModule> : MyERP
     private static async Task SetupAccountingDefaultsAsync(
         IRepository<Account, Guid> accountRepo,
         IRepository<FiscalYear, Guid> fyRepo,
-        IRepository<AccountingRule, Guid> ruleRepo,
-        Guid companyId,
+        IRepository<CostCenter, Guid> costCenterRepo,
+        IRepository<Company, Guid> companyRepo,
+        Company company,
         string prefix)
     {
         await fyRepo.InsertAsync(new FiscalYear(
-            Guid.NewGuid(), companyId, $"{prefix} FY26",
+            Guid.NewGuid(), company.Id, $"{prefix} FY26",
             new DateTime(2026, 1, 1), new DateTime(2026, 12, 31)), autoSave: true);
 
         var stockAcc = await accountRepo.InsertAsync(
-            new Account(Guid.NewGuid(), companyId, $"{prefix}-1400", "Stock In Hand", AccountType.Asset),
+            new Account(Guid.NewGuid(), company.Id, $"{prefix}-1400", "Stock In Hand", AccountType.Asset),
             autoSave: true);
-        var srbnbAcc = await accountRepo.InsertAsync(
-            new Account(Guid.NewGuid(), companyId, $"{prefix}-2100", "Stock Received But Not Billed", AccountType.Liability),
+        var expenseAcc = await accountRepo.InsertAsync(
+            new Account(Guid.NewGuid(), company.Id, $"{prefix}-5100", "Subcontracting Expense", AccountType.Expense),
             autoSave: true);
 
-        await ruleRepo.InsertAsync(new AccountingRule(
-            Guid.NewGuid(), companyId, "SCR Stock Dr", "SubcontractingReceipt",
-            isDebit: true, AccountSource.FixedAccount, AmountSource.NetTotal)
-        {
-            FixedAccountId = stockAcc.Id,
-            SortOrder = 1
-        }, autoSave: true);
-        await ruleRepo.InsertAsync(new AccountingRule(
-            Guid.NewGuid(), companyId, "SCR SRBNB Cr", "SubcontractingReceipt",
-            isDebit: false, AccountSource.FixedAccount, AmountSource.NetTotal)
-        {
-            FixedAccountId = srbnbAcc.Id,
-            SortOrder = 2
-        }, autoSave: true);
+        company.DefaultInventoryAccountId = stockAcc.Id;
+        company.DefaultExpenseAccountId = expenseAcc.Id;
+        company.DefaultCostCenterId = (await costCenterRepo.InsertAsync(
+            new CostCenter(Guid.NewGuid(), company.Id, "Main"), autoSave: true)).Id;
+        await companyRepo.UpdateAsync(company, autoSave: true);
     }
 
     [Fact]
@@ -72,12 +64,11 @@ public abstract class SubcontractingSecondaryReturnTests<TStartupModule> : MyERP
             var seriesRepo = GetRequiredService<IRepository<DocumentSeries, Guid>>();
             var accountRepo = GetRequiredService<IRepository<Account, Guid>>();
             var fyRepo = GetRequiredService<IRepository<FiscalYear, Guid>>();
-            var ruleRepo = GetRequiredService<IRepository<AccountingRule, Guid>>();
             var scoRepo = GetRequiredService<IRepository<SubcontractingOrder, Guid>>();
             var scrRepo = GetRequiredService<IRepository<SubcontractingReceipt, Guid>>();
 
             var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "SCR Sec RM Co") { CurrencyCode = "MYR" }, autoSave: true);
-            await SetupAccountingDefaultsAsync(accountRepo, fyRepo, ruleRepo, company.Id, "SCRRM");
+            await SetupAccountingDefaultsAsync(accountRepo, fyRepo, GetRequiredService<IRepository<CostCenter, Guid>>(), companyRepo, company, "SCRRM");
             await seriesRepo.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "SCR Series", "SubcontractingReceipt", "SCRRM-"), autoSave: true);
 
             var supplier = await supplierRepo.InsertAsync(new Supplier(Guid.NewGuid(), company.Id, "SCR Sec Supp"), autoSave: true);
@@ -156,12 +147,11 @@ public abstract class SubcontractingSecondaryReturnTests<TStartupModule> : MyERP
             var seriesRepo = GetRequiredService<IRepository<DocumentSeries, Guid>>();
             var accountRepo = GetRequiredService<IRepository<Account, Guid>>();
             var fyRepo = GetRequiredService<IRepository<FiscalYear, Guid>>();
-            var ruleRepo = GetRequiredService<IRepository<AccountingRule, Guid>>();
             var scoRepo = GetRequiredService<IRepository<SubcontractingOrder, Guid>>();
             var scrRepo = GetRequiredService<IRepository<SubcontractingReceipt, Guid>>();
 
             var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "SCR Sec Return Co") { CurrencyCode = "MYR" }, autoSave: true);
-            await SetupAccountingDefaultsAsync(accountRepo, fyRepo, ruleRepo, company.Id, "SCRRET");
+            await SetupAccountingDefaultsAsync(accountRepo, fyRepo, GetRequiredService<IRepository<CostCenter, Guid>>(), companyRepo, company, "SCRRET");
             await seriesRepo.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "SCR RET Series", "SCR-RET", "SCRRET-"), autoSave: true);
 
             var supplier = await supplierRepo.InsertAsync(new Supplier(Guid.NewGuid(), company.Id, "SCR Sec Ret Supp"), autoSave: true);
@@ -290,13 +280,12 @@ public abstract class SubcontractingSecondaryReturnTests<TStartupModule> : MyERP
             var seriesRepo = GetRequiredService<IRepository<DocumentSeries, Guid>>();
             var accountRepo = GetRequiredService<IRepository<Account, Guid>>();
             var fyRepo = GetRequiredService<IRepository<FiscalYear, Guid>>();
-            var ruleRepo = GetRequiredService<IRepository<AccountingRule, Guid>>();
             var scoRepo = GetRequiredService<IRepository<SubcontractingOrder, Guid>>();
             var scrRepo = GetRequiredService<IRepository<SubcontractingReceipt, Guid>>();
             var sleRepo = GetRequiredService<IRepository<StockLedgerEntry, Guid>>();
 
             var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "SCR PR66545 Co") { CurrencyCode = "MYR" }, autoSave: true);
-            await SetupAccountingDefaultsAsync(accountRepo, fyRepo, ruleRepo, company.Id, "SCR66545");
+            await SetupAccountingDefaultsAsync(accountRepo, fyRepo, GetRequiredService<IRepository<CostCenter, Guid>>(), companyRepo, company, "SCR66545");
             await seriesRepo.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "SCR Series", "SubcontractingReceipt", "SCR66545-"), autoSave: true);
 
             var supplier = await supplierRepo.InsertAsync(new Supplier(Guid.NewGuid(), company.Id, "SCR 66545 Supp"), autoSave: true);

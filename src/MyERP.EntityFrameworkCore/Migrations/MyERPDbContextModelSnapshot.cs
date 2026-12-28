@@ -25995,6 +25995,9 @@ namespace MyERP.Migrations
                     b.Property<Guid?>("PurchaseOrderId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("ReserveWarehouseId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
@@ -26097,6 +26100,9 @@ namespace MyERP.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("SubcontractingOrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("SubcontractingOrderItemId")
                         .HasColumnType("uuid");
 
                     b.Property<decimal>("TransferredQty")
@@ -26271,9 +26277,18 @@ namespace MyERP.Migrations
                     b.Property<decimal>("ReturnedQty")
                         .HasColumnType("numeric");
 
+                    b.Property<decimal>("RmCostPerQty")
+                        .HasColumnType("decimal(18,4)");
+
                     b.Property<string>("SecondaryItemType")
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
+
+                    b.Property<decimal>("SecondaryItemsCostPerQty")
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal>("ServiceCostPerQty")
+                        .HasColumnType("decimal(18,4)");
 
                     b.Property<Guid?>("ServiceExpenseAccountId")
                         .HasColumnType("uuid");

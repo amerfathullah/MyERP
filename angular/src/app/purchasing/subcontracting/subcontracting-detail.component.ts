@@ -2,6 +2,7 @@ import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import type { Observable } from 'rxjs';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe, PermissionService } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
@@ -50,6 +51,38 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                       </div>
                     </div>
                   }
+                  @if (canEditSupplierWarehouse) {
+                    <div class="col-md-6">
+                      <label class="form-label small text-muted mb-1" for="scoSupplierWarehouse">{{ '::SupplierWarehouse' | abpLocalization }}</label>
+                      <select id="scoSupplierWarehouse" class="form-select form-select-sm" [(ngModel)]="supplierWarehouseId">
+                        <option value="">-- {{ '::SelectWarehouse' | abpLocalization }} --</option>
+                        @for (w of warehouses(); track w.id) { <option [value]="w.id">{{ w.warehouseName }}</option> }
+                      </select>
+                      <div class="form-text">{{ '::SupplierWarehouseHint' | abpLocalization }}</div>
+                    </div>
+                  } @else {
+                    <div class="col-md-6"><small class="text-muted d-block">{{ '::SupplierWarehouse' | abpLocalization }}</small><strong>{{ getWarehouseName(order()!.supplierWarehouseId) }}</strong></div>
+                  }
+                  @if (order()!.status === 0) {
+                    <div class="col-md-6">
+                      <label class="form-label small text-muted mb-1" for="scoReserveWarehouse">{{ '::ReserveWarehouse' | abpLocalization }}</label>
+                      <select id="scoReserveWarehouse" class="form-select form-select-sm" [(ngModel)]="reserveWarehouseId">
+                        <option value="">-- {{ '::SelectWarehouse' | abpLocalization }} --</option>
+                        @for (w of warehouses(); track w.id) { <option [value]="w.id">{{ w.warehouseName }}</option> }
+                      </select>
+                      <div class="form-text">{{ '::ReserveWarehouseHint' | abpLocalization }}</div>
+                    </div>
+                  } @else {
+                    <div class="col-md-6"><small class="text-muted d-block">{{ '::ReserveWarehouse' | abpLocalization }}</small><strong>{{ getWarehouseName(order()!.reserveWarehouseId) }}</strong></div>
+                  }
+                  @if (warehousesChanged) {
+                    <div class="col-12 text-end">
+                      <button class="btn btn-sm btn-primary" (click)="saveWarehouses()" [disabled]="isSavingWarehouses()">
+                        @if (isSavingWarehouses()) { <i class="fa fa-spinner fa-spin me-1"></i> }
+                        {{ '::Save' | abpLocalization }}
+                      </button>
+                    </div>
+                  }
                 </div>
               </div>
             </div>
@@ -91,6 +124,40 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
           </div>
         }
 
+        @if ((order()!.suppliedItems ?? []).length > 0) {
+          <div class="card mb-3">
+            <div class="card-header d-flex justify-content-between">
+              <h6 class="mb-0">{{ '::RawMaterials' | abpLocalization }}</h6>
+              <span class="badge" [class.bg-success]="order()!.materialTransferStatus === 'Material Transferred'"
+                [class.bg-warning]="order()!.materialTransferStatus === 'Partial Material Transferred'"
+                [class.text-dark]="order()!.materialTransferStatus === 'Partial Material Transferred'"
+                [class.bg-secondary]="order()!.materialTransferStatus === 'Open'">{{ materialTransferStatusKey | abpLocalization }}</span>
+            </div>
+            <div class="card-body p-0">
+              <table class="table table-sm mb-0">
+                <thead><tr>
+                  <th>{{ '::Item' | abpLocalization }}</th>
+                  <th>{{ '::ReserveWarehouse' | abpLocalization }}</th>
+                  <th class="text-end">{{ '::RequiredQty' | abpLocalization }}</th>
+                  <th class="text-end">{{ '::TransferredQty' | abpLocalization }}</th>
+                  <th class="text-end">{{ '::ConsumedQty' | abpLocalization }}</th>
+                </tr></thead>
+                <tbody>
+                  @for (rm of order()!.suppliedItems ?? []; track rm.id) {
+                    <tr>
+                      <td>{{ rm.itemName || rm.itemId }}</td>
+                      <td>{{ getWarehouseName(rm.reserveWarehouseId) }}</td>
+                      <td class="text-end">{{ rm.requiredQty | number:'1.0-4' }}</td>
+                      <td class="text-end" [class.text-success]="(rm.transferredQty ?? 0) >= (rm.requiredQty ?? 0)">{{ rm.transferredQty | number:'1.0-4' }}</td>
+                      <td class="text-end">{{ rm.consumedQty | number:'1.0-4' }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        }
+
         @if (isTransferring()) {
           <div class="alert alert-info d-flex align-items-center">
             <i class="fa fa-spinner fa-spin me-2"></i>Creating transfer...
@@ -124,6 +191,16 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                           @if (r.status === 1 && !r.isReturn) {
                             <button class="btn btn-sm btn-outline-danger" (click)="openReturnDialog(r)">
                               <i class="fa fa-rotate-left me-1"></i>{{ '::Return' | abpLocalization }}
+                            </button>
+                          }
+                          @if (r.status === 0) {
+                            <button class="btn btn-sm btn-outline-primary" (click)="submitDraftReceipt(r)" [disabled]="busyReceiptId() === r.id">
+                              <i class="fa fa-paper-plane me-1"></i>{{ '::Submit' | abpLocalization }}
+                            </button>
+                          }
+                          @if (r.status === 0 || r.status === 1) {
+                            <button class="btn btn-sm btn-outline-secondary" (click)="cancelReceipt(r)" [disabled]="busyReceiptId() === r.id">
+                              <i class="fa fa-ban me-1"></i>{{ '::Cancel' | abpLocalization }}
                             </button>
                           }
                         </div>
@@ -213,6 +290,17 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                     }
                   </select>
                 </div>
+                @if (hasRejectedQty()) {
+                  <div class="col-md-5">
+                    <label class="form-label" for="scrRejectedWarehouse">{{ '::RejectedWarehouse' | abpLocalization }} *</label>
+                    <select id="scrRejectedWarehouse" class="form-select form-select-sm" [(ngModel)]="receiptRejectedWarehouseId">
+                      <option value="">-- {{ '::SelectWarehouse' | abpLocalization }} --</option>
+                      @for (w of warehouses(); track w.id) {
+                        <option [value]="w.id" [disabled]="w.id === receiptWarehouseId">{{ w.warehouseName }}</option>
+                      }
+                    </select>
+                  </div>
+                }
               </div>
               <table class="table table-sm table-bordered">
                 <thead class="table-light">
@@ -221,7 +309,8 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                     <th class="text-end">{{ '::Quantity' | abpLocalization }}</th>
                     <th class="text-end">{{ '::ReceivedQty' | abpLocalization }}</th>
                     <th class="text-end">{{ '::Pending' | abpLocalization }}</th>
-                    <th class="text-center" style="width: 120px">{{ '::ReceiveQty' | abpLocalization }}</th>
+                    <th class="text-center" style="width: 120px">{{ '::AcceptedQty' | abpLocalization }}</th>
+                    <th class="text-center" style="width: 120px">{{ '::RejectedQty' | abpLocalization }}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -237,13 +326,17 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                         <input type="number" class="form-control form-control-sm text-center"
                           [(ngModel)]="item.receiveQty" [max]="item.pendingQty" min="0" step="0.01">
                       </td>
+                      <td class="text-center">
+                        <input type="number" class="form-control form-control-sm text-center"
+                          [(ngModel)]="item.rejectedQty" min="0" step="0.01">
+                      </td>
                     </tr>
                   }
                 </tbody>
               </table>
               <div class="d-flex justify-content-end gap-2 mt-2">
                 <button class="btn btn-sm btn-secondary" (click)="showReceiptDialog.set(false)">{{ '::Cancel' | abpLocalization }}</button>
-                <button class="btn btn-sm btn-success" (click)="createReceipt()" [disabled]="isCreatingReceipt() || !hasReceivableQty() || !receiptWarehouseId">
+                <button class="btn btn-sm btn-success" (click)="createReceipt()" [disabled]="isCreatingReceipt() || !canCreateReceipt">
                   @if (isCreatingReceipt()) { <i class="fa fa-spinner fa-spin me-1"></i> }
                   <i class="fa fa-check me-1"></i>{{ '::ReceiveFinishedGoods' | abpLocalization }}
                 </button>
@@ -321,10 +414,16 @@ export class SubcontractingDetailComponent implements OnInit {
   private allWarehouses: any[] = [];
 
   showReceiptDialog = signal(false);
-  receiptItems = signal<{ itemId: string; itemName: string; orderedQty: number; receivedQty: number; pendingQty: number; receiveQty: number; rate: number }[]>([]);
+  receiptItems = signal<{ itemId: string; itemName: string; orderedQty: number; receivedQty: number; pendingQty: number; receiveQty: number; rejectedQty: number; rate: number }[]>([]);
   receiptWarehouseId = '';
+  receiptRejectedWarehouseId = '';
   isCreatingReceipt = signal(false);
 
+  supplierWarehouseId = '';
+  reserveWarehouseId = '';
+  isSavingWarehouses = signal(false);
+
+  busyReceiptId = signal<string | null>(null);
   receipts = signal<any[]>([]);
   selectedReceiptSummary = signal<SubcontractingReceiptSummaryDto | null>(null);
   showReturnDialog = signal(false);
@@ -337,7 +436,7 @@ export class SubcontractingDetailComponent implements OnInit {
     const id = this.route.snapshot.paramMap.get('id');
     if (id) {
       this.service.getOrder(id).subscribe(o => {
-        this.order.set(o);
+        this.setOrder(o);
         this.refreshWarehouses();
       });
       this.loadOrderSummary(id);
@@ -361,6 +460,95 @@ export class SubcontractingDetailComponent implements OnInit {
         .filter((w: any) => !w.isGroup && (!cid || !w.companyId || w.companyId === cid))
         .map((w: any) => ({ id: w.id, warehouseName: w.name ?? w.id }))
     );
+  }
+
+  private setOrder(order: SubcontractingOrderDto): void {
+    this.order.set(order);
+    this.supplierWarehouseId = order.supplierWarehouseId ?? '';
+    this.reserveWarehouseId = order.reserveWarehouseId ?? '';
+  }
+
+  private reloadOrder(id: string): void {
+    this.service.getOrder(id).subscribe({
+      next: o => this.setOrder(o),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoad')),
+    });
+    this.loadOrderSummary(id);
+  }
+
+  /** A submitted order only accepts the supplier warehouse it lacks. */
+  get canEditSupplierWarehouse(): boolean {
+    const order = this.order();
+    return order?.status === 0 || (!order?.supplierWarehouseId && (order?.status === 1 || order?.status === 2));
+  }
+
+  get warehousesChanged(): boolean {
+    return this.supplierWarehouseId !== (this.order()?.supplierWarehouseId ?? '')
+      || this.reserveWarehouseId !== (this.order()?.reserveWarehouseId ?? '');
+  }
+
+  getWarehouseName(id?: string | null): string {
+    if (!id) return '—';
+    return this.allWarehouses.find((w: any) => w.id === id)?.name ?? id;
+  }
+
+  get materialTransferStatusKey(): string {
+    switch (this.order()?.materialTransferStatus) {
+      case 'Material Transferred': return '::MaterialTransferred';
+      case 'Partial Material Transferred': return '::PartialMaterialTransferred';
+      default: return '::MaterialNotTransferred';
+    }
+  }
+
+  saveWarehouses(then?: () => void): void {
+    const id = this.order()?.id;
+    if (!id) return;
+    this.isSavingWarehouses.set(true);
+    this.service.updateOrderWarehouses(id, {
+      supplierWarehouseId: this.supplierWarehouseId || undefined,
+      reserveWarehouseId: this.reserveWarehouseId || undefined,
+    }).subscribe({
+      next: o => {
+        this.isSavingWarehouses.set(false);
+        // The write returns no display names
+        this.setOrder({ ...o, supplierName: o.supplierName ?? this.order()?.supplierName });
+        if (then) then();
+        else this.toaster.success('::SuccessfullySaved');
+      },
+      error: (err: any) => {
+        this.isSavingWarehouses.set(false);
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
+      },
+    });
+  }
+
+  submitDraftReceipt(receipt: any): void {
+    this.runReceiptAction(receipt.id, this.service.submitReceipt(receipt.id), '::SuccessfullySubmitted');
+  }
+
+  cancelReceipt(receipt: any): void {
+    this.confirmation.warn('::CancelConfirmationMessage', '::Confirm').subscribe(s => {
+      if (s === Confirmation.Status.confirm) {
+        this.runReceiptAction(receipt.id, this.service.cancelReceipt(receipt.id), '::SuccessfullyCancelled');
+      }
+    });
+  }
+
+  private runReceiptAction(receiptId: string, request: Observable<unknown>, successKey: string): void {
+    this.busyReceiptId.set(receiptId);
+    request.subscribe({
+      next: () => {
+        this.busyReceiptId.set(null);
+        this.toaster.success(successKey);
+        const id = this.order()!.id!;
+        this.loadReceipts(id);
+        this.reloadOrder(id);
+      },
+      error: (err: any) => {
+        this.busyReceiptId.set(null);
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
+      },
+    });
   }
 
   loadOrderSummary(subcontractingOrderId: string): void {
@@ -523,10 +711,13 @@ export class SubcontractingDetailComponent implements OnInit {
             this.toaster.success('::ReceiptCreatedSuccessfully');
             const id = this.order()!.id!;
             this.loadReceipts(id);
-            this.service.getOrder(id).subscribe(o => this.order.set(o));
+            this.reloadOrder(id);
           },
           error: (err: any) => {
+            // The return exists as a draft: list it so it can be submitted again or cancelled
             this.isReturning.set(false);
+            this.showReturnDialog.set(false);
+            this.loadReceipts(this.order()!.id!);
             this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
           },
         });
@@ -542,7 +733,9 @@ export class SubcontractingDetailComponent implements OnInit {
     const s = this.order()?.status;
     const actions: WorkflowAction[] = [];
     if (s === 0) actions.push({ name: 'submit', label: '::Submit', icon: 'paper-plane', color: 'primary' });
-    if (s === 1 || s === 2) actions.push({ name: 'transferMaterials', label: '::TransferMaterials', icon: 'truck-arrow-right', color: 'success' });
+    const hasMaterialToSend = (this.order()?.suppliedItems ?? []).length > 0
+      && this.order()?.materialTransferStatus !== 'Material Transferred';
+    if ((s === 1 || s === 2) && hasMaterialToSend) actions.push({ name: 'transferMaterials', label: '::TransferMaterials', icon: 'truck-arrow-right', color: 'success' });
     if (s === 1 || s === 2) actions.push({ name: 'receiveFinishedGoods', label: '::ReceiveFinishedGoods', icon: 'box-open', color: 'success' });
     if (this.canUnreserveStock) actions.push({ name: 'unreserveStock', label: '::UnreserveStock', icon: 'ban', color: 'warning' });
     if (s === 1 || s === 2) actions.push({ name: 'close', label: '::Close', icon: 'lock', color: 'dark' });
@@ -553,13 +746,16 @@ export class SubcontractingDetailComponent implements OnInit {
 
   onAction(name: string): void {
     const id = this.order()!.id!;
-    const reload = () => this.service.getOrder(id).subscribe({
-      next: o => this.order.set(o),
-      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoad')),
-    });
+    const reload = () => this.reloadOrder(id);
     const onErr = (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
     switch (name) {
-      case 'submit': this.service.submitOrder(id).subscribe({ next: reload, error: onErr }); break;
+      case 'submit': {
+        const submit = () => this.service.submitOrder(id).subscribe({ next: reload, error: onErr });
+        // Submit what is on screen, not the warehouses saved earlier
+        if (this.warehousesChanged) this.saveWarehouses(submit);
+        else submit();
+        break;
+      }
       case 'transferMaterials': this.createRmTransfer(id); break;
       case 'receiveFinishedGoods': this.openReceiptDialog(); break;
       case 'unreserveStock': this.openUnreserveModal(); break;
@@ -582,11 +778,13 @@ export class SubcontractingDetailComponent implements OnInit {
         receivedQty: i.receivedQty ?? 0,
         pendingQty: Math.max(0, (i.qty ?? 0) - (i.receivedQty ?? 0)),
         receiveQty: Math.max(0, (i.qty ?? 0) - (i.receivedQty ?? 0)),
+        rejectedQty: 0,
         rate: i.rate ?? 0,
       }))
       .filter(i => i.pendingQty > 0);
     this.receiptItems.set(items);
-    this.receiptWarehouseId = '';
+    this.receiptWarehouseId = o.items.find(i => i.warehouseId)?.warehouseId ?? '';
+    this.receiptRejectedWarehouseId = '';
     this.showReceiptDialog.set(true);
   }
 
@@ -594,10 +792,19 @@ export class SubcontractingDetailComponent implements OnInit {
     return this.receiptItems().some(i => i.receiveQty > 0);
   }
 
+  hasRejectedQty(): boolean {
+    return this.receiptItems().some(i => i.rejectedQty > 0);
+  }
+
+  get canCreateReceipt(): boolean {
+    return this.hasReceivableQty() && !!this.receiptWarehouseId
+      && (!this.hasRejectedQty() || !!this.receiptRejectedWarehouseId);
+  }
+
   createReceipt(): void {
     const o = this.order();
-    if (!o || !this.receiptWarehouseId) return;
-    const items = this.receiptItems().filter(i => i.receiveQty > 0);
+    if (!o || !this.canCreateReceipt) return;
+    const items = this.receiptItems().filter(i => i.receiveQty > 0 || i.rejectedQty > 0);
     if (!items.length) return;
     this.isCreatingReceipt.set(true);
     this.service.createReceipt({
@@ -608,8 +815,9 @@ export class SubcontractingDetailComponent implements OnInit {
       warehouseId: this.receiptWarehouseId,
       supplierWarehouseId: o.supplierWarehouseId || undefined,
       items: items.map(i => ({
-        itemId: i.itemId, itemName: i.itemName, qty: i.receiveQty, rate: i.rate,
+        itemId: i.itemId, itemName: i.itemName, qty: i.receiveQty || 0, rejectedQty: i.rejectedQty || 0, rate: i.rate,
         warehouseId: this.receiptWarehouseId,
+        rejectedWarehouseId: i.rejectedQty > 0 ? this.receiptRejectedWarehouseId : undefined,
       })),
     }).subscribe({
       next: (receipt: any) => {
@@ -618,11 +826,14 @@ export class SubcontractingDetailComponent implements OnInit {
             this.isCreatingReceipt.set(false);
             this.showReceiptDialog.set(false);
             this.toaster.success('::ReceiptCreatedSuccessfully');
-            this.service.getOrder(o.id!).subscribe(updated => this.order.set(updated));
+            this.reloadOrder(o.id!);
             this.loadReceipts(o.id!);
           },
           error: (err: any) => {
+            // The receipt exists as a draft: list it so it can be submitted again or cancelled
             this.isCreatingReceipt.set(false);
+            this.showReceiptDialog.set(false);
+            this.loadReceipts(o.id!);
             this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
           },
         });

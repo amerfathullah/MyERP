@@ -480,7 +480,7 @@ public class StockPostingService : DomainService
                         sle.VoucherDetailNo = item.Id;
                         sle.IncomingRate = entryRate;
                         await _sleRepository.UpdateAsync(sle);
-                        totalStockValue += sle.StockValue;
+                        totalStockValue += sle.LedgerValue;
                     }
 
                     if ((stockEntry.EntryType == StockEntryType.Repack || (stockEntry.EntryType == StockEntryType.Manufacture && !stockEntry.WorkOrderId.HasValue)) && !item.SetBasicRateManually)
@@ -511,7 +511,7 @@ public class StockPostingService : DomainService
                         sle.VoucherDetailNo = item.Id;
                         sle.IncomingRate = entryRate;
                         await _sleRepository.UpdateAsync(sle);
-                        totalStockValue += sle.StockValue;
+                        totalStockValue += sle.LedgerValue;
                     }
 
                     await _binService.ApplyStockMovementAsync(
@@ -541,7 +541,7 @@ public class StockPostingService : DomainService
 
                     await _binService.ApplyStockMovementAsync(
                         item.ItemId, item.TargetWarehouseId.Value,
-                        item.StockQty, isAbsorberRow ? absorberTotalValue : sle.StockValue, stockEntry.TenantId);
+                        item.StockQty, isAbsorberRow ? absorberTotalValue : sle.LedgerValue, stockEntry.TenantId);
                 }
 
             }
@@ -571,7 +571,8 @@ public class StockPostingService : DomainService
                 -sle.QuantityChange, -sle.StockValueDifference, stockEntry.TenantId);
         }
 
-        await _sleRepository.UpdateManyAsync(existingSles);
+        // Saved before revaluating: the replay filters cancelled rows in the database.
+        await _sleRepository.UpdateManyAsync(existingSles, autoSave: true);
 
         // Revaluate from the posting date for all affected item/warehouse combos
         var itemWarehouses = existingSles

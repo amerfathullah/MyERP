@@ -243,7 +243,9 @@ public class StockValuationService : DomainService
             OutgoingRate = quantityChange < 0 ? valuationRate : 0m,
         };
 
-        await _ledgerRepository.InsertAsync(entry);
+        // Saved at once: the previous-entry lookup and the revaluation below read the database, so an
+        // unsaved row would be invisible to the next row of the same item and warehouse.
+        await _ledgerRepository.InsertAsync(entry, autoSave: true);
 
         // Backdated entry detection: if there are future entries, revalue them
         // This ensures all downstream valuations are recalculated (mandatory per ERPNext rules)

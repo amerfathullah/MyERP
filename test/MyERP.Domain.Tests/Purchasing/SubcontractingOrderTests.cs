@@ -83,6 +83,31 @@ public class SubcontractingOrderTests
         sco.SuppliedItems[0].RequiredQty.ShouldBe(500m);
     }
 
+    [Fact]
+    public void SetWarehouses_OnSubmittedOrder_OnlyFillsMissingSupplierWarehouse()
+    {
+        var supplierWarehouse = Guid.NewGuid();
+        var sco = CreateSCO();
+        sco.AddItem(new SubcontractingOrderItem(Guid.NewGuid(), sco.Id, Guid.NewGuid(), "Part A", 50, 10));
+        sco.Submit();
+
+        Should.Throw<BusinessException>(() => sco.SetWarehouses(supplierWarehouse, Guid.NewGuid()));
+        sco.SupplierWarehouseId.ShouldBeNull();
+
+        sco.SetWarehouses(supplierWarehouse, null);
+        sco.SupplierWarehouseId.ShouldBe(supplierWarehouse);
+
+        Should.Throw<BusinessException>(() => sco.SetWarehouses(Guid.NewGuid(), null));
+    }
+
+    [Fact]
+    public void SetWarehouses_RejectsSameWarehouseForSupplierAndReserve()
+    {
+        var warehouse = Guid.NewGuid();
+        Should.Throw<BusinessException>(() => CreateSCO().SetWarehouses(warehouse, warehouse))
+            .Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+    }
+
     private static SubcontractingOrder CreateSCO() =>
         new(Guid.NewGuid(), Guid.NewGuid(), "SCO-001", DateTime.UtcNow, Guid.NewGuid());
 }

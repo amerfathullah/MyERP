@@ -341,6 +341,8 @@ export interface CreateSubcontractingOrderDto {
   currencyCode?: string | null;
   exchangeRate?: number | null;
   notes?: string | null;
+  supplierWarehouseId?: string | null;
+  reserveWarehouseId?: string | null;
   items?: CreateScoItemDto[];
 }
 
@@ -1341,6 +1343,17 @@ export interface ScoItemDto extends EntityDto<string> {
   receivedQty?: number;
   projectId?: string | null;
   bomId?: string | null;
+  warehouseId?: string | null;
+}
+
+export interface ScoSuppliedItemDto extends EntityDto<string> {
+  subcontractingOrderItemId?: string | null;
+  itemId?: string;
+  itemName?: string;
+  requiredQty?: number;
+  transferredQty?: number;
+  consumedQty?: number;
+  reserveWarehouseId?: string | null;
 }
 
 export interface ScorecardCriterionDto extends EntityDto<string> {
@@ -1653,8 +1666,11 @@ export interface SubcontractingOrderDto extends AuditedEntityDto<string> {
   status?: SubcontractingOrderStatus;
   perReceived?: number;
   supplierWarehouseId?: string | null;
+  reserveWarehouseId?: string | null;
+  materialTransferStatus?: string;
   projectId?: string | null;
   items?: ScoItemDto[];
+  suppliedItems?: ScoSuppliedItemDto[];
 }
 
 export interface SubcontractingOrderSummaryDto {
@@ -1695,6 +1711,9 @@ export interface SubcontractingReceiptItemDto extends EntityDto<string> {
   rejectedQty?: number;
   rate?: number;
   amount?: number;
+  rmCostPerQty?: number;
+  serviceCostPerQty?: number;
+  secondaryItemsCostPerQty?: number;
   warehouseId?: string | null;
   rejectedWarehouseId?: string | null;
   returnQtyFromRejectedWarehouse?: boolean;
@@ -2093,4 +2112,9 @@ export interface UpdateOrderItemsResultDto {
   newGrandTotal?: number;
   previousGrandTotal?: number;
   warnings?: string[];
+}
+
+export interface UpdateSubcontractingOrderWarehousesDto {
+  supplierWarehouseId?: string | null;
+  reserveWarehouseId?: string | null;
 }

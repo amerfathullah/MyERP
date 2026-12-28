@@ -62,29 +62,13 @@ public abstract class UpstreamBatch34IntegrationTests<TStartupModule> : MyERPApp
             var stockAcc = await accountRepo.InsertAsync(
                 new Account(Guid.NewGuid(), company.Id, "1400", "Stock In Hand", AccountType.Asset),
                 autoSave: true);
-            var srbnbAcc = await accountRepo.InsertAsync(
-                new Account(Guid.NewGuid(), company.Id, "2110", "SRBNB", AccountType.Liability),
-                autoSave: true);
+            var expenseAcc = await accountRepo.InsertAsync(new Account(Guid.NewGuid(), company.Id, "5100-SC", "Subcontracting Expense", AccountType.Expense), autoSave: true);
 
             company.DefaultInventoryAccountId = stockAcc.Id;
-            company.StockReceivedButNotBilledAccountId = srbnbAcc.Id;
+            company.DefaultExpenseAccountId = expenseAcc.Id;
+            company.DefaultCostCenterId = (await GetRequiredService<IRepository<CostCenter, Guid>>().InsertAsync(
+                new CostCenter(Guid.NewGuid(), company.Id, "Main"), autoSave: true)).Id;
             await companyRepo.UpdateAsync(company, autoSave: true);
-
-            await ruleRepo.InsertAsync(new AccountingRule(
-                Guid.NewGuid(), company.Id, "SCR Stock Dr", "SubcontractingReceipt",
-                isDebit: true, AccountSource.FixedAccount, AmountSource.NetTotal)
-            {
-                FixedAccountId = stockAcc.Id,
-                SortOrder = 1
-            }, autoSave: true);
-
-            await ruleRepo.InsertAsync(new AccountingRule(
-                Guid.NewGuid(), company.Id, "SCR SRBNB Cr", "SubcontractingReceipt",
-                isDebit: false, AccountSource.FixedAccount, AmountSource.NetTotal)
-            {
-                FixedAccountId = srbnbAcc.Id,
-                SortOrder = 2
-            }, autoSave: true);
 
             var supplier = await supplierRepo.InsertAsync(
                 new Supplier(Guid.NewGuid(), company.Id, "Supplier RM Val B34"),

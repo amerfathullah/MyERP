@@ -41,7 +41,7 @@ public class SubcontractingReceiptWorkflowTests
     public SubcontractingReceiptWorkflowTests()
     {
         _appService = new SubcontractingAppService(
-            _scoRepo, _scrRepo, _numGen, _stockValuationService, _binService);
+            _scoRepo, _scrRepo, _numGen, _binService);
 
         _numGen.GenerateAsync(Arg.Any<string>(), Arg.Any<Guid>())
             .Returns(Task.FromResult("SCR-RET-2026-00001"));

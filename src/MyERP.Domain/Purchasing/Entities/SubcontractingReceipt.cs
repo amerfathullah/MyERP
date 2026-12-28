@@ -73,6 +73,9 @@ public class SubcontractingReceipt : FullAuditedAggregateRoot<Guid>, IMultiTenan
         NetTotal = _items.Sum(i => i.Amount);
     }
 
+    /// <summary>Recalculates the total after the rows were priced from their actual costs.</summary>
+    public void RecalculateNetTotal() => NetTotal = _items.Sum(i => i.Amount);
+
     public void Submit()
     {
         if (Status != SubcontractingReceiptStatus.Draft || !_items.Any())
@@ -455,6 +458,19 @@ public class SubcontractingReceiptItem : Entity<Guid>
     public decimal ReturnedQty { get; set; }
     public decimal Rate { get; set; }
     public decimal Amount => Qty * Rate;
+
+    /// <summary>Raw material cost per received (accepted, rejected and lost) unit.</summary>
+    public decimal RmCostPerQty { get; set; }
+
+    /// <summary>Supplier's service cost per received unit, in company currency.</summary>
+    public decimal ServiceCostPerQty { get; set; }
+
+    /// <summary>Value of secondary items taken off the finished good, per received unit.</summary>
+    public decimal SecondaryItemsCostPerQty { get; set; }
+
+    /// <summary>Qty the row's cost is spread over: accepted, rejected and process loss qty.</summary>
+    public decimal CostingQty => Qty + RejectedQty + ProcessLossQty;
+
     public Guid? WarehouseId { get; set; }
     public Guid? RejectedWarehouseId { get; set; }
     public bool ReturnQtyFromRejectedWarehouse { get; set; }

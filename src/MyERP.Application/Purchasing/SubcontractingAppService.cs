@@ -24,29 +24,52 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
     private readonly IRepository<SubcontractingOrder, Guid> _scoRepository;
     private readonly IRepository<SubcontractingReceipt, Guid> _scrRepository;
     private readonly IDocumentNumberGenerator _numberGenerator;
-    private readonly StockValuationService _stockValuationService;
     private readonly BinService _binService;
 
     public SubcontractingAppService(
         IRepository<SubcontractingOrder, Guid> scoRepository,
         IRepository<SubcontractingReceipt, Guid> scrRepository,
         IDocumentNumberGenerator numberGenerator,
-        StockValuationService stockValuationService,
         BinService binService)
     {
         _scoRepository = scoRepository;
         _scrRepository = scrRepository;
         _numberGenerator = numberGenerator;
-        _stockValuationService = stockValuationService;
         _binService = binService;
     }
 
     // === Subcontracting Order ===
 
+    private SubcontractingOrderDto MapOrder(SubcontractingOrder sco)
+    {
+        var dto = ObjectMapper.Map<SubcontractingOrder, SubcontractingOrderDto>(sco);
+        dto.MaterialTransferStatus = sco.GetMaterialTransferStatus();
+        return dto;
+    }
+
     public async Task<SubcontractingOrderDto> GetOrderAsync(Guid id)
     {
         var sco = await _scoRepository.GetAsync(id, includeDetails: true);
-        return ObjectMapper.Map<SubcontractingOrder, SubcontractingOrderDto>(sco);
+        var dto = MapOrder(sco);
+        await FillSupplierNamesAsync(new List<SubcontractingOrderDto> { dto });
+        return dto;
+    }
+
+    private async Task FillSupplierNamesAsync(List<SubcontractingOrderDto> orders)
+    {
+        var supplierIds = orders.Select(o => o.SupplierId).Distinct().ToList();
+        if (supplierIds.Count == 0) return;
+
+        var supplierRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Supplier, Guid>>();
+        var names = (await supplierRepo.GetQueryableAsync())
+            .Where(s => supplierIds.Contains(s.Id))
+            .Select(s => new { s.Id, s.Name })
+            .ToList()
+            .ToDictionary(s => s.Id, s => s.Name);
+        foreach (var order in orders)
+        {
+            order.SupplierName = names.GetValueOrDefault(order.SupplierId);
+        }
     }
 
     public async Task<PagedResultDto<SubcontractingOrderDto>> GetOrderListAsync(GetScoListDto input)
@@ -61,7 +84,9 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
         var items = query.OrderByDescending(s => s.OrderDate)
             .Skip(input.SkipCount).Take(input.MaxResultCount).ToList();
 
-        return new PagedResultDto<SubcontractingOrderDto>(totalCount, items.Select(ObjectMapper.Map<SubcontractingOrder, SubcontractingOrderDto>).ToList());
+        var dtos = items.Select(MapOrder).ToList();
+        await FillSupplierNamesAsync(dtos);
+        return new PagedResultDto<SubcontractingOrderDto>(totalCount, dtos);
     }
 
     [Authorize(MyERPPermissions.PurchaseOrders.Create)]
@@ -114,28 +139,11 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
                 .Concat(projectId.HasValue ? new[] { projectId.Value } : Array.Empty<Guid>()));
 
 
-        var warehouseIds = input.Items.Where(i => i.WarehouseId.HasValue).Select(i => i.WarehouseId!.Value).Distinct().ToList();
-        if (warehouseIds.Count > 0)
-        {
-            var whRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Warehouse, Guid>>();
-            var whQuery = await whRepo.GetQueryableAsync();
-            var warehouses = whQuery.Where(w => warehouseIds.Contains(w.Id)).ToList();
-            foreach (var wh in warehouses)
-            {
-                if (wh.CompanyId != input.CompanyId)
-                {
-                    throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
-                        .WithData("warehouseCompany", wh.CompanyId)
-                        .WithData("orderCompany", input.CompanyId);
-                }
-                // Per ERPNext PR #70547: group warehouses cannot be used on stock transaction rows
-                if (wh.IsGroup)
-                {
-                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                        .WithData("detail", $"Group warehouse '{wh.Name}' cannot be used in stock transactions.");
-                }
-            }
-        }
+        var warehouseIds = input.Items.Select(i => i.WarehouseId)
+            .Append(input.SupplierWarehouseId)
+            .Append(input.ReserveWarehouseId)
+            .Where(id => id.HasValue).Select(id => id!.Value).Distinct().ToList();
+        await ValidateOrderWarehousesAsync(input.CompanyId, warehouseIds);
 
         var itemIds = input.Items.Select(i => i.ItemId).ToArray();
         var itemValidation = LazyServiceProvider.LazyGetRequiredService<MyERP.Inventory.DomainServices.ItemTransactionValidationService>();
@@ -241,6 +249,7 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
             CurrencyCode = !string.IsNullOrWhiteSpace(input.CurrencyCode) ? input.CurrencyCode : (po?.CurrencyCode ?? "MYR"),
             ExchangeRate = input.ExchangeRate.HasValue && input.ExchangeRate.Value > 0 ? input.ExchangeRate.Value : (po?.ExchangeRate > 0 ? po.ExchangeRate : 1m),
         };
+        sco.SetWarehouses(input.SupplierWarehouseId, input.ReserveWarehouseId);
 
         foreach (var item in input.Items)
         {
@@ -254,9 +263,9 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
 
             // PR #59334: Convert service cost from PO currency to company currency
             var serviceCost = item.ServiceCostPerQty;
-            if (serviceCost == 0 && poItem != null)
+            if (serviceCost == 0)
             {
-                serviceCost = poItem.UnitPrice * sco.ExchangeRate;
+                serviceCost = (poItem?.UnitPrice ?? item.Rate) * sco.ExchangeRate;
             }
 
             var itemRate = item.Rate;
@@ -275,7 +284,49 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
         }
 
         await _scoRepository.InsertAsync(sco);
-        return ObjectMapper.Map<SubcontractingOrder, SubcontractingOrderDto>(sco);
+        return MapOrder(sco);
+    }
+
+    /// <summary>
+    /// Sets the supplier and reserve warehouses of a draft order, e.g. one created automatically
+    /// from a subcontracted Purchase Order, which names neither.
+    /// </summary>
+    [Authorize(MyERPPermissions.PurchaseOrders.Edit)]
+    public async Task<SubcontractingOrderDto> UpdateOrderWarehousesAsync(
+        Guid id, UpdateSubcontractingOrderWarehousesDto input)
+    {
+        var sco = await _scoRepository.GetAsync(id, includeDetails: true);
+        await ValidateOrderWarehousesAsync(
+            sco.CompanyId,
+            new[] { input.SupplierWarehouseId, input.ReserveWarehouseId }
+                .Where(w => w.HasValue).Select(w => w!.Value).Distinct().ToList());
+
+        sco.SetWarehouses(input.SupplierWarehouseId, input.ReserveWarehouseId);
+        await _scoRepository.UpdateAsync(sco);
+        return MapOrder(sco);
+    }
+
+    private async Task ValidateOrderWarehousesAsync(Guid companyId, List<Guid> warehouseIds)
+    {
+        if (warehouseIds.Count == 0) return;
+
+        var whRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Warehouse, Guid>>();
+        var whQuery = await whRepo.GetQueryableAsync();
+        foreach (var wh in whQuery.Where(w => warehouseIds.Contains(w.Id)).ToList())
+        {
+            if (wh.CompanyId != companyId)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
+                    .WithData("warehouseCompany", wh.CompanyId)
+                    .WithData("orderCompany", companyId);
+            }
+            // Per ERPNext PR #70547: group warehouses cannot be used on stock transaction rows
+            if (wh.IsGroup)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Group warehouse '{wh.Name}' cannot be used in stock transactions.");
+            }
+        }
     }
 
     [Authorize(MyERPPermissions.PurchaseOrders.Submit)]
@@ -294,6 +345,8 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
             }
         }
 
+        sco.ValidateWarehousesDiffer();
+
         // Populate RM requirements (SuppliedItems) from BOM explosion on first submit.
         // Without this, SuppliedItems stays empty forever: ValidateTransferQuantityAsync
         // (called from StockEntryAppService.SubmitAsync for every "Send to Subcontractor"
@@ -305,12 +358,23 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
         {
             var rmService = LazyServiceProvider.LazyGetRequiredService<DomainServices.SubcontractingRmTransferService>();
             var requirements = await rmService.CalculateRmRequirementsAsync(id);
+
+            // Without it raw materials have nowhere to be sent to, nor to be consumed from on receipt.
+            if (requirements.Any() && !sco.SupplierWarehouseId.HasValue)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.MissingWarehouse)
+                    .WithData("detail", "Supplier Warehouse is mandatory: raw materials are sent to and consumed from it.");
+            }
+
             foreach (var req in requirements)
             {
                 var reserveWarehouseId = req.SourceWarehouseId ?? req.WarehouseId;
                 sco.AddSuppliedItem(new SubcontractingOrderSuppliedItem(
                     GuidGenerator.Create(), sco.Id, req.ItemId, req.ItemName ?? string.Empty, req.RequiredQty)
-                { ReserveWarehouseId = reserveWarehouseId });
+                {
+                    ReserveWarehouseId = reserveWarehouseId,
+                    SubcontractingOrderItemId = req.ScoItemId,
+                });
 
                 if (reserveWarehouseId.HasValue)
                 {
@@ -330,7 +394,7 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
             sco.OrderNumber, "Draft", "Submitted", CurrentUser.Id,
             $"Subcontracting Order {sco.OrderNumber} submitted", CurrentTenant.Id));
 
-        return ObjectMapper.Map<SubcontractingOrder, SubcontractingOrderDto>(sco);
+        return MapOrder(sco);
     }
 
     [Authorize(MyERPPermissions.PurchaseOrders.Cancel)]
@@ -367,7 +431,7 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
             sco.OrderNumber, previousStatus, "Cancelled", CurrentUser.Id,
             $"Subcontracting Order {sco.OrderNumber} cancelled", CurrentTenant.Id));
 
-        return ObjectMapper.Map<SubcontractingOrder, SubcontractingOrderDto>(sco);
+        return MapOrder(sco);
     }
 
     /// <summary>
@@ -404,7 +468,7 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
         }
 
         await _scoRepository.UpdateAsync(sco);
-        return ObjectMapper.Map<SubcontractingOrder, SubcontractingOrderDto>(sco);
+        return MapOrder(sco);
     }
 
     /// <summary>
@@ -490,6 +554,8 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
             Status = sco.Status,
             PerReceived = sco.PerReceived,
             SupplierWarehouseId = sco.SupplierWarehouseId,
+            ReserveWarehouseId = sco.ReserveWarehouseId,
+            MaterialTransferStatus = sco.GetMaterialTransferStatus(),
             Items = sco.Items.Select(i => new ScoItemDto
             {
                 Id = i.Id,
@@ -551,11 +617,16 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
             Inventory.StockEntryType.SendToSubcontractor, DateTime.UtcNow.Date, CurrentTenant.Id)
         { EntryNumber = number, SubcontractingOrderId = sco.Id };
 
-        foreach (var rm in pendingItems)
+        var supplierWarehouseId = sco.SupplierWarehouseId
+            ?? throw new BusinessException(MyERPDomainErrorCodes.MissingWarehouse)
+                .WithData("detail", $"Set the Supplier Warehouse of Subcontracting Order {sco.OrderNumber} before sending raw materials.");
+
+        // Several finished goods may need the same material: send it as one row.
+        foreach (var rm in pendingItems.GroupBy(r => (r.ItemId, WarehouseId: r.SourceWarehouseId ?? r.WarehouseId)))
         {
-            se.AddItem(rm.ItemId, rm.PendingQty,
-                sourceWarehouseId: rm.SourceWarehouseId ?? rm.WarehouseId,
-                targetWarehouseId: sco.SupplierWarehouseId,
+            se.AddItem(rm.Key.ItemId, rm.Sum(r => r.PendingQty),
+                sourceWarehouseId: rm.Key.WarehouseId,
+                targetWarehouseId: supplierWarehouseId,
                 valuationRate: null);
         }
 
@@ -565,7 +636,7 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
         {
             StockEntryId = se.Id,
             EntryNumber = number,
-            ItemCount = pendingItems.Count,
+            ItemCount = se.Items.Count,
             TotalQty = pendingItems.Sum(i => i.PendingQty),
         };
     }
@@ -925,17 +996,8 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
 
         scr.Submit();
 
-        // RM consumption: calculate and track consumed quantities
-        // Per ERPNext subcontracting_controller: RM consumed proportional to received FG qty
-        // Per ERPNext PR #46892 / commit 7479e1ec32: backflush setting is ignored on returns
-        // Per ERPNext commit aeb5278994: return rows sending back rejected qty do not reverse RM consumption
-        var totalReceivedFgQty = scr.Items
-            .Where(i => !MyERP.Purchasing.DomainServices.SubcontractingManager.IsSecondaryItem(i))
-            .Where(i => !scr.IsReturn || !MyERP.Purchasing.DomainServices.SubcontractingManager.IsRejectedSubcontractingReturn(
-                i.ReturnQtyFromRejectedWarehouse, i.WarehouseId, i.RejectedWarehouseId))
-            .Sum(i => i.Qty);
         var sco = await _scoRepository.GetAsync(scr.SubcontractingOrderId);
-        var rmConsumptions = await ResolveRmConsumptionsAsync(scManager, scr, sco, totalReceivedFgQty, isCancel: false);
+        var rmConsumptions = await ResolveRmConsumptionsAsync(scManager, scr, sco);
 
         // Per ERPNext PR #61505: validate batches on Subcontracting Receipt items and supplied items BEFORE posting SLEs.
         // Supplied items only check for disabled/cancelled batches (expiry is not checked for raw material return/consumption).
@@ -971,111 +1033,21 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
             }
         }
 
-        // Per ERPNext PR #64070: post supplied item SLEs BEFORE finished goods SLEs so a backdated repost
-        // revalues all consumed raw materials prior to the finished goods made from them.
-        foreach (var rm in rmConsumptions)
-        {
-            // Per ERPNext subcontracting_controller.py: RM consumption occurs at Supplier Warehouse.
-            var consumptionWarehouseId = scr.SupplierWarehouseId ?? sco.SupplierWarehouseId ?? rm.WarehouseId;
-            if (rm.ConsumedQty == 0 || !consumptionWarehouseId.HasValue) continue;
-
-            // Update SCO supplied item consumed qty
-            var suppliedItem = sco.SuppliedItems.FirstOrDefault(si => si.ItemId == rm.ItemId);
-            if (suppliedItem != null)
-            {
-                suppliedItem.ConsumedQty += rm.ConsumedQty;
-            }
-
-            if (!scr.IsReturn && rm.ConsumedQty > 0)
-            {
-                var sreManager = LazyServiceProvider.LazyGetService<StockReservationManager>();
-                if (sreManager != null)
-                {
-                    await sreManager.ApplySubcontractingConsumptionAsync(
-                        sco.Id, rm.ItemId, consumptionWarehouseId.Value, rm.ConsumedQty, rm.BatchId, suppliedItem?.Id);
-                }
-            }
-
-            // Create SLE for RM consumption (stock-out from supplier warehouse if positive, stock-in if negative)
-            // Per ERPNext PR #64797 / commit 51e5ba7ec9: return entries carry DependantSleVoucherDetailNo
-            var dependantDetailNo = scr.IsReturn
-                ? (scr.Items.FirstOrDefault()?.Id ?? suppliedItem?.Id)
-                : null;
-
-            // Per ERPNext PR #64951 (commit 5d5edb8ebc): return each batch / item at its consumed rate
-            decimal returnIncomingRate = 0m;
-            if (scr.IsReturn && scr.ReturnAgainstReceiptId.HasValue)
-            {
-                var sleRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<StockLedgerEntry, Guid>>();
-                var origSles = await sleRepo.GetListAsync(s =>
-                    s.VoucherType == "SubcontractingReceipt" &&
-                    s.VoucherId == scr.ReturnAgainstReceiptId.Value &&
-                    s.ItemId == rm.ItemId &&
-                    s.QuantityChange < 0);
-
-                var origSle = (rm.BatchId.HasValue
-                    ? origSles.FirstOrDefault(s => s.BatchId == rm.BatchId)
-                    : null) ?? origSles.FirstOrDefault();
-
-                if (origSle != null)
-                {
-                    returnIncomingRate = origSle.OutgoingRate > 0
-                        ? origSle.OutgoingRate
-                        : (origSle.QuantityChange != 0
-                            ? Math.Abs(origSle.StockValueDifference / origSle.QuantityChange)
-                            : origSle.ValuationRate);
-                }
-            }
-
-            var qtyChange = -rm.ConsumedQty;
-            var sle = await _stockValuationService.CreateLedgerEntryAsync(
-                scr.CompanyId, rm.ItemId, consumptionWarehouseId.Value, scr.PostingDate,
-                qtyChange, returnIncomingRate, "SubcontractingReceipt", scr.Id, scr.TenantId,
-                voucherDetailNo: suppliedItem?.Id,
-                dependantSleVoucherDetailNo: dependantDetailNo,
-                batchId: rm.BatchId);
-
-            var stockValueChange = qtyChange > 0 && returnIncomingRate > 0
-                ? qtyChange * returnIncomingRate
-                : (sle.StockValueDifference != 0 ? sle.StockValueDifference : 0m);
-
-            await _binService.ApplyStockMovementAsync(rm.ItemId, consumptionWarehouseId.Value, qtyChange, stockValueChange);
-        }
-
-        // Stock-in for received finished goods (posted AFTER supplied item SLEs per ERPNext PR #64070)
-        foreach (var item in scr.Items)
-        {
-            var warehouseId = item.WarehouseId ?? scr.WarehouseId
-                ?? throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.MissingWarehouse);
-
-            await _stockValuationService.CreateLedgerEntryAsync(
-                scr.CompanyId, item.ItemId, warehouseId, scr.PostingDate,
-                item.Qty, item.Rate, "SubcontractingReceipt", scr.Id, scr.TenantId,
-                voucherDetailNo: item.Id);
-
-            await _binService.ApplyStockMovementAsync(item.ItemId, warehouseId, item.Qty, item.Qty * item.Rate);
-
-            if (!scr.IsReturn && item.RejectedQty > 0 && item.RejectedWarehouseId.HasValue)
-            {
-                await _stockValuationService.CreateLedgerEntryAsync(
-                    scr.CompanyId, item.ItemId, item.RejectedWarehouseId.Value, scr.PostingDate,
-                    item.RejectedQty, 0m, "SubcontractingReceipt", scr.Id, scr.TenantId);
-
-                await _binService.ApplyStockMovementAsync(item.ItemId, item.RejectedWarehouseId.Value, item.RejectedQty, 0m);
-            }
-        }
+        var reservedBefore = MyERP.Purchasing.DomainServices.SubcontractingRmTransferService.SnapshotReservedQty(sco);
+        var glRows = await LazyServiceProvider
+            .LazyGetRequiredService<MyERP.Purchasing.DomainServices.SubcontractingReceiptPostingService>()
+            .PostAsync(scr, sco, rmConsumptions);
 
         // Update linked SCO fulfillment via domain service (replaces inline logic)
         await scManager.UpdateOrderOnReceiptAsync(scr, reverse: false);
-
+        await LazyServiceProvider
+            .LazyGetRequiredService<MyERP.Purchasing.DomainServices.SubcontractingRmTransferService>()
+            .ApplyReservedQtyChangeAsync(sco, reservedBefore);
         await _scoRepository.UpdateAsync(sco);
 
-        // GL posting: DR Stock, CR Stock Received But Not Billed (perpetual inventory)
-        if (scr.NetTotal != 0m)
-        {
-            var postingOrchestrator = LazyServiceProvider.LazyGetRequiredService<MyERP.Accounting.DomainServices.DocumentPostingOrchestrator>();
-            await postingOrchestrator.PostPurchaseReceiptAsync(scr);
-        }
+        await LazyServiceProvider
+            .LazyGetRequiredService<MyERP.Accounting.DomainServices.DocumentPostingOrchestrator>()
+            .PostSubcontractingReceiptAsync(scr, glRows);
 
         var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
         await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
@@ -1093,6 +1065,16 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
     {
         var scr = await _scrRepository.GetAsync(id, includeDetails: true);
 
+        // Guard: a submitted return already sent back goods and restored raw materials of this receipt
+        var receiptQuery = await _scrRepository.GetQueryableAsync();
+        if (receiptQuery.Any(r => r.ReturnAgainstReceiptId == scr.Id
+            && r.Status == SubcontractingReceiptStatus.Submitted))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.CannotCancelWithSubmittedDependents)
+                .WithData("documentType", "SubcontractingReceipt")
+                .WithData("dependent", "SubcontractingReceipt");
+        }
+
         // Guard: cannot cancel Subcontracting Receipt while a submitted Landed Cost Voucher references it
         var lcvRepo = LazyServiceProvider.LazyGetService<IRepository<Inventory.Entities.LandedCostVoucher, Guid>>();
         if (lcvRepo != null)
@@ -1109,89 +1091,46 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
             }
         }
 
+        var previousStatus = scr.Status;
+        var sco = await _scoRepository.GetAsync(scr.SubcontractingOrderId);
+
+        // Per ERPNext validate_closed_subcontracting_order: only a return may change under a closed order
+        if (previousStatus == SubcontractingReceiptStatus.Submitted
+            && !scr.IsReturn
+            && sco.Status == SubcontractingOrderStatus.Closed)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("documentType", "SubcontractingOrder")
+                .WithData("status", sco.Status.ToString())
+                .WithData("detail", $"Subcontracting Order {sco.OrderNumber} is closed. Reopen it before cancelling its receipt.");
+        }
+
         scr.Cancel();
 
-        // Reverse stock-in for FG items (and rejected warehouse stock-in, mirroring SubmitReceiptAsync)
-        foreach (var item in scr.Items)
+        // A draft never touched stock, GL or the order.
+        if (previousStatus == SubcontractingReceiptStatus.Submitted)
         {
-            var warehouseId = item.WarehouseId ?? scr.WarehouseId;
-            if (warehouseId.HasValue)
-            {
-                await _stockValuationService.CreateLedgerEntryAsync(
-                    scr.CompanyId, item.ItemId, warehouseId.Value, scr.PostingDate,
-                    -item.Qty, item.Rate, "SubcontractingReceipt", scr.Id, scr.TenantId,
-                    voucherDetailNo: item.Id);
+            var reservedBefore = MyERP.Purchasing.DomainServices.SubcontractingRmTransferService.SnapshotReservedQty(sco);
+            await LazyServiceProvider
+                .LazyGetRequiredService<MyERP.Purchasing.DomainServices.SubcontractingReceiptPostingService>()
+                .ReverseAsync(scr, sco);
 
-                await _binService.ApplyStockMovementAsync(item.ItemId, warehouseId.Value, -item.Qty, -(item.Qty * item.Rate));
-            }
+            var scManager = LazyServiceProvider.LazyGetRequiredService<MyERP.Purchasing.DomainServices.SubcontractingManager>();
+            await scManager.UpdateOrderOnReceiptAsync(scr, reverse: true);
+            await LazyServiceProvider
+                .LazyGetRequiredService<MyERP.Purchasing.DomainServices.SubcontractingRmTransferService>()
+                .ApplyReservedQtyChangeAsync(sco, reservedBefore);
+            await _scoRepository.UpdateAsync(sco);
 
-            if (!scr.IsReturn && item.RejectedQty > 0 && item.RejectedWarehouseId.HasValue)
-            {
-                await _stockValuationService.CreateLedgerEntryAsync(
-                    scr.CompanyId, item.ItemId, item.RejectedWarehouseId.Value, scr.PostingDate,
-                    -item.RejectedQty, 0m, "SubcontractingReceipt", scr.Id, scr.TenantId,
-                    voucherDetailNo: item.Id);
-
-                await _binService.ApplyStockMovementAsync(item.ItemId, item.RejectedWarehouseId.Value, -item.RejectedQty, 0m);
-            }
+            var postingOrchestrator = LazyServiceProvider.LazyGetRequiredService<MyERP.Accounting.DomainServices.DocumentPostingOrchestrator>();
+            await postingOrchestrator.ReverseGlForDocumentAsync("SubcontractingReceipt", scr.Id);
         }
-
-        // Reverse SCO fulfillment via domain service
-        var scManager = LazyServiceProvider.LazyGetRequiredService<MyERP.Purchasing.DomainServices.SubcontractingManager>();
-        await scManager.UpdateOrderOnReceiptAsync(scr, reverse: true);
-
-        // Reverse RM consumption (exclude secondary items and rejected returns, matching SubmitReceiptAsync)
-        var totalReceivedFgQty = scr.Items
-            .Where(i => !MyERP.Purchasing.DomainServices.SubcontractingManager.IsSecondaryItem(i))
-            .Where(i => !scr.IsReturn || !MyERP.Purchasing.DomainServices.SubcontractingManager.IsRejectedSubcontractingReturn(
-                i.ReturnQtyFromRejectedWarehouse, i.WarehouseId, i.RejectedWarehouseId))
-            .Sum(i => i.Qty);
-        var sco = await _scoRepository.GetAsync(scr.SubcontractingOrderId);
-        var rmConsumptions = await ResolveRmConsumptionsAsync(scManager, scr, sco, totalReceivedFgQty, isCancel: true);
-
-        foreach (var rm in rmConsumptions)
-        {
-            var consumptionWarehouseId = scr.SupplierWarehouseId ?? sco.SupplierWarehouseId ?? rm.WarehouseId;
-            if (rm.ConsumedQty == 0 || !consumptionWarehouseId.HasValue) continue;
-
-            var suppliedItem = sco.SuppliedItems.FirstOrDefault(si => si.ItemId == rm.ItemId);
-            if (suppliedItem != null)
-            {
-                suppliedItem.ConsumedQty = Math.Max(0, suppliedItem.ConsumedQty - rm.ConsumedQty);
-            }
-
-            if (!scr.IsReturn && rm.ConsumedQty > 0)
-            {
-                var sreManager = LazyServiceProvider.LazyGetService<StockReservationManager>();
-                if (sreManager != null)
-                {
-                    await sreManager.RevertSubcontractingConsumptionAsync(
-                        sco.Id, rm.ItemId, consumptionWarehouseId.Value, rm.ConsumedQty, rm.BatchId, suppliedItem?.Id);
-                }
-            }
-
-            // Reverse SLE for RM consumption (stock back in / out at Supplier Warehouse)
-            var revSle = await _stockValuationService.CreateLedgerEntryAsync(
-                scr.CompanyId, rm.ItemId, consumptionWarehouseId.Value, scr.PostingDate,
-                rm.ConsumedQty, 0, "SubcontractingReceipt", scr.Id, scr.TenantId,
-                batchId: rm.BatchId);
-
-            await _binService.ApplyStockMovementAsync(
-                rm.ItemId, consumptionWarehouseId.Value, rm.ConsumedQty,
-                revSle.StockValueDifference != 0 ? revSle.StockValueDifference : 0m);
-        }
-
-        await _scoRepository.UpdateAsync(sco);
-
-        // Reverse GL Journal Entries posted on submit (DR Stock / CR SRBNB)
-        var postingOrchestrator = LazyServiceProvider.LazyGetRequiredService<MyERP.Accounting.DomainServices.DocumentPostingOrchestrator>();
-        await postingOrchestrator.ReverseGlForDocumentAsync("SubcontractingReceipt", scr.Id);
 
         var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
         await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
             GuidGenerator.Create(), "SubcontractingReceipt", scr.Id,
             "Cancelled", scr.CompanyId,
-            scr.ReceiptNumber, "Submitted", "Cancelled", CurrentUser.Id,
+            scr.ReceiptNumber, previousStatus.ToString(), "Cancelled", CurrentUser.Id,
             $"Subcontracting Receipt {scr.ReceiptNumber} cancelled", CurrentTenant.Id));
 
         await _scrRepository.UpdateAsync(scr);
@@ -1363,6 +1302,9 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
             {
                 WarehouseId = candidateWarehouseId,
                 RejectedWarehouseId = origItem.RejectedWarehouseId,
+                RmCostPerQty = isRejectedReturn ? 0m : origItem.RmCostPerQty,
+                ServiceCostPerQty = isRejectedReturn ? 0m : origItem.ServiceCostPerQty,
+                SecondaryItemsCostPerQty = isRejectedReturn ? 0m : origItem.SecondaryItemsCostPerQty,
                 ReturnQtyFromRejectedWarehouse = retItem.ReturnQtyFromRejectedWarehouse,
                 CostCenterId = origItem.CostCenterId,
                 ExpenseAccountId = origItem.ExpenseAccountId,
@@ -1489,6 +1431,9 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
                 RejectedQty = i.RejectedQty,
                 Rate = i.Rate,
                 Amount = i.Amount,
+                RmCostPerQty = i.RmCostPerQty,
+                ServiceCostPerQty = i.ServiceCostPerQty,
+                SecondaryItemsCostPerQty = i.SecondaryItemsCostPerQty,
                 WarehouseId = i.WarehouseId,
                 RejectedWarehouseId = i.RejectedWarehouseId,
                 ReturnQtyFromRejectedWarehouse = i.ReturnQtyFromRejectedWarehouse,
@@ -1545,6 +1490,9 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
                 RejectedQty = i.RejectedQty,
                 Rate = i.Rate,
                 Amount = i.Amount,
+                RmCostPerQty = i.RmCostPerQty,
+                ServiceCostPerQty = i.ServiceCostPerQty,
+                SecondaryItemsCostPerQty = i.SecondaryItemsCostPerQty,
                 WarehouseId = i.WarehouseId,
                 RejectedWarehouseId = i.RejectedWarehouseId,
                 ReturnQtyFromRejectedWarehouse = i.ReturnQtyFromRejectedWarehouse,
@@ -1587,108 +1535,88 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
         };
     }
 
-    private async Task<MyERP.Purchasing.DomainServices.SubcontractingRmConsumption[]> ResolveRmConsumptionsAsync(
+    /// <summary>
+    /// Raw materials the receipt uses up, per supplied row of the order. A return instead takes back
+    /// what its original receipt consumed, in proportion to the accepted qty sent back, and never
+    /// more than earlier returns left (ERPNext PR #66545).
+    /// </summary>
+    private async Task<IReadOnlyList<MyERP.Purchasing.DomainServices.SubcontractingRmConsumption>> ResolveRmConsumptionsAsync(
         MyERP.Purchasing.DomainServices.SubcontractingManager scManager,
         SubcontractingReceipt scr,
-        SubcontractingOrder sco,
-        decimal totalReceivedFgQty,
-        bool isCancel)
+        SubcontractingOrder sco)
     {
-        var backflushSetting = await SettingProvider.GetOrNullAsync(
-            MyERPSettings.Buying.BackflushSubcontractBasedOn) ?? "BOM";
+        var orderItemByFinishedItem = sco.Items
+            .GroupBy(i => i.ItemId)
+            .ToDictionary(g => g.Key, g => g.First().Id);
+        Guid RowKey(SubcontractingReceiptItem item) => orderItemByFinishedItem.GetValueOrDefault(item.ItemId, item.Id);
 
-        var scoRmItemIds = sco.SuppliedItems.Select(si => si.ItemId).Distinct().ToHashSet();
-        var sleRepo = LazyServiceProvider.LazyGetService<IRepository<StockLedgerEntry, Guid>>();
-
-        if (isCancel && scr.IsReturn && sleRepo != null && scoRmItemIds.Count > 0)
+        if (!scr.IsReturn || !scr.ReturnAgainstReceiptId.HasValue)
         {
-            var postedReturnSles = await sleRepo.GetListAsync(s =>
-                s.VoucherType == "SubcontractingReceipt" &&
-                s.VoucherId == scr.Id &&
-                !s.IsCancelled &&
-                s.QuantityChange > 0 &&
-                scoRmItemIds.Contains(s.ItemId));
+            var backflushSetting = await SettingProvider.GetOrNullAsync(
+                MyERPSettings.Buying.BackflushSubcontractBasedOn) ?? "BOM";
 
-            if (postedReturnSles.Count > 0)
-            {
-                return postedReturnSles
-                    .GroupBy(s => (s.ItemId, s.BatchId, (Guid?)s.WarehouseId))
-                    .Select(g => new MyERP.Purchasing.DomainServices.SubcontractingRmConsumption
-                    {
-                        ItemId = g.Key.ItemId,
-                        BatchId = g.Key.BatchId,
-                        WarehouseId = g.Key.Item3,
-                        ConsumedQty = -g.Sum(s => s.QuantityChange)
-                    })
-                    .ToArray();
-            }
-        }
-
-        var wholeUnitRmItemIds = scr.IsReturn && sco.SuppliedItems.Any()
-            ? await GetWholeUnitRmItemIdsAsync(scoRmItemIds)
-            : null;
-
-        // Per ERPNext PR #66545: Subcontracting Receipt returns take back the RM quantities
-        // actually consumed on the original receipt in proportion to the returned FG qty,
-        // capped at remaining unreturned qty across prior submitted returns.
-        if (scr.IsReturn && scr.ReturnAgainstReceiptId.HasValue && sleRepo != null && scoRmItemIds.Count > 0)
-        {
-            var origScr = await _scrRepository.FindAsync(scr.ReturnAgainstReceiptId.Value, includeDetails: true);
-            var origReceiptFgQty = origScr?.Items
+            // Rejected units used up material too (ERPNext: qty_consumed_per_unit * received_qty)
+            var receivedByOrderItem = scr.Items
                 .Where(i => !MyERP.Purchasing.DomainServices.SubcontractingManager.IsSecondaryItem(i))
-                .Sum(i => i.Qty) ?? 0m;
+                .GroupBy(RowKey)
+                .ToDictionary(g => g.Key, g => g.Sum(i => i.CostingQty));
+            return scManager.CalculateRmConsumptionByOrderItem(sco, receivedByOrderItem, backflushSetting);
+        }
 
-            if (origReceiptFgQty > 0m)
+        var original = await _scrRepository.GetAsync(scr.ReturnAgainstReceiptId.Value, includeDetails: true);
+        Dictionary<Guid, decimal> AcceptedQtyByRow(SubcontractingReceipt receipt) => receipt.Items
+            .Where(i => !MyERP.Purchasing.DomainServices.SubcontractingManager.IsSecondaryItem(i))
+            .Where(i => !receipt.IsReturn || !MyERP.Purchasing.DomainServices.SubcontractingManager.IsRejectedSubcontractingReturn(
+                i.ReturnQtyFromRejectedWarehouse, i.WarehouseId, i.RejectedWarehouseId))
+            .GroupBy(RowKey)
+            .ToDictionary(g => g.Key, g => Math.Abs(g.Sum(i => i.Qty)));
+        var originalQty = AcceptedQtyByRow(original);
+        var returnedQty = AcceptedQtyByRow(scr);
+
+        var otherReturnIds = (await _scrRepository.GetListAsync(r =>
+                r.IsReturn
+                && r.ReturnAgainstReceiptId == original.Id
+                && r.Id != scr.Id
+                && r.Status == SubcontractingReceiptStatus.Submitted))
+            .Select(r => r.Id)
+            .ToList();
+        var sleRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<StockLedgerEntry, Guid>>();
+        var materialEntries = (await sleRepo.GetListAsync(s =>
+                s.VoucherType == "SubcontractingReceipt"
+                && !s.IsCancelled
+                && s.VoucherId.HasValue
+                && (s.VoucherId == original.Id || otherReturnIds.Contains(s.VoucherId.Value))))
+            .ToLookup(s => MyERP.Purchasing.DomainServices.SubcontractingReceiptPostingService.FindSuppliedRow(sco, s)?.Id);
+        var wholeUnitItemIds = await GetWholeUnitRmItemIdsAsync(
+            sco.SuppliedItems.Select(s => s.ItemId).Distinct().ToList());
+
+        var result = new List<MyERP.Purchasing.DomainServices.SubcontractingRmConsumption>();
+        foreach (var supplied in sco.SuppliedItems)
+        {
+            var rowKey = supplied.SubcontractingOrderItemId;
+            var received = rowKey.HasValue ? originalQty.GetValueOrDefault(rowKey.Value) : originalQty.Values.Sum();
+            var returned = rowKey.HasValue ? returnedQty.GetValueOrDefault(rowKey.Value) : returnedQty.Values.Sum();
+
+            var rowEntries = materialEntries[supplied.Id].ToList();
+            var consumed = rowEntries
+                .Where(s => s.VoucherId == original.Id && s.QuantityChange < 0)
+                .GroupBy(s => (s.ItemId, s.BatchId, s.WarehouseId))
+                .Select(g => (g.Key.ItemId, g.Key.BatchId, (Guid?)g.Key.WarehouseId, -g.Sum(s => s.QuantityChange)))
+                .ToList();
+            var alreadyReturned = rowEntries
+                .Where(s => s.VoucherId != original.Id && s.QuantityChange > 0)
+                .GroupBy(s => (s.ItemId, s.BatchId))
+                .ToDictionary(g => g.Key, g => g.Sum(s => s.QuantityChange));
+
+            foreach (var rm in MyERP.Purchasing.DomainServices.SubcontractingManager.CalculateReturnRmFromReceipt(
+                consumed, received, returned, alreadyReturned, wholeUnitItemIds))
             {
-                var origSles = await sleRepo.GetListAsync(s =>
-                    s.VoucherType == "SubcontractingReceipt" &&
-                    s.VoucherId == scr.ReturnAgainstReceiptId.Value &&
-                    !s.IsCancelled &&
-                    s.QuantityChange < 0 &&
-                    scoRmItemIds.Contains(s.ItemId));
-
-                if (origSles.Count > 0)
-                {
-                    var originalConsumedRms = origSles
-                        .GroupBy(s => (s.ItemId, s.BatchId, (Guid?)s.WarehouseId))
-                        .Select(g => (g.Key.ItemId, g.Key.BatchId, g.Key.Item3, g.Sum(s => -s.QuantityChange)))
-                        .ToList();
-
-                    var otherReturns = await _scrRepository.GetListAsync(r =>
-                        r.IsReturn &&
-                        r.ReturnAgainstReceiptId == scr.ReturnAgainstReceiptId.Value &&
-                        r.Id != scr.Id &&
-                        r.Status == SubcontractingReceiptStatus.Submitted);
-                    var otherReturnIds = otherReturns.Select(r => r.Id).ToList();
-
-                    var priorReturnedByRm = new Dictionary<(Guid ItemId, Guid? BatchId), decimal>();
-                    if (otherReturnIds.Count > 0)
-                    {
-                        var priorSles = await sleRepo.GetListAsync(s =>
-                            s.VoucherType == "SubcontractingReceipt" &&
-                            s.VoucherId.HasValue &&
-                            otherReturnIds.Contains(s.VoucherId.Value) &&
-                            !s.IsCancelled &&
-                            s.QuantityChange > 0 &&
-                            scoRmItemIds.Contains(s.ItemId));
-
-                        foreach (var g in priorSles.GroupBy(s => (s.ItemId, s.BatchId)))
-                        {
-                            priorReturnedByRm[g.Key] = g.Sum(s => s.QuantityChange);
-                        }
-                    }
-
-                    return MyERP.Purchasing.DomainServices.SubcontractingManager.CalculateReturnRmFromReceipt(
-                        originalConsumedRms,
-                        origReceiptFgQty,
-                        totalReceivedFgQty,
-                        priorReturnedByRm,
-                        wholeUnitRmItemIds);
-                }
+                rm.SuppliedItemId = supplied.Id;
+                result.Add(rm);
             }
         }
 
-        return scManager.CalculateRmConsumption(sco, totalReceivedFgQty, backflushSetting, scr.IsReturn, wholeUnitRmItemIds);
+        return result;
     }
 
     private async Task<HashSet<Guid>?> GetWholeUnitRmItemIdsAsync(IReadOnlyCollection<Guid> rmItemIds)

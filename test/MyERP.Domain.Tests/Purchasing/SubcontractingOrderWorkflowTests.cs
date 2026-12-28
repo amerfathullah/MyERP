@@ -41,7 +41,7 @@ public class SubcontractingOrderWorkflowTests
     public SubcontractingOrderWorkflowTests()
     {
         _appService = new SubcontractingAppService(
-            _scoRepo, _scrRepo, _numGen, _stockValuationService, _binService);
+            _scoRepo, _scrRepo, _numGen, _binService);
     }
 
     [Fact]

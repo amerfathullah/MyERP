@@ -656,6 +656,8 @@ public class PurchaseOrderAppService : ApplicationService, IPurchaseOrderAppServ
                         ItemName = i.Description ?? "—",
                         Qty = i.Quantity,
                         Rate = i.UnitPrice,
+                        WarehouseId = i.WarehouseId,
+                        ProjectId = i.ProjectId,
                     }).ToList(),
                 };
                 var sco = await scoService.CreateOrderAsync(scoDto);
@@ -786,17 +788,7 @@ public class PurchaseOrderAppService : ApplicationService, IPurchaseOrderAppServ
             foreach (var sco in openScos)
             {
                 sco.Close();
-                foreach (var supplied in sco.SuppliedItems)
-                {
-                    var pendingRm = SubcontractingOrder.CalculatePendingRawMaterialReserveQty(
-                        supplied.RequiredQty, supplied.TransferredQty, supplied.ConsumedQty);
-                    if (pendingRm > 0 && supplied.ReserveWarehouseId.HasValue)
-                    {
-                        await _binService.UpdateReservedQtyForSubContractAsync(
-                            supplied.ItemId, supplied.ReserveWarehouseId.Value, -pendingRm);
-                    }
-                }
-
+                // Close() raises the event whose handler releases the pending RM reservation in Bin.
                 if (sreManager != null)
                 {
                     await sreManager.CancelReservationsForVoucherAsync(sco.Id);

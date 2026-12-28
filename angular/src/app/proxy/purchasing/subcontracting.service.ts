@@ -1,4 +1,4 @@
-import type { CreateSubcontractingOrderDto, CreateSubcontractingReceiptDto, CreateSubcontractingReceiptReturnDto, GetScoListDto, RmTransferResultDto, SubcontractingOrderDto, SubcontractingOrderSummaryDto, SubcontractingReceiptDto, SubcontractingReceiptSummaryDto } from './models';
+import type { CreateSubcontractingOrderDto, CreateSubcontractingReceiptDto, CreateSubcontractingReceiptReturnDto, GetScoListDto, RmTransferResultDto, SubcontractingOrderDto, SubcontractingOrderSummaryDto, SubcontractingReceiptDto, SubcontractingReceiptSummaryDto, UpdateSubcontractingOrderWarehousesDto } from './models';
 import { RestService, Rest } from '@abp/ng.core';
 import type { PagedResultDto } from '@abp/ng.core';
 import { Injectable, inject } from '@angular/core';
@@ -161,6 +161,17 @@ export class SubcontractingService {
       method: 'POST',
       headers: { Accept: 'application/json' },
       url: `/api/app/subcontracting/${id}/submit-receipt`,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  updateOrderWarehouses = (id: string, input: UpdateSubcontractingOrderWarehousesDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, SubcontractingOrderDto>({
+      method: 'PUT',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/subcontracting/${id}/order-warehouses`,
+      body: input,
     },
       { apiName: this.apiName,...config });
 }

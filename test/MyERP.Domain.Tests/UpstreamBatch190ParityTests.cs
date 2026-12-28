@@ -206,7 +206,6 @@ public class UpstreamBatch190ParityTests
             Substitute.For<IRepository<SubcontractingOrder, Guid>>(),
             Substitute.For<IRepository<SubcontractingReceipt, Guid>>(),
             Substitute.For<IDocumentNumberGenerator>(),
-            null!,
             null!)
         {
             LazyServiceProvider = lazy,
@@ -265,7 +264,6 @@ public class UpstreamBatch190ParityTests
             scoRepo,
             Substitute.For<IRepository<SubcontractingReceipt, Guid>>(),
             Substitute.For<IDocumentNumberGenerator>(),
-            null!,
             null!)
         {
             LazyServiceProvider = lazy,

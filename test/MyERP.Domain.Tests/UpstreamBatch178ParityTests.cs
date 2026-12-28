@@ -76,7 +76,6 @@ public class UpstreamBatch178ParityTests
             Substitute.For<IRepository<SubcontractingOrder, Guid>>(),
             Substitute.For<IRepository<SubcontractingReceipt, Guid>>(),
             Substitute.For<IDocumentNumberGenerator>(),
-            null!,
             null!)
         {
             LazyServiceProvider = lazy,

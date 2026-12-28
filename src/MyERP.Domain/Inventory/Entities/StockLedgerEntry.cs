@@ -48,6 +48,13 @@ public class StockLedgerEntry : CreationAuditedEntity<Guid>, IMultiTenant
     /// </summary>
     public decimal StockValueDifference { get; set; }
 
+    /// <summary>
+    /// What this entry did to the warehouse's stock value. <see cref="StockValue"/> multiplies by
+    /// the new average rate, which is not the value moved once the warehouse already held stock at
+    /// another rate; it only serves entries written without a difference.
+    /// </summary>
+    public decimal LedgerValue => StockValueDifference != 0m ? StockValueDifference : StockValue;
+
     /// <summary>Running balance after this entry (denormalized for performance).</summary>
     public decimal BalanceQuantity { get; set; }
 

@@ -661,7 +661,7 @@ public class DocumentPostingOrchestrator : DomainService
                 {
                     foreach (var group in sles.GroupBy(s => s.ItemId))
                     {
-                        var netStockValueDiff = group.Sum(s => s.StockValue);
+                        var netStockValueDiff = group.Sum(s => s.LedgerValue);
                         if (netStockValueDiff != 0m)
                         {
                             await stockExpenseGl.AppendExpensesAddedToStockPairAsync(
@@ -715,7 +715,7 @@ public class DocumentPostingOrchestrator : DomainService
         JournalEntry journal, Company company, List<StockLedgerEntry> sles,
         bool isStockOut, Guid? otherAccountId, string missingAccountReason)
     {
-        var total = sles.Sum(s => Math.Abs(s.StockValue));
+        var total = sles.Sum(s => Math.Abs(s.LedgerValue));
         if (total <= 0) return;
 
         if (!otherAccountId.HasValue)
@@ -728,7 +728,7 @@ public class DocumentPostingOrchestrator : DomainService
         foreach (var sle in sles)
         {
             var stockAccountId = await _warehouseAccountService.ResolveStockAccountAsync(sle.WarehouseId, company.Id);
-            journal.AddLine(stockAccountId, Math.Abs(sle.StockValue), isDebit: !isStockOut);
+            journal.AddLine(stockAccountId, Math.Abs(sle.LedgerValue), isDebit: !isStockOut);
         }
     }
 
@@ -805,13 +805,104 @@ public class DocumentPostingOrchestrator : DomainService
         decimal debitTotal = 0, creditTotal = 0;
         foreach (var sle in sles)
         {
-            if (sle.StockValue == 0) continue;
+            var value = sle.LedgerValue;
+            if (value == 0) continue;
             var stockAccountId = await _warehouseAccountService.ResolveStockAccountAsync(sle.WarehouseId, company.Id);
-            var isDebit = sle.StockValue > 0;
-            journal.AddLine(stockAccountId, Math.Abs(sle.StockValue), isDebit: isDebit);
-            if (isDebit) debitTotal += sle.StockValue; else creditTotal += -sle.StockValue;
+            var isDebit = value > 0;
+            journal.AddLine(stockAccountId, Math.Abs(value), isDebit: isDebit);
+            if (isDebit) debitTotal += value; else creditTotal += -value;
         }
         return (debitTotal, creditTotal);
+    }
+
+    /// <summary>
+    /// Posts a Subcontracting Receipt or its return. Per ERPNext subcontracting_receipt
+    /// gl_composer.py, for each row:
+    /// DR finished good stock with the ledger value, CR service expense with the supplier's charge
+    /// (which the Purchase Invoice debits), CR expense with the rest; then CR supplier warehouse
+    /// stock / DR expense with the raw materials used. A return carries negative values and so
+    /// posts the mirror image. Returns null when nothing has value or perpetual inventory is off.
+    /// </summary>
+    public async Task<JournalEntry?> PostSubcontractingReceiptAsync(
+        MyERP.Purchasing.Entities.SubcontractingReceipt receipt,
+        IReadOnlyList<MyERP.Purchasing.DomainServices.SubcontractingReceiptGlRow> rows)
+    {
+        await ValidatePostingPeriodAsync(receipt.CompanyId, receipt.PostingDate, receipt.DocumentType);
+
+        var company = await _companyRepository.GetAsync(receipt.CompanyId);
+        if (!company.EnablePerpetualInventory) return null;
+
+        var totals = new Dictionary<(Guid AccountId, Guid? CostCenterId, Guid? ProjectId), decimal>();
+        void Add(Guid accountId, Guid? costCenterId, Guid? projectId, decimal debit)
+        {
+            var key = (accountId, costCenterId, projectId);
+            totals[key] = totals.GetValueOrDefault(key) + debit;
+        }
+
+        foreach (var row in rows)
+        {
+            if (row.StockValueDifference == 0m && row.ServiceCost == 0m && row.Amount == 0m && row.Consumed.Count == 0)
+                continue;
+
+            var expenseAccountId = row.ExpenseAccountId ?? company.DefaultExpenseAccountId
+                ?? throw new BusinessException(MyERPDomainErrorCodes.DefaultAccountNotConfigured)
+                    .WithData("reason", "No expense account configured. Set Default Expense Account in Company settings.");
+            var costCenterId = row.CostCenterId ?? company.DefaultCostCenterId;
+
+            if (row.StockValueDifference != 0m)
+            {
+                Add(await _warehouseAccountService.ResolveStockAccountAsync(row.WarehouseId, company.Id, row.ItemId),
+                    null, null, row.StockValueDifference);
+                Add(expenseAccountId, costCenterId, row.ProjectId, row.ServiceCost - row.StockValueDifference);
+                Add(row.ServiceExpenseAccountId ?? expenseAccountId, costCenterId, row.ProjectId, -row.ServiceCost);
+
+                // Receipt amount the ledger did not take into stock. Without an adjustment account it
+                // stays in the expense account.
+                var divisionalLoss = row.Amount - row.StockValueDifference;
+                if (divisionalLoss != 0m && company.DefaultStockAdjustmentAccountId.HasValue)
+                {
+                    Add(company.DefaultStockAdjustmentAccountId.Value, costCenterId, row.ProjectId, divisionalLoss);
+                    Add(expenseAccountId, costCenterId, row.ProjectId, -divisionalLoss);
+                }
+            }
+
+            foreach (var rm in row.Consumed)
+            {
+                Add(await _warehouseAccountService.ResolveStockAccountAsync(rm.WarehouseId, company.Id, rm.ItemId),
+                    null, null, -rm.Amount);
+                Add(rm.ExpenseAccountId ?? expenseAccountId, rm.CostCenterId ?? costCenterId, row.ProjectId, rm.Amount);
+            }
+        }
+
+        var lines = totals.Where(t => t.Value != 0m).ToList();
+        if (lines.Count == 0) return null;
+
+        var postingDay = receipt.PostingDate.Date;
+        var nextDay = postingDay == DateTime.MaxValue.Date ? DateTime.MaxValue : postingDay.AddDays(1);
+        var fiscalYear = await _fiscalYearRepository.FindAsync(fy =>
+            fy.CompanyId == receipt.CompanyId &&
+            !fy.IsClosed &&
+            fy.StartDate < nextDay &&
+            fy.EndDate >= postingDay)
+            ?? throw new BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
+                .WithData("date", receipt.PostingDate);
+
+        var journal = new JournalEntry(CreateGuid(), receipt.CompanyId, fiscalYear.Id, receipt.PostingDate, receipt.TenantId)
+        {
+            ReferenceType = receipt.DocumentType,
+            ReferenceId = receipt.Id,
+        };
+        foreach (var (key, debit) in lines.OrderByDescending(l => l.Value))
+        {
+            journal.AddLineWithDimensions(
+                key.AccountId, Math.Abs(debit), isDebit: debit > 0m, key.CostCenterId, key.ProjectId);
+        }
+
+        await _dimensionService.ValidateMandatoryDimensionsAsync(receipt.CompanyId, journal.Lines);
+        journal.Validate();
+        journal.Post();
+        await _journalRepository.InsertAsync(journal);
+        return journal;
     }
 
     /// <summary>

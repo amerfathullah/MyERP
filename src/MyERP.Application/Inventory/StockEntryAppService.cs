@@ -730,14 +730,7 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
         if (entry.EntryType == StockEntryType.SendToSubcontractor && entry.SubcontractingOrderId.HasValue)
         {
             var rmService = LazyServiceProvider.LazyGetRequiredService<Purchasing.DomainServices.SubcontractingRmTransferService>();
-            var transferLines = entry.Items
-                .GroupBy(i => i.ItemId)
-                .Select(g => new Purchasing.DomainServices.RmTransferLine
-                {
-                    ItemId = g.Key,
-                    Qty = g.Sum(i => i.StockQty > 0m ? i.StockQty : i.Quantity)
-                });
-            await rmService.RecordRmTransferAsync(entry.SubcontractingOrderId.Value, transferLines);
+            await rmService.RecordRmTransferAsync(entry.SubcontractingOrderId.Value, BuildRmTransferLines(entry));
 
             var scoBatchPool = BuildBatchQuantityPool(entry.Items);
             var sreManager = LazyServiceProvider.LazyGetRequiredService<StockReservationManager>();
@@ -754,6 +747,14 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
                     stockEntryItemId: seItem.Id,
                     sharedBatchRemaining: scoBatchPool);
             }
+        }
+
+        // Components taken back from the supplier are no longer supplied (ERPNext: total_supplied_qty
+        // = supplied - returned), so they can be sent again and not returned twice.
+        if (IsSubcontractingComponentReturn(entry))
+        {
+            await LazyServiceProvider.LazyGetRequiredService<Purchasing.DomainServices.SubcontractingRmTransferService>()
+                .RecordRmTransferAsync(entry.SubcontractingOrderId!.Value, BuildRmTransferLines(entry), reverse: true);
         }
 
         // Update Work Order produced qty for manufacture entries
@@ -1299,18 +1300,17 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
             }
         }
 
+        if (IsSubcontractingComponentReturn(entry))
+        {
+            await LazyServiceProvider.LazyGetRequiredService<Purchasing.DomainServices.SubcontractingRmTransferService>()
+                .RecordRmTransferAsync(entry.SubcontractingOrderId!.Value, BuildRmTransferLines(entry));
+        }
+
         // Reverse the Subcontracting Order's supplied-item TransferredQty (mirrors PostAsync).
         if (entry.EntryType == StockEntryType.SendToSubcontractor && entry.SubcontractingOrderId.HasValue)
         {
             var rmService = LazyServiceProvider.LazyGetRequiredService<Purchasing.DomainServices.SubcontractingRmTransferService>();
-            var transferLines = entry.Items
-                .GroupBy(i => i.ItemId)
-                .Select(g => new Purchasing.DomainServices.RmTransferLine
-                {
-                    ItemId = g.Key,
-                    Qty = g.Sum(i => i.StockQty > 0m ? i.StockQty : i.Quantity)
-                });
-            await rmService.RecordRmTransferAsync(entry.SubcontractingOrderId.Value, transferLines, reverse: true);
+            await rmService.RecordRmTransferAsync(entry.SubcontractingOrderId.Value, BuildRmTransferLines(entry), reverse: true);
 
             var sreManager = LazyServiceProvider.LazyGetRequiredService<StockReservationManager>();
             var itemIds = entry.Items
@@ -2667,6 +2667,19 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
             transferRows,
             overproductionAllowancePercentage: allowancePct);
     }
+
+    private static bool IsSubcontractingComponentReturn(StockEntry entry) =>
+        entry.EntryType == StockEntryType.MaterialTransfer && entry.IsReturn && entry.SubcontractingOrderId.HasValue;
+
+    private static List<Purchasing.DomainServices.RmTransferLine> BuildRmTransferLines(StockEntry entry) =>
+        entry.Items
+            .GroupBy(i => i.ItemId)
+            .Select(g => new Purchasing.DomainServices.RmTransferLine
+            {
+                ItemId = g.Key,
+                Qty = g.Sum(i => i.StockQty > 0m ? i.StockQty : i.Quantity)
+            })
+            .ToList();
 
     private static Dictionary<Guid, decimal> BuildBatchQuantityPool(IEnumerable<StockEntryItem> items) =>
         items

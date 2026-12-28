@@ -220,12 +220,8 @@ public class SubcontractingManager : DomainService
 
             sco.PerReceived = Math.Round(minPercentReceived, 1);
 
-            // Status transition — per ERPNext subcontracting_order.py:
-            // 100% received sets Completed (not Closed), and cancel reverses status via UpdateStatus().
-            if (reverse && sco.Status == SubcontractingOrderStatus.Closed)
-            {
-                sco.Reopen();
-            }
+            // Per ERPNext subcontracting_order.py: 100% received sets Completed (not Closed), and a
+            // return or its cancellation must not reopen a closed order.
             sco.UpdateStatus();
         }
 
@@ -276,6 +272,51 @@ public class SubcontractingManager : DomainService
                 };
             })
             .ToArray();
+    }
+
+    /// <summary>
+    /// Raw materials a receipt consumes, one entry per supplied row, from the qty received of that
+    /// row's own finished good. Orders with several finished goods have different BOMs, so the
+    /// order-wide ratio of <see cref="CalculateRmConsumption"/> only serves rows without a link.
+    /// </summary>
+    public SubcontractingRmConsumption[] CalculateRmConsumptionByOrderItem(
+        SubcontractingOrder sco,
+        IReadOnlyDictionary<Guid, decimal> receivedQtyByOrderItem,
+        string? backflushBasedOn = "BOM")
+    {
+        var totalOrdered = sco.Items.Sum(i => i.Qty);
+        var totalReceived = receivedQtyByOrderItem.Values.Sum();
+        var orderedByRow = sco.Items.ToDictionary(i => i.Id, i => i.Qty);
+        var useTransferred = string.Equals(
+            backflushBasedOn, "Material Transferred for Subcontract", StringComparison.OrdinalIgnoreCase);
+
+        return sco.SuppliedItems.Select(si =>
+        {
+            decimal ordered, received;
+            if (si.SubcontractingOrderItemId is { } rowId && orderedByRow.TryGetValue(rowId, out var rowQty))
+            {
+                ordered = rowQty;
+                received = receivedQtyByOrderItem.GetValueOrDefault(rowId, 0m);
+            }
+            else
+            {
+                ordered = totalOrdered;
+                received = totalReceived;
+            }
+
+            var baseQty = useTransferred ? si.TransferredQty : si.RequiredQty;
+            return new SubcontractingRmConsumption
+            {
+                SuppliedItemId = si.Id,
+                ItemId = si.ItemId,
+                RequiredQty = si.RequiredQty,
+                ConsumedQty = ordered > 0m
+                    ? Math.Round(baseQty * (received / ordered), 4, MidpointRounding.AwayFromZero)
+                    : 0m,
+                WarehouseId = sco.SupplierWarehouseId,
+                BatchId = si.BatchId
+            };
+        }).ToArray();
     }
 
     /// <summary>
@@ -4350,6 +4391,8 @@ public sealed record SubcontractingDirectReservationItem(
 
 public class SubcontractingRmConsumption
 {
+    /// <summary>Supplied row of the order this material was consumed for.</summary>
+    public Guid? SuppliedItemId { get; set; }
     public Guid ItemId { get; set; }
     public decimal RequiredQty { get; set; }
     public decimal ConsumedQty { get; set; }
