@@ -490,11 +490,42 @@
                   <span class="badge bg-success-subtle text-success"><i class="fa fa-clock me-1"></i>{{ '::LhdnCancelWindowActive' | abpLocalization }}</span>
                 </div>
               }
-              @if ($any(invoice).lhdnLongId) {
-                <div class="mt-2">
+              <div class="d-flex gap-2 flex-wrap mt-2">
+                @if ($any(invoice).lhdnLongId) {
                   <a [href]="getLhdnVerificationUrl()" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-primary">
                     <i class="fa fa-external-link-alt me-1"></i>{{ '::VerifyOnLhdn' | abpLocalization }}
                   </a>
+                }
+                @if ($any(invoice).lhdnUuid) {
+                  <button type="button" class="btn btn-sm btn-outline-secondary"
+                    [disabled]="lhdnDetailsLoading()" (click)="loadLhdnValidationSteps()">
+                    <i class="fa me-1" [class]="lhdnDetailsLoading() ? 'fa-spinner fa-spin' : 'fa-list-check'"></i>
+                    {{ '::FetchValidationSteps' | abpLocalization }}
+                  </button>
+                }
+              </div>
+              @if (lhdnValidationSteps().length > 0) {
+                <div class="table-responsive mt-3">
+                  <table class="table table-sm table-bordered mb-0 small">
+                    <thead class="table-light"><tr>
+                      <th>{{ '::Name' | abpLocalization }}</th>
+                      <th>{{ '::Status' | abpLocalization }}</th>
+                      <th>{{ '::Reason' | abpLocalization }}</th>
+                    </tr></thead>
+                    <tbody>
+                      @for (step of lhdnValidationSteps(); track $index) {
+                        <tr>
+                          <td>{{ step.name || '—' }}</td>
+                          <td>
+                            <span class="badge" [class]="step.status === 'Valid' ? 'bg-success' : 'bg-danger'">
+                              {{ step.status || '—' }}
+                            </span>
+                          </td>
+                          <td class="text-danger">{{ step.errorMessage || '—' }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
                 </div>
               }
             </div>

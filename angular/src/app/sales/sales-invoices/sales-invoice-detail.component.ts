@@ -19,6 +19,7 @@ import { SalesPersonService } from '../../proxy/sales/sales-person.service';
 import { DunningService } from '../../proxy/sales/dunning.service';
 import { DocumentConversionService } from '../../proxy/sales/document-conversion.service';
 import { EInvoiceService } from '../../proxy/einvoice/einvoice.service';
+import type { LhdnValidationStepDto } from '../../proxy/einvoice/models';
 import type { SalesInvoiceDto, SalesInvoiceTimesheetDto } from '../../proxy/sales/models';
 import { extractAbpErrorMessage, extractAbpErrorOrNull } from '../../shared/utils/abp-error.util';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
@@ -664,6 +665,29 @@ export class SalesInvoiceDetailComponent implements OnInit, OnDestroy {
     const inv = this.invoice as any;
     const settled = (inv.amountPaid ?? 0) + (inv.writeOffAmount ?? 0) + (inv.totalAdvance ?? 0) + (inv.loyaltyRedemptionAmount ?? 0);
     return Math.min(100, (settled / this.invoice.grandTotal) * 100);
+  }
+
+  lhdnValidationSteps = signal<LhdnValidationStepDto[]>([]);
+  lhdnDetailsLoading = signal(false);
+
+  loadLhdnValidationSteps(): void {
+    const uuid = (this.invoice as any)?.lhdnUuid;
+    if (!uuid || this.lhdnDetailsLoading() || typeof this.eInvoiceService?.getDocumentDetails !== 'function') return;
+    this.lhdnDetailsLoading.set(true);
+    this.eInvoiceService.getDocumentDetails(uuid).subscribe({
+      next: res => {
+        this.lhdnDetailsLoading.set(false);
+        if (res.isSuccess === false) {
+          this.toaster.error(res.errorMessage || '::OperationFailed');
+          return;
+        }
+        this.lhdnValidationSteps.set(res.validationSteps ?? []);
+      },
+      error: (err: any) => {
+        this.lhdnDetailsLoading.set(false);
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
+      },
+    });
   }
 
   /** LHDN QR code image URL generated from verification portal URL (per myinvois createxml.py) */

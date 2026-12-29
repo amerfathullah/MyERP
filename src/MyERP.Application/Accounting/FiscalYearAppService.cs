@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using MyERP.Accounting.DomainServices;
 using MyERP.Accounting.Entities;
 using MyERP.Permissions;
+using MyERP.Shared;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Domain.Repositories;
@@ -29,9 +30,16 @@ public class FiscalYearAppService : ApplicationService, IFiscalYearAppService
         _mapper = mapper ?? new FiscalYearMapper();
     }
 
-    public async Task<PagedResultDto<FiscalYearDto>> GetListAsync(PagedAndSortedResultRequestDto input)
+    public async Task<PagedResultDto<FiscalYearDto>> GetListAsync(CompanyFilteredPagedRequestDto input)
     {
         var query = await _repository.GetQueryableAsync();
+        if (input.CompanyId.HasValue)
+            query = query.Where(f => f.CompanyId == input.CompanyId.Value);
+        if (!string.IsNullOrWhiteSpace(input.Filter))
+        {
+            var term = input.Filter.Trim().ToLower();
+            query = query.Where(f => f.Name.ToLower().Contains(term));
+        }
         var totalCount = query.Count();
         var items = query.OrderByDescending(f => f.StartDate)
             .Skip(input.SkipCount).Take(input.MaxResultCount).ToList();

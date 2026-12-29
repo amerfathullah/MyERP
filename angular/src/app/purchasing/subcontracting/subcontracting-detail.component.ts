@@ -10,6 +10,7 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 import { DocumentWorkflowComponent, WorkflowAction } from '../../shared/components/document-workflow/document-workflow.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { SubcontractingService } from '../../proxy/purchasing/subcontracting.service';
 import type { SubcontractingOrderDto, SubcontractingOrderSummaryDto, SubcontractingReceiptSummaryDto } from '../../proxy/purchasing/models';
@@ -22,7 +23,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 @Component({
   selector: 'app-subcontracting-detail',
   standalone: true,
-  imports: [CommonModule, FormsModule, PageModule, LocalizationPipe, DocumentWorkflowComponent, BreadcrumbComponent, ActivityLogComponent, StatusBadgeComponent],
+  imports: [CommonModule, FormsModule, PageModule, LocalizationPipe, DocumentWorkflowComponent, BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent, StatusBadgeComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-breadcrumb />
@@ -348,6 +349,10 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
             </div>
           </div>
         }
+
+        <div class="mb-3">
+          <app-document-connections documentType="SubcontractingOrder" [documentId]="order()!.id!" />
+        </div>
 
         <app-activity-log documentType="SubcontractingOrder" [documentId]="order()!.id!" />
       }

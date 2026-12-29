@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using MyERP.Core.Entities;
 using MyERP.Permissions;
+using MyERP.Shared;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Domain.Repositories;
@@ -16,9 +17,16 @@ public class DocumentSeriesAppService : ApplicationService, IDocumentSeriesAppSe
     private readonly IRepository<DocumentSeries, Guid> _repository;
     public DocumentSeriesAppService(IRepository<DocumentSeries, Guid> repository) => _repository = repository;
 
-    public async Task<PagedResultDto<DocumentSeriesDto>> GetListAsync(PagedAndSortedResultRequestDto input)
+    public async Task<PagedResultDto<DocumentSeriesDto>> GetListAsync(CompanyFilteredPagedRequestDto input)
     {
         var query = await _repository.GetQueryableAsync();
+        if (input.CompanyId.HasValue)
+            query = query.Where(d => d.CompanyId == input.CompanyId.Value);
+        if (!string.IsNullOrWhiteSpace(input.Filter))
+        {
+            var term = input.Filter.Trim().ToLower();
+            query = query.Where(d => d.Name.ToLower().Contains(term) || d.DocumentType.ToLower().Contains(term) || d.Prefix.ToLower().Contains(term));
+        }
         var totalCount = query.Count();
         var items = query.OrderBy(d => d.DocumentType).ThenBy(d => d.Prefix)
             .Skip(input.SkipCount).Take(input.MaxResultCount).ToList();

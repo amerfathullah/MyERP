@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using MyERP.Accounting.DomainServices;
 using MyERP.Accounting.Entities;
 using MyERP.Permissions;
+using MyERP.Shared;
 using Microsoft.AspNetCore.Authorization;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Application.Services;
@@ -30,12 +31,19 @@ public class BankTransactionRuleAppService : ApplicationService, IBankTransactio
         _repository = repository;
     }
 
-    public async Task<PagedResultDto<BankTransactionRuleDto>> GetListAsync(PagedAndSortedResultRequestDto input)
+    public async Task<PagedResultDto<BankTransactionRuleDto>> GetListAsync(CompanyFilteredPagedRequestDto input)
     {
-        var query = (await _repository.GetQueryableAsync())
-            .OrderBy(r => r.Priority);
+        var query = await _repository.GetQueryableAsync();
+        if (input.CompanyId.HasValue)
+            query = query.Where(r => r.CompanyId == input.CompanyId.Value);
+        if (!string.IsNullOrWhiteSpace(input.Filter))
+        {
+            var term = input.Filter.Trim().ToLower();
+            query = query.Where(r => r.RuleName.ToLower().Contains(term));
+        }
         var totalCount = query.Count();
-        var items = query.Skip(input.SkipCount).Take(input.MaxResultCount).ToList();
+        var items = query.OrderBy(r => r.Priority)
+            .Skip(input.SkipCount).Take(input.MaxResultCount).ToList();
         return new PagedResultDto<BankTransactionRuleDto>(totalCount, items.Select(MapToDto).ToList());
     }
 

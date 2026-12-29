@@ -55,6 +55,7 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
             "Asset" => await GetAssetConnectionsAsync(documentId),
             "WarrantyClaim" => await GetWarrantyClaimConnectionsAsync(documentId),
             "MaintenanceSchedule" => await GetMaintenanceScheduleConnectionsAsync(documentId),
+            "SubcontractingOrder" => await GetSubcontractingOrderConnectionsAsync(documentId),
             _ => new DocumentConnectionsDto()
         };
     }
@@ -2203,6 +2204,79 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
             result.Groups.Add(maintGroup);
         }
 
+        return result;
+    }
+
+    private async Task<DocumentConnectionsDto> GetSubcontractingOrderConnectionsAsync(Guid id)
+    {
+        var result = new DocumentConnectionsDto();
+
+        var scoRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<SubcontractingOrder, Guid>>();
+        var sco = await scoRepo.FindAsync(id);
+
+        if (sco?.PurchaseOrderId.HasValue == true)
+        {
+            var poRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<PurchaseOrder, Guid>>();
+            var po = await poRepo.FindAsync(sco.PurchaseOrderId.Value);
+            if (po != null)
+            {
+                var refGroup = new ConnectionGroupDto { Label = "Reference", Items = new() };
+                refGroup.Items.Add(new ConnectionItemDto
+                {
+                    DocumentType = "Purchase Order",
+                    Count = 1,
+                    Route = "/purchasing/orders",
+                    Documents = new List<ConnectionDocumentDto>
+                    {
+                        new()
+                        {
+                            Id = po.Id,
+                            DocumentNumber = po.OrderNumber,
+                            Status = po.Status.ToString(),
+                            Amount = ToBaseAmount(po.GrandTotal, po.ExchangeRate),
+                            Date = po.OrderDate,
+                            Route = "/purchasing/orders/" + po.Id
+                        }
+                    }
+                });
+                result.Groups.Add(refGroup);
+            }
+        }
+
+        var seRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<StockEntry, Guid>>();
+        var transfers = (await seRepo.GetQueryableAsync())
+            .Where(se => se.SubcontractingOrderId == id)
+            .OrderByDescending(se => se.PostingDate)
+            .Select(se => new ConnectionDocumentDto
+            {
+                Id = se.Id,
+                DocumentNumber = se.EntryNumber ?? se.Id.ToString(),
+                Status = se.Status.ToString(),
+                Date = se.PostingDate,
+                Route = "/inventory/stock-entries/" + se.Id
+            }).ToList();
+
+        var scrRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<SubcontractingReceipt, Guid>>();
+        var receipts = (await scrRepo.GetQueryableAsync())
+            .Where(r => r.SubcontractingOrderId == id)
+            .OrderByDescending(r => r.PostingDate)
+            .Select(r => new ConnectionDocumentDto
+            {
+                Id = r.Id,
+                DocumentNumber = r.ReceiptNumber,
+                Status = r.Status.ToString(),
+                Amount = r.NetTotal,
+                Date = r.PostingDate,
+                Route = "/purchasing/subcontracting/" + id
+            }).ToList();
+
+        var fulfillGroup = new ConnectionGroupDto { Label = "Fulfillment", Items = new() };
+        if (transfers.Any())
+            fulfillGroup.Items.Add(new ConnectionItemDto { DocumentType = "Stock Entry", Count = transfers.Count, Route = "/inventory/stock-entries", Documents = transfers });
+        if (receipts.Any())
+            fulfillGroup.Items.Add(new ConnectionItemDto { DocumentType = "Subcontracting Receipt", Count = receipts.Count, Route = "/purchasing/subcontracting", Documents = receipts });
+
+        if (fulfillGroup.Items.Any()) result.Groups.Add(fulfillGroup);
         return result;
     }
 }

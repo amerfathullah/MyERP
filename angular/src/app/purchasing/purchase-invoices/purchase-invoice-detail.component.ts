@@ -17,6 +17,7 @@ import { LoadingOverlayComponent } from '../../shared/components/loading-overlay
 import { PurchaseInvoiceService } from '../../proxy/purchasing/purchase-invoice.service';
 import { PurchaseConversionService } from '../../proxy/purchasing/purchase-conversion.service';
 import { EInvoiceService } from '../../proxy/einvoice/einvoice.service';
+import type { LhdnValidationStepDto } from '../../proxy/einvoice/models';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
 import { VoucherLedgerComponent } from '../../shared/components/voucher-ledger/voucher-ledger.component';
 import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
@@ -508,6 +509,29 @@ export class PurchaseInvoiceDetailComponent implements OnInit, OnDestroy {
     if (!submittedAt) return false;
     const hoursSince = (Date.now() - new Date(submittedAt).getTime()) / (1000 * 60 * 60);
     return hoursSince <= 72;
+  }
+
+  lhdnValidationSteps = signal<LhdnValidationStepDto[]>([]);
+  lhdnDetailsLoading = signal(false);
+
+  loadLhdnValidationSteps(): void {
+    const uuid = (this.invoice as any)?.lhdnUuid;
+    if (!uuid || this.lhdnDetailsLoading() || typeof this.eInvoiceService?.getDocumentDetails !== 'function') return;
+    this.lhdnDetailsLoading.set(true);
+    this.eInvoiceService.getDocumentDetails(uuid).subscribe({
+      next: res => {
+        this.lhdnDetailsLoading.set(false);
+        if (res.isSuccess === false) {
+          this.toaster.error(res.errorMessage || '::OperationFailed');
+          return;
+        }
+        this.lhdnValidationSteps.set(res.validationSteps ?? []);
+      },
+      error: (err: any) => {
+        this.lhdnDetailsLoading.set(false);
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
+      },
+    });
   }
 
   getLhdnQrCodeUrl(): string {

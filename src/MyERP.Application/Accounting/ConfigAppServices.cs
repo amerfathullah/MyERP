@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using MyERP.Accounting.Entities;
 using MyERP.Inventory;
 using MyERP.Permissions;
+using MyERP.Shared;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Domain.Repositories;
@@ -18,9 +19,16 @@ public class AccountingPeriodAppService : ApplicationService, IAccountingPeriodA
     private readonly IRepository<AccountingPeriod, Guid> _repository;
     public AccountingPeriodAppService(IRepository<AccountingPeriod, Guid> repository) => _repository = repository;
 
-    public async Task<PagedResultDto<AccountingPeriodDto>> GetListAsync(PagedAndSortedResultRequestDto input)
+    public async Task<PagedResultDto<AccountingPeriodDto>> GetListAsync(CompanyFilteredPagedRequestDto input)
     {
         var query = await _repository.GetQueryableAsync();
+        if (input.CompanyId.HasValue)
+            query = query.Where(a => a.CompanyId == input.CompanyId.Value);
+        if (!string.IsNullOrWhiteSpace(input.Filter))
+        {
+            var term = input.Filter.Trim().ToLower();
+            query = query.Where(a => a.PeriodName.ToLower().Contains(term));
+        }
         var totalCount = query.Count();
         var items = query.OrderByDescending(a => a.StartDate)
             .Skip(input.SkipCount).Take(input.MaxResultCount).ToList();
