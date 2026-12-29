@@ -540,7 +540,9 @@ public class PurchaseOrderAppService : ApplicationService, IPurchaseOrderAppServ
                 // Per ERPNext PR #59161 (commit 5dec6d6464): convert foreign currency PO amount to company currency
                 budgetItems.Add(new BudgetCheckItem(
                     expenseAccountId.Value,
-                    poItem.Quantity * poItem.UnitPrice * conversionRate));
+                    poItem.Quantity * poItem.UnitPrice * conversionRate,
+                    po.CostCenterId,
+                    poItem.ProjectId ?? po.ProjectId));
             }
 
             if (budgetItems.Any())

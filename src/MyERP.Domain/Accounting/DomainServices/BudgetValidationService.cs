@@ -78,16 +78,26 @@ public class BudgetValidationService : DomainService
 
         if (!budgets.Any()) return;
 
-        // Get actual GL spend for comparison
-        var actualSpend = await GetActualSpendAsync(companyId, fiscalYearId, tenantId);
+        // Aggregate transaction items by (AccountId, CostCenterId, ProjectId) so multi-line
+        // documents cannot bypass a budget by splitting across rows, and debit/credit rows net cleanly.
+        var aggregatedItems = items
+            .GroupBy(i => (i.AccountId, i.CostCenterId, i.ProjectId))
+            .Select(g => new BudgetCheckItem(g.Key.AccountId, g.Sum(x => x.Amount), g.Key.CostCenterId, g.Key.ProjectId))
+            .Where(i => i.Amount > 0)
+            .ToList();
 
-        foreach (var item in items)
+        if (aggregatedItems.Count == 0) return;
+
+        // Cache actual/cumulative spend per matching budget to avoid redundant queries across lines
+        var actualSpendByBudget = new Dictionary<Guid, Dictionary<Guid, decimal>>();
+        var cumulativeSpendByBudget = new Dictionary<Guid, Dictionary<Guid, decimal>>();
+
+        foreach (var item in aggregatedItems)
         {
-            // Per ERPNext commit fa34ebea94: skip budget validation when cancelling GL entries or reversing spend
-            if (item.Amount <= 0) continue;
-
             foreach (var budget in budgets)
             {
+                if (!MatchesBudgetDimension(budget, item.CostCenterId, item.ProjectId)) continue;
+
                 var budgetAccount = budget.Accounts
                     .FirstOrDefault(a => a.AccountId == item.AccountId);
 
@@ -101,6 +111,12 @@ public class BudgetValidationService : DomainService
                 {
                     if (annualAction == BudgetAction.Stop) annualAction = BudgetAction.Warn;
                     if (monthlyAction == BudgetAction.Stop) monthlyAction = BudgetAction.Warn;
+                }
+
+                if (!actualSpendByBudget.TryGetValue(budget.Id, out var actualSpend))
+                {
+                    actualSpend = await GetActualSpendAsync(companyId, fiscalYearId, tenantId, budget);
+                    actualSpendByBudget[budget.Id] = actualSpend;
                 }
 
                 // Calculate total spend: actual + this transaction
@@ -157,7 +173,11 @@ public class BudgetValidationService : DomainService
 
                     if (cumulativeAnnualAction != BudgetAction.Ignore || cumulativeMonthlyAction != BudgetAction.Ignore)
                     {
-                        var cumulativeSpend = await GetCumulativeSpendAsync(companyId, fiscalYearId, tenantId);
+                        if (!cumulativeSpendByBudget.TryGetValue(budget.Id, out var cumulativeSpend))
+                        {
+                            cumulativeSpend = await GetCumulativeSpendAsync(companyId, fiscalYearId, tenantId, budget);
+                            cumulativeSpendByBudget[budget.Id] = cumulativeSpend;
+                        }
                         var totalCumulativeAfter = cumulativeSpend.GetValueOrDefault(item.AccountId, 0m) + item.Amount;
 
                         if (cumulativeAnnualAction != BudgetAction.Ignore && Math.Round(totalCumulativeAfter - budgetAccount.BudgetAmount, 2) > 0)
@@ -195,6 +215,56 @@ public class BudgetValidationService : DomainService
                 }
             }
         }
+    }
+
+    private static bool IsCostCenterBudget(Budget budget)
+    {
+        return string.Equals(budget.BudgetAgainst, "CostCenter", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(budget.BudgetAgainst, "cost_center", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(budget.BudgetAgainst, "Cost Center", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsProjectBudget(Budget budget)
+    {
+        return string.Equals(budget.BudgetAgainst, "Project", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool MatchesBudgetDimension(Budget budget, Guid? costCenterId, Guid? projectId)
+    {
+        if (budget.BudgetAgainstId == Guid.Empty) return true;
+
+        if (IsCostCenterBudget(budget))
+        {
+            if (costCenterId.HasValue) return budget.BudgetAgainstId == costCenterId.Value;
+            // If caller specified only Project (not CostCenter), do not match CostCenter budget;
+            // if caller omitted all dimensions (legacy), preserve match behavior.
+            return !projectId.HasValue;
+        }
+
+        if (IsProjectBudget(budget))
+        {
+            if (projectId.HasValue) return budget.BudgetAgainstId == projectId.Value;
+            return !costCenterId.HasValue;
+        }
+
+        return true;
+    }
+
+    private static bool MatchesHistoricalLineDimension(Budget? budget, Guid? lineCostCenterId, Guid? lineProjectId)
+    {
+        if (budget == null || budget.BudgetAgainstId == Guid.Empty) return true;
+
+        if (IsCostCenterBudget(budget))
+        {
+            return !lineCostCenterId.HasValue || lineCostCenterId.Value == budget.BudgetAgainstId;
+        }
+
+        if (IsProjectBudget(budget))
+        {
+            return !lineProjectId.HasValue || lineProjectId.Value == budget.BudgetAgainstId;
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -240,14 +310,14 @@ public class BudgetValidationService : DomainService
     }
 
     private async Task<Dictionary<Guid, decimal>> GetActualSpendAsync(
-        Guid companyId, Guid fiscalYearId, Guid? tenantId)
+        Guid companyId, Guid fiscalYearId, Guid? tenantId, Budget? budget = null)
     {
         var fiscalYear = await _fiscalYearRepository.FindAsync(fiscalYearId);
         var result = new Dictionary<Guid, decimal>();
         if (fiscalYear == null) return result;
 
         // Query posted JEs within the fiscal year's date range to get actual spend per account
-        // (per ERPNext budget.get_actual_expense: net SUM(debit - credit) scoped to budget_start_date..budget_end_date)
+        // (per ERPNext budget.get_actual_expense: net SUM(debit - credit) scoped to budget_start_date..budget_end_date and budget dimension)
         var fyStart = fiscalYear.StartDate.Date;
         var fyEndExclusive = fiscalYear.EndDate.Date == DateTime.MaxValue.Date
             ? DateTime.MaxValue
@@ -263,6 +333,9 @@ public class BudgetValidationService : DomainService
         {
             foreach (var line in je.Lines)
             {
+                if (!MatchesHistoricalLineDimension(budget, line.CostCenterId, line.ProjectId))
+                    continue;
+
                 // Net expense spend = debit - credit so reversals/credit notes reduce actual spend
                 if (line.Amount > 0 && line.AccountId != Guid.Empty)
                 {
@@ -276,10 +349,10 @@ public class BudgetValidationService : DomainService
     }
 
     private async Task<Dictionary<Guid, decimal>> GetCumulativeSpendAsync(
-        Guid companyId, Guid fiscalYearId, Guid? tenantId)
+        Guid companyId, Guid fiscalYearId, Guid? tenantId, Budget? budget = null)
     {
         // 1. Actual GL spend
-        var result = await GetActualSpendAsync(companyId, fiscalYearId, tenantId);
+        var result = await GetActualSpendAsync(companyId, fiscalYearId, tenantId, budget);
 
         // 2. Ordered spend in POs (submitted and not cancelled, within fiscal year)
         var poRepo = LazyServiceProvider.LazyGetService<IRepository<Purchasing.Entities.PurchaseOrder, Guid>>();
@@ -335,6 +408,7 @@ public class BudgetValidationService : DomainService
                 {
                     // Per ERPNext PR #61988 (commit b5a4734a8d): skip closed PO item rows in budget commitments
                     if (item.IsClosed) continue;
+                    if (!MatchesHistoricalLineDimension(budget, po.CostCenterId, item.ProjectId ?? po.ProjectId)) continue;
 
                     var unbilledQty = Math.Max(0, item.Quantity - item.BilledQty);
                     if (unbilledQty <= 0) continue;
@@ -403,6 +477,7 @@ public class BudgetValidationService : DomainService
                 {
                     foreach (var item in mr.Items)
                     {
+                        if (!MatchesHistoricalLineDimension(budget, null, item.ProjectId ?? mr.ProjectId)) continue;
                         var conversion = item.ConversionFactor > 0 ? item.ConversionFactor : 1m;
                         var unorderedStockQty = Math.Max(0, item.StockQty - (item.OrderedQuantity * conversion));
                         if (unorderedStockQty <= 0) continue;
@@ -502,10 +577,19 @@ public class BudgetCheckItem
 {
     public Guid AccountId { get; set; }
     public decimal Amount { get; set; }
+    public Guid? CostCenterId { get; set; }
+    public Guid? ProjectId { get; set; }
 
     public BudgetCheckItem(Guid accountId, decimal amount)
     {
         AccountId = accountId;
         Amount = amount;
+    }
+
+    public BudgetCheckItem(Guid accountId, decimal amount, Guid? costCenterId, Guid? projectId = null)
+        : this(accountId, amount)
+    {
+        CostCenterId = costCenterId;
+        ProjectId = projectId;
     }
 }

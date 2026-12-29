@@ -245,6 +245,28 @@ public class TaxWithholdingService : DomainService
     }
 
     /// <summary>
+    /// Cancels all submitted TaxWithholdingEntry records linked to a cancelled source voucher
+    /// (e.g., PurchaseInvoice) so cancelled vouchers do not remain in FY cumulative totals,
+    /// previously-deducted tax calculations, or LDC utilization tracking.
+    /// </summary>
+    public virtual async Task CancelEntriesForVoucherAsync(string voucherType, Guid voucherId)
+    {
+        var entries = await _entryRepository.GetListAsync(
+            e => e.VoucherType == voucherType
+              && e.VoucherId == voucherId
+              && e.Status == Core.DocumentStatus.Submitted);
+
+        if (entries == null || entries.Count == 0)
+            return;
+
+        foreach (var entry in entries)
+        {
+            entry.Cancel();
+            await _entryRepository.UpdateAsync(entry, autoSave: true);
+        }
+    }
+
+    /// <summary>
     /// Distribute TDS proportionally across invoice items.
     /// Per ERPNext: item_proportion = item_net_amount / total_net_amount
     /// Each item gets: item_tds = total_tds × item_proportion

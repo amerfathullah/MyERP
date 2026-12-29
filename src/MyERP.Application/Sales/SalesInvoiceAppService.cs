@@ -1496,7 +1496,17 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
         if (!invoice.IsReturn)
         {
             var invoiceBaseTotal = invoice.GrandTotal * (invoice.ExchangeRate > 0 ? invoice.ExchangeRate : 1m);
-            await _creditLimitService.ValidateCreditLimitAsync(invoice.CustomerId, invoiceBaseTotal, invoice.CompanyId, userRoles);
+            var creditCheckSoItemIds = invoice.Items
+                .Where(i => i.SalesOrderItemId.HasValue)
+                .Select(i => i.SalesOrderItemId!.Value)
+                .Distinct()
+                .ToList();
+            await _creditLimitService.ValidateCreditLimitAsync(
+                invoice.CustomerId, invoiceBaseTotal, invoice.CompanyId, userRoles,
+                isAtSalesOrder: false,
+                linkedSalesOrderIds: null,
+                linkedSalesOrderItemIds: creditCheckSoItemIds.Count > 0 ? creditCheckSoItemIds : null,
+                isDeliveryNote: false);
 
             // Overdue billing threshold check (Malaysia compliance)
             // Per ERPNext check_overdue_billing_threshold: blocks new SI when overdue exceeds threshold

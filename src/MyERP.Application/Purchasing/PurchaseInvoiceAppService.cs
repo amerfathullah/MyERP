@@ -1678,26 +1678,74 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
         // 3-Way Matching: block billing more than received (PO↔PR↔PI fraud prevention)
         if (!invoice.IsReturn)
         {
-            var prItemRepo = LazyServiceProvider
-                .LazyGetRequiredService<IRepository<PurchaseReceiptItem, Guid>>();
-            var prItemQueryable = await prItemRepo.GetQueryableAsync();
-
-            // Build a dictionary of PO item → total received qty (single DB query)
             var poItemIds = invoice.Items
                 .Where(i => i.PurchaseOrderItemId.HasValue)
                 .Select(i => i.PurchaseOrderItemId!.Value)
                 .Distinct()
                 .ToList();
 
-            var receivedQtyMap = prItemQueryable
-                .Where(pri => pri.PurchaseOrderItemId.HasValue && poItemIds.Contains(pri.PurchaseOrderItemId.Value))
-                .GroupBy(pri => pri.PurchaseOrderItemId!.Value)
-                .ToDictionary(g => g.Key, g => g.Sum(pri => pri.Quantity));
+            var receivedQtyMap = new Dictionary<Guid, decimal>();
+            var alreadyBilledQtyMap = new Dictionary<Guid, decimal>();
+
+            if (poItemIds.Count > 0)
+            {
+                // Count ONLY Submitted Purchase Receipts (never Draft or Cancelled PRs)
+                var prItemRepo = LazyServiceProvider
+                    .LazyGetRequiredService<IRepository<PurchaseReceiptItem, Guid>>();
+                var prRepo = LazyServiceProvider
+                    .LazyGetService<IRepository<PurchaseReceipt, Guid>>();
+                var prItemQueryable = await prItemRepo.GetQueryableAsync();
+
+                if (prRepo != null)
+                {
+                    var prQueryable = await prRepo.GetQueryableAsync();
+                    receivedQtyMap = (from pri in prItemQueryable
+                                      join pr in prQueryable on pri.PurchaseReceiptId equals pr.Id
+                                      where pr.Status == Core.DocumentStatus.Submitted
+                                            && pri.PurchaseOrderItemId.HasValue
+                                            && poItemIds.Contains(pri.PurchaseOrderItemId.Value)
+                                      group pri by pri.PurchaseOrderItemId!.Value into g
+                                      select new { PoItemId = g.Key, Qty = g.Sum(x => x.Quantity) })
+                        .ToDictionary(x => x.PoItemId, x => x.Qty);
+                }
+                else
+                {
+                    receivedQtyMap = prItemQueryable
+                        .Where(pri => pri.PurchaseOrderItemId.HasValue && poItemIds.Contains(pri.PurchaseOrderItemId.Value))
+                        .GroupBy(pri => pri.PurchaseOrderItemId!.Value)
+                        .ToDictionary(g => g.Key, g => g.Sum(pri => pri.Quantity));
+                }
+
+                // Subtract quantities already billed by other non-cancelled, non-draft, non-return PIs
+                var piQueryable = await _repository.GetQueryableAsync();
+                var priorPis = piQueryable
+                    .Where(pi => pi.Id != invoice.Id
+                        && !pi.IsReturn
+                        && pi.Status != Core.DocumentStatus.Draft
+                        && pi.Status != Core.DocumentStatus.Cancelled
+                        && pi.Items.Any(i => i.PurchaseOrderItemId.HasValue && poItemIds.Contains(i.PurchaseOrderItemId.Value)))
+                    .ToList();
+
+                foreach (var priorPi in priorPis)
+                {
+                    foreach (var priorItem in priorPi.Items)
+                    {
+                        if (priorItem.PurchaseOrderItemId.HasValue && poItemIds.Contains(priorItem.PurchaseOrderItemId.Value))
+                        {
+                            alreadyBilledQtyMap[priorItem.PurchaseOrderItemId.Value] =
+                                alreadyBilledQtyMap.GetValueOrDefault(priorItem.PurchaseOrderItemId.Value, 0m) + priorItem.Quantity;
+                        }
+                    }
+                }
+            }
 
             Func<Guid, decimal> getReceivedQty = (poItemId) =>
                 receivedQtyMap.TryGetValue(poItemId, out var qty) ? qty : 0m;
+            Func<Guid, decimal> getAlreadyBilledQty = (poItemId) =>
+                alreadyBilledQtyMap.TryGetValue(poItemId, out var qty) ? qty : 0m;
 
-            MyERP.Purchasing.DomainServices.PurchaseInvoiceManager.ValidateThreeWayMatching(invoice, getReceivedQty, prRequired);
+            MyERP.Purchasing.DomainServices.PurchaseInvoiceManager.ValidateThreeWayMatching(
+                invoice, getReceivedQty, prRequired, getAlreadyBilledQty);
         }
 
         // Maintain same rate throughout the purchase cycle (Buying Settings)
@@ -2632,6 +2680,9 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
         // Reverse PR BilledQty (domain service)
         var piMgrCancel = LazyServiceProvider.LazyGetRequiredService<PurchaseInvoiceManager>();
         await piMgrCancel.UpdateLinkedPurchaseReceiptBillingAsync(invoice, reverse: true);
+
+        // Cancel linked TaxWithholdingEntry rows so cancelled PIs do not inflate FY cumulative TDS or LDC utilization
+        await _taxWithholdingService.CancelEntriesForVoucherAsync("PurchaseInvoice", invoice.Id);
 
         // Reverse stock fulfillment tracking for linked PO and Material Request when UpdateStock=true (ERPNext PR #60208)
         if (invoice.UpdateStock)

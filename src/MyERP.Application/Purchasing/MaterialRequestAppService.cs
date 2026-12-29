@@ -276,7 +276,11 @@ public class MaterialRequestAppService : ApplicationService, IMaterialRequestApp
                     // Use MR item rate if set (e.g. from Buying Price List), else item's standard buying price or 1m as estimate
                     var unitRate = mrItem.Rate > 0m ? mrItem.Rate : (item.StandardBuyingPrice ?? 1m);
                     var estimatedAmount = mrItem.Quantity * unitRate;
-                    budgetItems.Add(new BudgetCheckItem(expenseAccountId.Value, estimatedAmount));
+                    budgetItems.Add(new BudgetCheckItem(
+                        expenseAccountId.Value,
+                        estimatedAmount,
+                        null,
+                        mrItem.ProjectId ?? entity.ProjectId));
                 }
 
                 if (budgetItems.Any())

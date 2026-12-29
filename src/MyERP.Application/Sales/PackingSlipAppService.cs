@@ -106,21 +106,23 @@ public class PackingSlipAppService : ApplicationService, IPackingSlipAppService
                 .WithData("existingSlipId", overlapping.Id);
         }
 
-        // Per ERPNext packing_slip.py validate_items: a row referencing a DN item cannot pack more
-        // than that line's remaining (unpacked) quantity — DN_Item.Quantity - already-accumulated
-        // PackedQty from other submitted slips. Without this, cumulative Packing Slips against one
-        // DN line can exceed what was ever ordered/shipped on it.
-        foreach (var itemDto in input.Items.Where(i => i.DeliveryNoteItemId.HasValue))
+        // Per ERPNext packing_slip.py validate_items: rows referencing a DN item cannot collectively pack
+        // more than that line's remaining (unpacked) quantity — DN_Item.Quantity - already-accumulated
+        // PackedQty from other submitted slips. Group by DeliveryNoteItemId so split rows can't bypass.
+        foreach (var group in input.Items
+            .Where(i => i.DeliveryNoteItemId.HasValue)
+            .GroupBy(i => i.DeliveryNoteItemId!.Value))
         {
-            var dnItem = dn.Items.FirstOrDefault(i => i.Id == itemDto.DeliveryNoteItemId!.Value);
+            var dnItem = dn.Items.FirstOrDefault(i => i.Id == group.Key);
             if (dnItem == null)
             {
                 throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                     .WithData("detail", "Delivery Note Item reference does not exist on the selected Delivery Note.");
             }
 
+            var requestedQty = group.Sum(i => i.Qty);
             var remainingQty = dnItem.Quantity - dnItem.PackedQty;
-            if (itemDto.Qty > remainingQty)
+            if (requestedQty > remainingQty)
             {
                 throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                     .WithData("detail", $"Qty cannot be greater than {remainingQty} for Item {dnItem.ItemId} — Packing Slip already covers the rest of this Delivery Note line.");
@@ -175,6 +177,43 @@ public class PackingSlipAppService : ApplicationService, IPackingSlipAppService
                 .WithData("detail", "Packing Slip can only be submitted for Draft Delivery Notes.");
         }
 
+        // Re-validate case-number overlap at submit time (another draft may have been submitted since CreateAsync)
+        var existingSlipsQuery = await _repository.GetQueryableAsync();
+        var overlapping = existingSlipsQuery
+            .Where(ps => ps.DeliveryNoteId == entity.DeliveryNoteId
+                && ps.Id != entity.Id
+                && ps.Status == Core.DocumentStatus.Submitted)
+            .ToList()
+            .FirstOrDefault(ps => PackingSlip.HasOverlap(entity.FromCaseNo, entity.ToCaseNo, ps.FromCaseNo, ps.ToCaseNo));
+        if (overlapping != null)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.CaseNumberRangeOverlap)
+                .WithData("fromCaseNo", entity.FromCaseNo)
+                .WithData("toCaseNo", entity.ToCaseNo)
+                .WithData("existingSlipId", overlapping.Id);
+        }
+
+        // Re-validate over-pack quantities at submit time (grouped by DeliveryNoteItemId)
+        foreach (var group in entity.Items
+            .Where(i => i.DeliveryNoteItemId.HasValue)
+            .GroupBy(i => i.DeliveryNoteItemId!.Value))
+        {
+            var dnItem = dn.Items.FirstOrDefault(i => i.Id == group.Key);
+            if (dnItem == null)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", "Delivery Note Item reference does not exist on the selected Delivery Note.");
+            }
+
+            var requestedQty = group.Sum(i => i.Qty);
+            var remainingQty = dnItem.Quantity - dnItem.PackedQty;
+            if (requestedQty > remainingQty)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Qty cannot be greater than {remainingQty} for Item {dnItem.ItemId} — Packing Slip already covers the rest of this Delivery Note line.");
+            }
+        }
+
         entity.Submit();
         await _repository.UpdateAsync(entity);
 
@@ -196,6 +235,15 @@ public class PackingSlipAppService : ApplicationService, IPackingSlipAppService
     public async Task<PackingSlipDto> CancelAsync(Guid id)
     {
         var entity = await _repository.GetAsync(id);
+
+        // Per ERPNext packing_slip.py: Packing Slip cannot be cancelled once its parent Delivery Note is submitted
+        var dn = await _deliveryNoteRepository.FindAsync(entity.DeliveryNoteId);
+        if (dn != null && dn.Status != Core.DocumentStatus.Draft)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("detail", "Cannot cancel Packing Slip after its Delivery Note has been submitted. Cancel the Delivery Note first.");
+        }
+
         entity.Cancel();
         await _repository.UpdateAsync(entity);
 

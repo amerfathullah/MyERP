@@ -190,7 +190,11 @@ public class GlRepostService : DomainService
         if (company.DefaultExpenseAccountId.HasValue)
         {
             var expenseItems = invoice.Items
-                .Select(i => new BudgetCheckItem(company.DefaultExpenseAccountId.Value, i.Quantity * i.UnitPrice))
+                .Select(i => new BudgetCheckItem(
+                    company.DefaultExpenseAccountId.Value,
+                    i.Quantity * i.UnitPrice,
+                    invoice.CostCenterId,
+                    invoice.ProjectId))
                 .ToList();
             await _postingOrchestrator.ValidateBudgetOnPostingAsync(
                 invoice.CompanyId, invoice.IssueDate, expenseItems, invoice.TenantId);
@@ -263,7 +267,11 @@ public class GlRepostService : DomainService
             // never reaches the expense account at all.
             var expenseItems = invoice.Items
                 .Where(i => updateStockSplit == null || !updateStockSplit.StockItemIds.Contains(i.ItemId))
-                .Select(i => new BudgetCheckItem(company.DefaultExpenseAccountId.Value, i.Quantity * i.UnitPrice))
+                .Select(i => new BudgetCheckItem(
+                    company.DefaultExpenseAccountId.Value,
+                    i.Quantity * i.UnitPrice,
+                    invoice.CostCenterId,
+                    invoice.ProjectId))
                 .ToList();
             if (expenseItems.Count > 0)
             {

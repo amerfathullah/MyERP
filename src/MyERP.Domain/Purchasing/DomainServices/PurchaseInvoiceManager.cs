@@ -464,25 +464,28 @@ public class PurchaseInvoiceManager : DomainService
     public static void ValidateThreeWayMatching(
         PurchaseInvoice invoice,
         Func<Guid, decimal> getReceivedQtyForPOItem,
-        bool prRequired = false)
+        bool prRequired = false,
+        Func<Guid, decimal>? getAlreadyBilledQtyForPOItem = null)
     {
         if (!prRequired || invoice.IsReturn) return;
 
-        foreach (var item in invoice.Items)
+        foreach (var group in invoice.Items
+            .Where(i => i.PurchaseOrderItemId.HasValue)
+            .GroupBy(i => i.PurchaseOrderItemId!.Value))
         {
-            if (!item.PurchaseOrderItemId.HasValue) continue;
-
-            var receivedQty = getReceivedQtyForPOItem(item.PurchaseOrderItemId.Value);
-            var alreadyBilledQty = 0m; // Would be resolved from existing PI items for same PO item
+            var invoicedQty = group.Sum(i => i.Quantity);
+            var receivedQty = getReceivedQtyForPOItem(group.Key);
+            var alreadyBilledQty = getAlreadyBilledQtyForPOItem?.Invoke(group.Key) ?? 0m;
 
             var maxBillableQty = receivedQty - alreadyBilledQty;
-            if (item.Quantity > maxBillableQty && maxBillableQty >= 0)
+            if (invoicedQty > maxBillableQty)
             {
+                var firstItem = group.First();
                 throw new BusinessException(MyERPDomainErrorCodes.ThreeWayMatchingFailed)
-                    .WithData("itemDescription", item.Description)
-                    .WithData("invoicedQty", item.Quantity)
+                    .WithData("itemDescription", firstItem.Description)
+                    .WithData("invoicedQty", invoicedQty)
                     .WithData("receivedQty", receivedQty)
-                    .WithData("maxBillableQty", maxBillableQty);
+                    .WithData("maxBillableQty", Math.Max(0m, maxBillableQty));
             }
         }
     }

@@ -646,7 +646,18 @@ public class DeliveryNoteAppService : ApplicationService, IDeliveryNoteAppServic
         {
             var dnUserRoles = (CurrentUser.Roles ?? Array.Empty<string>()).ToArray();
             var dnBaseTotal = dn.GrandTotal * (dn.ExchangeRate > 0 ? dn.ExchangeRate : 1m);
-            await _creditLimitService.ValidateCreditLimitAsync(dn.CustomerId, dnBaseTotal, dn.CompanyId, dnUserRoles);
+            var linkedSoIds = dn.SalesOrderId.HasValue ? new[] { dn.SalesOrderId.Value } : null;
+            var linkedSoItemIds = dn.Items
+                .Where(i => i.SalesOrderItemId.HasValue)
+                .Select(i => i.SalesOrderItemId!.Value)
+                .Distinct()
+                .ToList();
+            await _creditLimitService.ValidateCreditLimitAsync(
+                dn.CustomerId, dnBaseTotal, dn.CompanyId, dnUserRoles,
+                isAtSalesOrder: false,
+                linkedSalesOrderIds: linkedSoIds,
+                linkedSalesOrderItemIds: linkedSoItemIds.Count > 0 ? linkedSoItemIds : null,
+                isDeliveryNote: true);
         }
 
         // Selling price validation (ERPNext validate_selling_price: commits ed42be1c15 & 8cd5a12107)

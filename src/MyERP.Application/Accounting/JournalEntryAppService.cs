@@ -462,17 +462,28 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
 
         // Budget Level 3 validation: a manually-posted JE can debit an expense account
         // just as directly as an SI/PI/PO can — must be checked the same way (per
-        // DocumentPostingOrchestrator.ValidateBudgetOnPostingAsync's own doc comment,
-        // which already named JE as an expected caller before this was wired).
-        var budgetItems = entry.Lines
-            .Where(l => l.IsDebit && l.Amount > 0)
-            .Select(l => new BudgetCheckItem(l.AccountId, l.Amount))
-            .ToList();
-        if (budgetItems.Count > 0)
+        // DocumentPostingOrchestrator.ValidateBudgetOnPostingAsync's own doc comment).
+        // Per ERPNext PR #71700 / commit fa34ebea94: skip reversal JEs and net debit - credit
+        // per (AccountId, CostCenterId, ProjectId) so refunds/reversals reducing expense pass.
+        if (!entry.ReversalOfId.HasValue)
         {
-            var postingOrchestrator = LazyServiceProvider.LazyGetRequiredService<DocumentPostingOrchestrator>();
-            await postingOrchestrator.ValidateBudgetOnPostingAsync(
-                entry.CompanyId, entry.PostingDate, budgetItems, entry.TenantId);
+            var budgetItems = entry.Lines
+                .Where(l => l.Amount > 0 && l.AccountId != Guid.Empty)
+                .GroupBy(l => (l.AccountId, l.CostCenterId, l.ProjectId))
+                .Where(g => BudgetValidationService.ShouldValidateBudgetForGlRows(
+                    g.Select(l => (l.IsDebit ? l.Amount : 0m, l.IsDebit ? 0m : l.Amount))))
+                .Select(g => new BudgetCheckItem(
+                    g.Key.AccountId,
+                    g.Sum(l => l.IsDebit ? l.Amount : -l.Amount),
+                    g.Key.CostCenterId,
+                    g.Key.ProjectId))
+                .ToList();
+            if (budgetItems.Count > 0)
+            {
+                var postingOrchestrator = LazyServiceProvider.LazyGetRequiredService<DocumentPostingOrchestrator>();
+                await postingOrchestrator.ValidateBudgetOnPostingAsync(
+                    entry.CompanyId, entry.PostingDate, budgetItems, entry.TenantId);
+            }
         }
 
         // Validate blocked purchase invoice references (PR #57825 / commit cbafa16fbc)

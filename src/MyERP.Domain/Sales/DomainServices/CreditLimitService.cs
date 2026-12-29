@@ -55,6 +55,18 @@ public class CreditLimitService : DomainService
         Guid customerId, decimal newTransactionAmount, Guid? companyId = null,
         string[]? currentUserRoles = null, bool isAtSalesOrder = false)
     {
+        await ValidateCreditLimitAsync(
+            customerId, newTransactionAmount, companyId, currentUserRoles,
+            isAtSalesOrder, linkedSalesOrderIds: null, linkedSalesOrderItemIds: null, isDeliveryNote: false);
+    }
+
+    public virtual async Task ValidateCreditLimitAsync(
+        Guid customerId, decimal newTransactionAmount, Guid? companyId,
+        string[]? currentUserRoles, bool isAtSalesOrder,
+        IReadOnlyCollection<Guid>? linkedSalesOrderIds,
+        IReadOnlyCollection<Guid>? linkedSalesOrderItemIds = null,
+        bool isDeliveryNote = false)
+    {
         var customer = await _customerRepository.GetAsync(customerId);
 
         var controllerRole = await _settingProvider.GetOrNullAsync(MyERPSettings.Selling.CreditControllerRole);
@@ -78,7 +90,24 @@ public class CreditLimitService : DomainService
             return;
 
         var outstanding = await GetCustomerOutstandingAsync(customerId, companyId);
-        var totalExposure = outstanding + newTransactionAmount;
+
+        // Avoid double-counting exposure already represented in GetCustomerOutstandingAsync via linked Sales Orders:
+        // - When customer does NOT bypass SO credit check, linked SO unbilled exposure is already in outstanding.
+        // - When customer DOES bypass SO credit check, linked SO exposure in outstanding is delivered-but-unbilled:
+        //   for a new Delivery Note, its delivery is not yet reflected in SO DeliveredQty (covered = 0);
+        //   for a Sales Invoice, delivered-but-unbilled SO exposure already covers the invoiced delivery.
+        var incrementalAmount = newTransactionAmount;
+        var hasLinkedSos = (linkedSalesOrderIds != null && linkedSalesOrderIds.Count > 0)
+            || (linkedSalesOrderItemIds != null && linkedSalesOrderItemIds.Count > 0);
+        if (hasLinkedSos && !(isDeliveryNote && customer.BypassCreditLimitCheckAtSalesOrder))
+        {
+            var coveredByLinkedSos = await GetSalesOrderExposureAsync(
+                customerId, companyId, customer.BypassCreditLimitCheckAtSalesOrder,
+                linkedSalesOrderIds, linkedSalesOrderItemIds);
+            incrementalAmount = Math.Max(0m, newTransactionAmount - coveredByLinkedSos);
+        }
+
+        var totalExposure = outstanding + incrementalAmount;
 
         if (totalExposure > creditLimit)
         {
@@ -86,7 +115,7 @@ public class CreditLimitService : DomainService
                 .WithData("customerName", customer.Name)
                 .WithData("creditLimit", creditLimit)
                 .WithData("outstanding", outstanding)
-                .WithData("newAmount", newTransactionAmount);
+                .WithData("newAmount", incrementalAmount);
         }
     }
 
@@ -179,6 +208,11 @@ public class CreditLimitService : DomainService
             .Sum(i => Math.Max(0m, i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance - i.LoyaltyRedemptionAmount)
                 * (i.ExchangeRate > 0 ? i.ExchangeRate : 1m));
 
+        // Include unbilled submitted Sales Order exposure (ERPNext customer.py: get_sales_order_outstanding & PR #63540)
+        var customerForSo = await _customerRepository.FindAsync(customerId);
+        var bypassAtSo = customerForSo?.BypassCreditLimitCheckAtSalesOrder ?? false;
+        outstanding += await GetSalesOrderExposureAsync(customerId, companyId, bypassAtSo, onlySalesOrderIds: null);
+
         // Include unbilled standalone submitted Delivery Note rows (ERPNext commit b462209445)
         var dnRepo = LazyServiceProvider?.LazyGetService<IRepository<DeliveryNote, Guid>>();
         if (dnRepo != null)
@@ -214,6 +248,85 @@ public class CreditLimitService : DomainService
         }
 
         return outstanding;
+    }
+
+    private async Task<decimal> GetSalesOrderExposureAsync(
+        Guid customerId,
+        Guid? companyId,
+        bool bypassAtSalesOrder,
+        IReadOnlyCollection<Guid>? onlySalesOrderIds,
+        IReadOnlyCollection<Guid>? onlySalesOrderItemIds = null)
+    {
+        var orderQuery = await _orderRepository.GetQueryableAsync();
+        if (orderQuery == null)
+            return 0m;
+
+        var filterBySo = onlySalesOrderIds != null && onlySalesOrderIds.Count > 0;
+        var filterBySoItem = onlySalesOrderItemIds != null && onlySalesOrderItemIds.Count > 0;
+
+        var activeOrders = orderQuery
+            .Where(so => so.CustomerId == customerId
+                && (!companyId.HasValue || so.CompanyId == companyId.Value)
+                && (so.Status == Core.DocumentStatus.Submitted
+                    || so.Status == Core.DocumentStatus.ToDeliverAndBill
+                    || so.Status == Core.DocumentStatus.ToDeliver
+                    || so.Status == Core.DocumentStatus.ToBill)
+                && so.GrandTotal > 0m
+                && so.NetTotal > 0m)
+            .ToList();
+
+        if (filterBySo || filterBySoItem)
+        {
+            activeOrders = activeOrders
+                .Where(so => (filterBySo && onlySalesOrderIds!.Contains(so.Id))
+                    || (filterBySoItem && so.Items.Any(i => onlySalesOrderItemIds!.Contains(i.Id))))
+                .ToList();
+        }
+
+        decimal totalSoExposure = 0m;
+        foreach (var so in activeOrders)
+        {
+            var exchangeRate = so.ExchangeRate > 0m ? so.ExchangeRate : 1m;
+            if (bypassAtSalesOrder)
+            {
+                var baseGrandTotal = so.GrandTotal * exchangeRate;
+                var baseNetTotal = so.NetTotal * exchangeRate;
+                var deliveredUnbilled = CalculateSalesOrderDeliveredUnbilledOutstanding(
+                    baseGrandTotal,
+                    baseNetTotal,
+                    so.Items
+                        .Where(i => !i.IsClosed)
+                        .Select(i => (
+                            i.Quantity,
+                            i.DeliveredQty,
+                            i.LineTotal,
+                            i.BilledQty * i.UnitPrice,
+                            i.LineTotal * exchangeRate)));
+                totalSoExposure += deliveredUnbilled;
+            }
+            else
+            {
+                decimal soUnbilled = 0m;
+                foreach (var item in so.Items)
+                {
+                    if (item.IsClosed || item.Quantity <= 0m)
+                        continue;
+
+                    var unbilledQty = Math.Max(0m, item.Quantity - item.BilledQty);
+                    if (unbilledQty <= 0m)
+                        continue;
+
+                    var unbilledFraction = unbilledQty / item.Quantity;
+                    soUnbilled += (item.LineTotal * unbilledFraction / so.NetTotal) * so.GrandTotal * exchangeRate;
+                }
+
+                // Deduct advance already paid against this SO
+                var advanceInBase = Math.Max(0m, so.AdvancePaid) * exchangeRate;
+                totalSoExposure += Math.Max(0m, soUnbilled - advanceInBase);
+            }
+        }
+
+        return totalSoExposure;
     }
 
     /// <summary>
