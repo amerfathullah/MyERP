@@ -45,6 +45,9 @@ public class GlRepostService : DomainService
     private DeferredAccountingService DeferredAccounting =>
         LazyServiceProvider.LazyGetRequiredService<DeferredAccountingService>();
 
+    private IRepository<SalesInvoice, Guid> SalesInvoices =>
+        LazyServiceProvider.LazyGetRequiredService<IRepository<SalesInvoice, Guid>>();
+
     /// <summary>
     /// Voucher types allowed for GL repost. PaymentEntry is deliberately NOT included: its GL repost
     /// would need to also reverse+rebuild PLE across potentially multiple allocated references and
@@ -112,8 +115,20 @@ public class GlRepostService : DomainService
                 var salesInvoice = (SalesInvoice)document;
                 // Its original invoices carry the ledger entries, so there is nothing to rebuild.
                 if (salesInvoice.IsEInvoiceOnly) return null;
+                // A sale merged at shift close has its entries on the consolidated invoice. Rebuilding
+                // them here as well would book its revenue and cost twice.
+                var shiftInvoice = await FindShiftInvoiceAsync(salesInvoice);
+                if (shiftInvoice != null)
+                    return await RepostForVoucherAsync(companyId, voucherType, shiftInvoice.Id, shiftInvoice);
                 // The reversal above took the cost of sales entry with it.
-                if (salesInvoice.UpdateStock)
+                if (salesInvoice.IsPos && salesInvoice.IsConsolidated)
+                {
+                    var soldIds = (await SalesInvoices.GetListAsync(i => i.ConsolidatedSalesInvoiceId == salesInvoice.Id))
+                        .Select(i => i.Id).ToList();
+                    await _postingOrchestrator.PostCostOfSalesFromLedgerAsync(
+                        salesInvoice, salesInvoice.InvoiceNumber, salesInvoice.ProjectId, soldIds);
+                }
+                else if (salesInvoice.UpdateStock)
                 {
                     await _postingOrchestrator.PostCostOfSalesFromLedgerAsync(
                         salesInvoice, salesInvoice.InvoiceNumber, salesInvoice.ProjectId);
@@ -134,6 +149,20 @@ public class GlRepostService : DomainService
                 await _postingOrchestrator.ReverseGlForDocumentAsync(voucherType, voucherId);
                 return await RebuildGenericGlAsync(document);
         }
+    }
+
+    /// <summary>
+    /// The consolidated invoice a POS sale was merged into at shift close, or null when the sale carries
+    /// its own entries. An LHDN consolidated e-Invoice uses the same link but never reaches the ledger.
+    /// </summary>
+    private async Task<SalesInvoice?> FindShiftInvoiceAsync(SalesInvoice sale)
+    {
+        if (!sale.IsPos || !sale.ConsolidatedSalesInvoiceId.HasValue) return null;
+
+        var merged = await SalesInvoices.FindAsync(sale.ConsolidatedSalesInvoiceId.Value);
+        return merged is { IsPos: true, IsConsolidated: true, IsEInvoiceOnly: false, Status: DocumentStatus.Posted }
+            ? merged
+            : null;
     }
 
     /// <summary>Pure GL/PLE build from current field values, no reversal — the shape a first-time

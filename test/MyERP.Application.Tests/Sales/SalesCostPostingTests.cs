@@ -8,6 +8,7 @@ using MyERP.Accounting.Entities;
 using MyERP.Core;
 using MyERP.Core.Entities;
 using MyERP.Inventory;
+using MyERP.Inventory.BackgroundJobs;
 using MyERP.Inventory.Entities;
 using MyERP.Purchasing;
 using MyERP.Purchasing.Entities;
@@ -71,10 +72,10 @@ public abstract class SalesCostPostingTests<TStartupModule> : MyERPApplicationTe
         });
     }
 
-    private async Task ReceiveAsync(Fixture f, decimal qty, decimal rate)
+    private async Task ReceiveAsync(Fixture f, decimal qty, decimal rate, DateTime? date = null)
     {
         var receipt = new PurchaseReceipt(Guid.NewGuid(), f.Company.Id, f.Supplier.Id, f.Warehouse.Id,
-            $"PR-{Guid.NewGuid():N}"[..16], Day);
+            $"PR-{Guid.NewGuid():N}"[..16], date ?? Day);
         receipt.AddItem(f.Item.Id, "Widget", qty, rate, 0m);
         await WithUnitOfWorkAsync(() =>
             GetRequiredService<IRepository<PurchaseReceipt, Guid>>().InsertAsync(receipt, autoSave: true));
@@ -349,5 +350,214 @@ public abstract class SalesCostPostingTests<TStartupModule> : MyERPApplicationTe
         await CancelAsync(type, sale);
         await ShouldHoldAsync(f, 100m, 0m);
         (await BalanceAsync(f, f.Company.DefaultIncomeAccountId!.Value)).ShouldBe(0m);
+    }
+
+    private sealed record Shift(Guid ProfileId, Guid OpeningId, Guid CashierId, Guid CashAccount);
+
+    private Task<Shift> OpenShiftAsync(Fixture f, string invoiceType = "POS Invoice") => WithUnitOfWorkAsync(async () =>
+    {
+        var cash = await GetRequiredService<IRepository<Account, Guid>>().InsertAsync(
+            new Account(Guid.NewGuid(), f.Company.Id, "1110-TILL", "Till", AccountType.Asset), autoSave: true);
+        var modes = GetRequiredService<IRepository<ModeOfPayment, Guid>>();
+        var mode = await modes.FindAsync(m => m.Name == "Cash")
+            ?? await modes.InsertAsync(new ModeOfPayment(Guid.NewGuid(), "Cash", "Cash"), autoSave: true);
+        var series = GetRequiredService<IRepository<DocumentSeries, Guid>>();
+        foreach (var type in new[] { "POS", "SalesInvoice" })
+        {
+            if (!await series.AnyAsync(d => d.CompanyId == f.Company.Id && d.DocumentType == type))
+                await series.InsertAsync(new DocumentSeries(Guid.NewGuid(), f.Company.Id, type, type, $"{type}-"), autoSave: true);
+        }
+
+        var profile = new PosProfile(Guid.NewGuid(), f.Company.Id, "Till 1", f.Warehouse.Id) { InvoiceType = invoiceType };
+        profile.AddPaymentMethod(new PosProfilePaymentMethod(Guid.NewGuid(), profile.Id, mode.Id, cash.Id));
+        await GetRequiredService<IRepository<PosProfile, Guid>>().InsertAsync(profile, autoSave: true);
+        var opening = new PosOpeningEntry(Guid.NewGuid(), f.Company.Id, profile.Id, Guid.NewGuid(), openingTime: Day);
+        opening.AddOpeningBalance(mode.Id, "Cash", 0m);
+        await GetRequiredService<IRepository<PosOpeningEntry, Guid>>().InsertAsync(opening, autoSave: true);
+        return new Shift(profile.Id, opening.Id, opening.UserId, cash.Id);
+    });
+
+    private async Task<Guid> SellAtTillAsync(Fixture f, Shift shift, decimal qty, Guid? customerId = null) =>
+        (await WithUnitOfWorkAsync(() => GetRequiredService<IPosAppService>().CompleteSaleAsync(new CreatePosInvoiceDto
+        {
+            CompanyId = f.Company.Id,
+            CustomerId = customerId ?? f.Customer.Id,
+            PosProfileId = shift.ProfileId,
+            Items = { new PosLineItemDto { ItemId = f.Item.Id, Description = "Widget", Quantity = qty, UnitPrice = SellingPrice } },
+            Payments = { new PosTenderDto { ModeName = "Cash", Amount = qty * SellingPrice } },
+        }))).Id;
+
+    private async Task<PosClosingDto> CloseShiftAsync(Fixture f, Shift shift)
+    {
+        var closings = GetRequiredService<IPosClosingAppService>();
+        var draft = await WithUnitOfWorkAsync(async () => await closings.CreateAsync(new CreatePosClosingDto
+        {
+            CompanyId = f.Company.Id,
+            PosProfileId = shift.ProfileId,
+            PosOpeningEntryId = shift.OpeningId,
+            UserId = shift.CashierId,
+            Invoices = (await closings.GetUnconsolidatedInvoicesAsync(shift.OpeningId)).Select(i => new CreatePosClosingInvoiceDto
+            {
+                PosInvoiceId = i.PosInvoiceId, InvoiceNumber = i.InvoiceNumber, GrandTotal = i.GrandTotal,
+            }).ToList(),
+        }));
+        return await WithUnitOfWorkAsync(() => closings.SubmitAsync(draft.Id));
+    }
+
+    private Task<decimal> RevenueAsync(Fixture f) => BalanceAsync(f, f.Company.DefaultIncomeAccountId!.Value);
+
+    [Theory]
+    [InlineData(ValuationMethod.WeightedAverage, 60)]
+    [InlineData(ValuationMethod.FIFO, 40)]
+    public async Task Closing_A_Shift_Books_The_Cost_Of_Its_Sales(ValuationMethod method, int cost)
+    {
+        var f = await SeedAsync(method);
+        await ReceiveAsync(f, 10m, 10m);
+        await ReceiveAsync(f, 10m, 20m);
+        var member = await WithUnitOfWorkAsync(() => GetRequiredService<IRepository<Customer, Guid>>()
+            .InsertAsync(new Customer(Guid.NewGuid(), f.Company.Id, "Member"), autoSave: true));
+        var shift = await OpenShiftAsync(f);
+        await SellAtTillAsync(f, shift, 1m);
+        await SellAtTillAsync(f, shift, 2m);
+        await SellAtTillAsync(f, shift, 1m, member.Id);
+
+        var closing = await CloseShiftAsync(f, shift);
+
+        closing.Status.ShouldBe("Submitted", closing.ErrorMessage);
+        await ShouldHoldAsync(f, 300m - cost, cost);
+        (await RevenueAsync(f)).ShouldBe(-400m);
+        // One consolidated invoice per customer, each with the cost of its own sales.
+        (await JournalsAsync(f)).Where(j => j.Lines.Any(l => l.AccountId == f.Cogs)).Select(j => j.TotalDebit)
+            .ShouldBe(new[] { cost * 0.75m, cost * 0.25m }, ignoreOrder: true);
+
+        await WithUnitOfWorkAsync(() => GetRequiredService<IPosClosingAppService>().CancelAsync(closing.Id));
+        (await BalanceAsync(f, f.Cogs)).ShouldBe(0m);
+        (await BalanceAsync(f, f.Stock)).ShouldBe(300m);
+
+        (await CloseShiftAsync(f, shift)).Status.ShouldBe("Submitted");
+        await ShouldHoldAsync(f, 300m - cost, cost);
+        (await RevenueAsync(f)).ShouldBe(-400m);
+    }
+
+    [Fact]
+    public async Task Goods_Returned_After_The_Shift_Closed_Take_Their_Cost_Back()
+    {
+        var f = await SeedAsync();
+        await ReceiveAsync(f, 10m, 10m);
+        var shift = await OpenShiftAsync(f);
+        var sale = await SellAtTillAsync(f, shift, 4m);
+        await CloseShiftAsync(f, shift);
+
+        var goodsReturn = await SellAsync(SalesCostDocument.SalesInvoice, f, 1m, returnAgainst: sale);
+        await ShouldHoldAsync(f, 70m, 30m);
+
+        await CancelAsync(SalesCostDocument.SalesInvoice, goodsReturn);
+        await ShouldHoldAsync(f, 60m, 40m);
+    }
+
+    [Fact]
+    public async Task Sale_Posted_At_The_Till_Is_Not_Costed_Again_When_The_Shift_Closes()
+    {
+        var f = await SeedAsync();
+        await ReceiveAsync(f, 10m, 10m);
+        var shift = await OpenShiftAsync(f, "Sales Invoice");
+        await SellAtTillAsync(f, shift, 4m);
+        await ShouldHoldAsync(f, 60m, 40m);
+
+        (await CloseShiftAsync(f, shift)).Status.ShouldBe("Submitted");
+
+        await ShouldHoldAsync(f, 60m, 40m);
+        (await RevenueAsync(f)).ShouldBe(-400m);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Rebuilding_A_Closed_Shift_Keeps_Revenue_And_Cost_Once(bool fromSale)
+    {
+        var f = await SeedAsync();
+        await ReceiveAsync(f, 10m, 10m);
+        var shift = await OpenShiftAsync(f);
+        var sale = await SellAtTillAsync(f, shift, 3m);
+        await SellAtTillAsync(f, shift, 1m);
+        var closing = await CloseShiftAsync(f, shift);
+
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var id = fromSale ? sale : closing.ConsolidatedSalesInvoiceId!.Value;
+            var invoice = await GetRequiredService<IRepository<SalesInvoice, Guid>>().GetAsync(id);
+            await GetRequiredService<GlRepostService>().RepostForVoucherAsync(f.Company.Id, "SalesInvoice", id, invoice);
+        });
+
+        await ShouldHoldAsync(f, 60m, 40m);
+        (await RevenueAsync(f)).ShouldBe(-400m);
+        (await BalanceAsync(f, f.Company.DefaultReceivableAccountId!.Value)).ShouldBe(0m);
+        (await BalanceAsync(f, shift.CashAccount)).ShouldBe(400m);
+        await WithUnitOfWorkAsync(async () => (await GetRequiredService<PaymentLedgerService>()
+            .GetOutstandingAsync("SalesInvoice", closing.ConsolidatedSalesInvoiceId!.Value)).ShouldBe(0m));
+    }
+
+    [Fact]
+    public async Task Backdated_Receipt_After_The_Shift_Closed_Moves_Its_Cost()
+    {
+        var f = await SeedAsync();
+        await ReceiveAsync(f, 10m, 10m);
+        var shift = await OpenShiftAsync(f);
+        await SellAtTillAsync(f, shift, 4m);
+        await CloseShiftAsync(f, shift);
+        await ShouldHoldAsync(f, 60m, 40m);
+
+        await ReceiveAsync(f, 10m, 30m, Day.AddDays(-1));
+        await WithUnitOfWorkAsync(() => GetRequiredService<RepostItemValuationJob>().ExecuteAsync(new RepostItemValuationArgs
+        {
+            CompanyId = f.Company.Id, ItemId = f.Item.Id, WarehouseId = f.Warehouse.Id, FromDate = Day.AddDays(-1),
+        }));
+
+        // 20 units worth 400 were there when the 4 were sold.
+        await ShouldHoldAsync(f, 320m, 80m);
+        (await RevenueAsync(f)).ShouldBe(-400m);
+    }
+
+    [Fact]
+    public async Task Shift_Without_A_Cost_Account_Stays_Open_And_Closes_Once_It_Is_Set()
+    {
+        var f = await SeedAsync();
+        await ReceiveAsync(f, 10m, 10m);
+        var shift = await OpenShiftAsync(f);
+        await SellAtTillAsync(f, shift, 4m);
+        Task SetCostAccountAsync(Guid? id) => WithUnitOfWorkAsync(async () =>
+        {
+            var companies = GetRequiredService<IRepository<Company, Guid>>();
+            var company = await companies.GetAsync(f.Company.Id);
+            company.DefaultExpenseAccountId = id;
+            await companies.UpdateAsync(company, autoSave: true);
+        });
+        await SetCostAccountAsync(null);
+
+        var closing = await CloseShiftAsync(f, shift);
+
+        closing.Status.ShouldBe("Failed");
+        closing.ErrorMessage.ShouldNotBeNull().ShouldContain("Default Expense Account");
+        (await RevenueAsync(f)).ShouldBe(0m);
+
+        await SetCostAccountAsync(f.Cogs);
+        (await WithUnitOfWorkAsync(() => GetRequiredService<IPosClosingAppService>().RetryAsync(closing.Id))).Status.ShouldBe("Submitted");
+        await ShouldHoldAsync(f, 60m, 40m);
+    }
+
+    [Theory]
+    [InlineData(true, 0)]
+    [InlineData(false, 10)]
+    public async Task Shift_Books_No_Cost_For_Free_Goods_Or_Without_Perpetual_Inventory(bool perpetual, int rate)
+    {
+        var f = await SeedAsync(configure: c => c.EnablePerpetualInventory = perpetual);
+        await ReceiveAsync(f, 10m, rate);
+        var shift = await OpenShiftAsync(f);
+        await SellAtTillAsync(f, shift, 4m);
+
+        (await CloseShiftAsync(f, shift)).Status.ShouldBe("Submitted");
+
+        (await BalanceAsync(f, f.Cogs)).ShouldBe(0m);
+        (await RevenueAsync(f)).ShouldBe(-400m);
     }
 }

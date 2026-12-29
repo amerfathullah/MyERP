@@ -466,32 +466,20 @@ public class DocumentPostingOrchestrator : DomainService
     /// average that has moved since. Returns null when there is nothing to post or perpetual inventory
     /// is off.
     /// </remarks>
+    /// <param name="ledgerVoucherIds">
+    /// The vouchers that moved the goods, when that was not the document itself: a POS shift's
+    /// consolidated invoice books the cost of the sales merged into it.
+    /// </param>
     public async Task<JournalEntry?> PostCostOfSalesFromLedgerAsync(
-        IAccountableDocument document, string? documentNumber = null, Guid? projectId = null)
+        IAccountableDocument document, string? documentNumber = null, Guid? projectId = null,
+        IReadOnlyCollection<Guid>? ledgerVoucherIds = null)
     {
         var company = await _companyRepository.GetAsync(document.CompanyId);
-        if (!company.EnablePerpetualInventory) return null;
-
-        var entries = await _sleRepository.GetListAsync(s =>
-            s.VoucherType == document.DocumentType && s.VoucherId == document.Id && !s.IsCancelled);
-
-        var stock = new Dictionary<Guid, decimal>();
-        foreach (var warehouse in entries.GroupBy(s => s.WarehouseId))
-        {
-            var value = warehouse.Sum(s => s.StockValueDifference);
-            if (value == 0m) continue;
-            var accountId = await _warehouseAccountService.ResolveStockAccountAsync(warehouse.Key, company.Id);
-            stock[accountId] = stock.GetValueOrDefault(accountId) + value;
-        }
-
-        var lines = stock.Where(s => s.Value != 0m).ToList();
+        var (costAccountId, lines) = await ResolveCostOfSalesAsync(
+            company, document.DocumentType, ledgerVoucherIds ?? [document.Id]);
         if (lines.Count == 0) return null;
 
         await ValidatePostingPeriodAsync(document.CompanyId, document.PostingDate, document.DocumentType);
-
-        var costAccountId = company.DefaultExpenseAccountId
-            ?? throw new BusinessException(MyERPDomainErrorCodes.DefaultAccountNotConfigured)
-                .WithData("reason", "No expense account configured. Set Default Expense Account in Company settings.");
 
         var postingDay = document.PostingDate.Date;
         var nextDay = postingDay == DateTime.MaxValue.Date ? DateTime.MaxValue : postingDay.AddDays(1);
@@ -533,6 +521,45 @@ public class DocumentPostingOrchestrator : DomainService
         journal.Post();
         await _journalRepository.InsertAsync(journal);
         return journal;
+    }
+
+    /// <summary>
+    /// Throws when the accounts needed to book these vouchers' cost of sales are missing, for callers that
+    /// want to know before they write anything.
+    /// </summary>
+    public async Task ValidateCostOfSalesAccountsAsync(
+        Guid companyId, string voucherType, IReadOnlyCollection<Guid> voucherIds) =>
+        await ResolveCostOfSalesAsync(await _companyRepository.GetAsync(companyId), voucherType, voucherIds);
+
+    /// <summary>
+    /// What the vouchers changed in each stock account according to the ledger, and the account the other
+    /// side goes to. No lines when there is nothing to post or perpetual inventory is off.
+    /// </summary>
+    private async Task<(Guid CostAccountId, List<KeyValuePair<Guid, decimal>> Lines)> ResolveCostOfSalesAsync(
+        Company company, string voucherType, IReadOnlyCollection<Guid> voucherIds)
+    {
+        if (!company.EnablePerpetualInventory) return (Guid.Empty, []);
+
+        var ids = voucherIds.ToList();
+        var entries = await _sleRepository.GetListAsync(s =>
+            s.VoucherType == voucherType && s.VoucherId != null && ids.Contains(s.VoucherId.Value) && !s.IsCancelled);
+
+        var stock = new Dictionary<Guid, decimal>();
+        foreach (var warehouse in entries.GroupBy(s => s.WarehouseId))
+        {
+            var value = warehouse.Sum(s => s.StockValueDifference);
+            if (value == 0m) continue;
+            var accountId = await _warehouseAccountService.ResolveStockAccountAsync(warehouse.Key, company.Id);
+            stock[accountId] = stock.GetValueOrDefault(accountId) + value;
+        }
+
+        var lines = stock.Where(s => s.Value != 0m).ToList();
+        if (lines.Count == 0) return (Guid.Empty, lines);
+
+        var costAccountId = company.DefaultExpenseAccountId
+            ?? throw new BusinessException(MyERPDomainErrorCodes.DefaultAccountNotConfigured)
+                .WithData("reason", "No expense account configured. Set Default Expense Account in Company settings.");
+        return (costAccountId, lines);
     }
 
     /// <summary>

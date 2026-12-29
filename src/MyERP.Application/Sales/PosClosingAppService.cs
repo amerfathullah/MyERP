@@ -185,7 +185,7 @@ public class PosClosingAppService : ApplicationService, IPosClosingAppService
         if (exception is not BusinessException business)
             return L["PosClosingUnexpectedFailure"];
 
-        if ((business.Data["detail"] ?? business.Data["reason"]) is string detail)
+        if ((business.Data["detail"] ?? business.Data["reason"] ?? business.Data["message"]) is string detail)
             return detail;
 
         var message = business.Code == null ? L["PosClosingUnexpectedFailure"].Value : L[business.Code].Value;

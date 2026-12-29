@@ -21,7 +21,7 @@ namespace MyERP.Sales.DomainServices;
 /// Closes and reopens a POS shift (ERPNext pos_closing_entry.py + pos_invoice_merge_log.py).
 ///
 /// Sales of a "POS Invoice" profile have no ledger entries until the shift closes: they are merged into
-/// consolidated Sales Invoices, which post. Sales already posted when they were rung up ("Sales Invoice"
+/// consolidated Sales Invoices, which post revenue and cost of sales. Sales already posted when they were rung up ("Sales Invoice"
 /// profiles) are never merged, because that would book their revenue twice. Either way, the cash collected
 /// is booked here, per payment mode, and the POS Opening Entry is closed.
 /// </summary>
@@ -210,6 +210,8 @@ public class PosShiftClosingService : DomainService
 
             // Resolved before anything is written: a missing account is the usual reason a close fails.
             var tenders = await ResolveTendersAsync(entry, opening, sources);
+            await _postingOrchestrator.ValidateCostOfSalesAccountsAsync(
+                entry.CompanyId, InvoiceVoucher, ids.Where(id => !alreadyPosted.Contains(id)).ToList());
 
             var settlements = new List<Settlement>();
             foreach (var invoice in sources.Where(i => alreadyPosted.Contains(i.Id)))
@@ -466,6 +468,10 @@ public class PosShiftClosingService : DomainService
                 accountCurrency: consolidated.CurrencyCode,
                 exchangeRate: consolidated.ExchangeRate,
                 loyaltyRedemption: loyaltyRedemption);
+
+            // The goods left when each sale was rung up, so the stock ledger has them under the sales.
+            await _postingOrchestrator.PostCostOfSalesFromLedgerAsync(
+                consolidated, consolidated.InvoiceNumber, consolidated.ProjectId, merged.SourceInvoiceIds);
 
             foreach (var sourceId in merged.SourceInvoiceIds)
             {
