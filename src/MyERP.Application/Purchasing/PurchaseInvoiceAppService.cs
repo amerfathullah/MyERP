@@ -968,7 +968,12 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
 
             if (returnAgainstPi != null)
             {
-                var origItem = returnAgainstPi.Items.FirstOrDefault(oi => oi.ItemId == item.ItemId);
+                var origItem = invoice.IsReturn
+                    ? DomainServices.PurchaseInvoiceReceiptManager.ResolveReturnedInvoiceRow(
+                        returnAgainstPi, item.ItemId, item.PurchaseInvoiceItemId, item.PurchaseReceiptItemId)
+                    : null;
+                added.PurchaseInvoiceItemId = origItem?.Id;
+                origItem ??= returnAgainstPi.Items.FirstOrDefault(oi => oi.ItemId == item.ItemId);
                 if (origItem != null)
                 {
                     if (!added.PurchaseOrderItemId.HasValue)
@@ -1296,6 +1301,10 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
             && input.RejectedWarehouseId != previousHeaderRejectedWarehouseId
             && input.Items.All(i => !i.RejectedWarehouseId.HasValue || i.RejectedWarehouseId == previousHeaderRejectedWarehouseId);
 
+        var updateReturnAgainstPi = invoice.IsReturn && invoice.ReturnAgainstId.HasValue
+            ? await _repository.FindAsync(invoice.ReturnAgainstId.Value)
+            : null;
+
         invoice.ClearItems();
         foreach (var item in input.Items)
         {
@@ -1315,6 +1324,9 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
             added.FromWarehouseId = item.FromWarehouseId;
             added.PurchaseOrderItemId = item.PurchaseOrderItemId;
             added.PurchaseReceiptItemId = item.PurchaseReceiptItemId;
+            if (updateReturnAgainstPi != null)
+                added.PurchaseInvoiceItemId = DomainServices.PurchaseInvoiceReceiptManager.ResolveReturnedInvoiceRow(
+                    updateReturnAgainstPi, item.ItemId, item.PurchaseInvoiceItemId, item.PurchaseReceiptItemId)?.Id;
             added.MaterialRequestItemId = item.MaterialRequestItemId;
             added.SalesInvoiceItemId = item.SalesInvoiceItemId;
             added.DeliveredBySupplier = item.DeliveredBySupplier;
@@ -1339,10 +1351,9 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
         {
             invoice.SetDocumentDiscount(input.AdditionalDiscountPercentage, input.DiscountAmount, input.ApplyDiscountOn);
         }
-        else if (invoice.ReturnAgainstId.HasValue
-                 && await _repository.FindAsync(invoice.ReturnAgainstId.Value) is { } returnAgainstPi)
+        else if (updateReturnAgainstPi != null)
         {
-            invoice.InheritDocumentDiscount(returnAgainstPi);
+            invoice.InheritDocumentDiscount(updateReturnAgainstPi);
         }
 
         await PopulateMissingItemClassificationCodesAsync(invoice);
@@ -2436,6 +2447,10 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
             }
         }
 
+        // Guard: cannot cancel while goods received against this invoice are in stock
+        await LazyServiceProvider.LazyGetRequiredService<DomainServices.PurchaseInvoiceReceiptManager>()
+            .EnsureInvoiceHasNoReceiptsAsync(invoice);
+
         // ERPNext PR #66916: cancelling an internal return PI restores its qty to the returned PI,
         // so guard against pushing net billed qty past the linked inter-company Sales Invoice.
         if (invoice.IsReturn && invoice.ReturnAgainstId.HasValue)
@@ -2953,6 +2968,7 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
             added.ConversionFactor = item.ConversionFactor;
             added.PurchaseOrderItemId = item.PurchaseOrderItemId;
             added.PurchaseReceiptItemId = item.PurchaseReceiptItemId;
+            added.PurchaseInvoiceItemId = item.PurchaseInvoiceItemId;
             added.SalesInvoiceItemId = item.SalesInvoiceItemId;
             added.TaxCategoryId = item.TaxCategoryId;
             added.ClassificationCode = item.ClassificationCode;
@@ -3075,7 +3091,8 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
             var prReturns = returnReceipts.Where(r => r.ReturnAgainstId == pr.Id).ToList();
             foreach (var item in pr.Items)
             {
-                if (item.IsClosed) continue;
+                // Closed, or received against an invoice that already bills it
+                if (item.IsClosed || item.PurchaseInvoiceItemId.HasValue) continue;
                 var origFactor = item.ConversionFactor > 0 ? item.ConversionFactor : 1m;
                 var returnedInOrigUom = prReturns
                     .SelectMany(r => r.Items)
@@ -3209,7 +3226,8 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
             var prReturns = returnReceipts.Where(r => r.ReturnAgainstId == pr.Id).ToList();
             foreach (var item in pr.Items)
             {
-                if (item.IsClosed) continue;
+                // Closed, or received against an invoice that already bills it
+                if (item.IsClosed || item.PurchaseInvoiceItemId.HasValue) continue;
                 var origFactor = item.ConversionFactor > 0 ? item.ConversionFactor : 1m;
                 var returnedInOrigUom = prReturns
                     .SelectMany(r => r.Items)

@@ -295,22 +295,20 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
         if (poConnections.Any())
             refGroup.Items.Add(new ConnectionItemDto { DocumentType = "Purchase Order", Count = poConnections.Count, Route = "/purchasing/orders", Documents = poConnections });
 
-        // Linked Purchase Receipts (via PI items referencing PR items)
+        // Linked Purchase Receipts: the ones this invoice bills, and the ones made from it
         var prIds = pi.Items.Where(i => i.PurchaseReceiptItemId.HasValue)
             .Select(i => i.PurchaseReceiptItemId!.Value).Distinct().ToList();
-        var prConnections = new List<ConnectionDocumentDto>();
-        if (prIds.Any())
-        {
-            var prRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<PurchaseReceipt, Guid>>();
-            var prQuery = await prRepo.GetQueryableAsync();
-            prConnections = prQuery
-                .Where(pr => pr.Items.Any(i => prIds.Contains(i.Id)))
-                .Select(pr => new ConnectionDocumentDto
-                {
-                    Id = pr.Id, DocumentNumber = pr.ReceiptNumber, Status = pr.Status.ToString(),
-                    Date = pr.PostingDate, Route = "/purchasing/receipts/" + pr.Id
-                }).ToList();
-        }
+        var piItemIds = pi.Items.Select(i => i.Id).ToList();
+        var prRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<PurchaseReceipt, Guid>>();
+        var prQuery = await prRepo.GetQueryableAsync();
+        var prConnections = prQuery
+            .Where(pr => pr.Items.Any(i => prIds.Contains(i.Id)
+                || (i.PurchaseInvoiceItemId.HasValue && piItemIds.Contains(i.PurchaseInvoiceItemId.Value))))
+            .Select(pr => new ConnectionDocumentDto
+            {
+                Id = pr.Id, DocumentNumber = pr.ReceiptNumber, Status = pr.Status.ToString(),
+                Date = pr.PostingDate, Route = "/purchasing/receipts/" + pr.Id
+            }).ToList();
         if (prConnections.Any())
             refGroup.Items.Add(new ConnectionItemDto { DocumentType = "Purchase Receipt", Count = prConnections.Count, Route = "/purchasing/receipts", Documents = prConnections });
 
@@ -721,13 +719,16 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
                 });
         }
 
-        // Linked Purchase Invoices (via PI items referencing this PR's items) — reverse of the
-        // lookup GetPurchaseInvoiceConnectionsAsync already does the other way around.
+        // Linked Purchase Invoices: the ones billing this receipt, and the ones it was made from —
+        // reverse of the lookup GetPurchaseInvoiceConnectionsAsync does the other way around.
         var prItemIds = pr.Items.Select(i => i.Id).ToList();
+        var receivedPiItemIds = pr.Items.Where(i => i.PurchaseInvoiceItemId.HasValue)
+            .Select(i => i.PurchaseInvoiceItemId!.Value).Distinct().ToList();
         var piRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<PurchaseInvoice, Guid>>();
         var piQuery = await piRepo.GetQueryableAsync();
         var invoices = piQuery
-            .Where(pi => pi.Items.Any(i => i.PurchaseReceiptItemId.HasValue && prItemIds.Contains(i.PurchaseReceiptItemId.Value)))
+            .Where(pi => pi.Items.Any(i => receivedPiItemIds.Contains(i.Id)
+                || (i.PurchaseReceiptItemId.HasValue && prItemIds.Contains(i.PurchaseReceiptItemId.Value))))
             .Select(pi => new { pi.Id, pi.InvoiceNumber, pi.Status, pi.GrandTotal, pi.ExchangeRate, pi.IssueDate })
             .ToList()
             .Select(pi => new ConnectionDocumentDto

@@ -158,8 +158,9 @@ export class PurchaseInvoiceDetailComponent implements OnInit, OnDestroy {
       if (canCreateIcSi && canCreateSalesInvoice) {
         actions.push({ name: 'createSalesInvoice', label: '::MakeSalesInvoice', icon: 'file-invoice', color: 'info' });
       }
-      // Per ERPNext #59367: Purchase Receipt if perReceived < 100 and !updateStock
-      if ((this.invoice as any).perReceived < 100 && !(this.invoice as any).updateStock && canCreatePurchaseReceipt) {
+      // Per ERPNext #59367: Purchase Receipt while goods are still to arrive and the invoice moves no stock itself
+      if ((this.invoice.perReceived ?? 100) < 100 && !this.invoice.updateStock && !this.invoice.isReturn
+        && !this.invoice.isDebitNote && canCreatePurchaseReceipt) {
         actions.push({ name: 'createReceipt', label: '::CreatePurchaseReceipt', icon: 'truck-ramp-box', color: 'info' });
       }
       // Per ERPNext #59367: Landed Cost Voucher if updateStock

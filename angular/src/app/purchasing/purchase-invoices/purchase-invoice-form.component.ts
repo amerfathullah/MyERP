@@ -316,7 +316,7 @@ export class PurchaseInvoiceFormComponent implements OnInit {
             this.selectedTaxRules.set([]);
           }
           (source.items ?? []).forEach((item: any) => {
-            if (item) this.addItemRow({ ...item, quantity: -(item.quantity ?? 0) });
+            if (item) this.addItemRow({ ...item, quantity: -(item.quantity ?? 0), purchaseInvoiceItemId: item.id });
           });
           this.loadDiscount(source);
           this.recalculate();
@@ -342,6 +342,7 @@ export class PurchaseInvoiceFormComponent implements OnInit {
       uom: [item?.uom ?? 'EA'],
       purchaseOrderItemId: [item?.purchaseOrderItemId ?? null],
       purchaseReceiptItemId: [item?.purchaseReceiptItemId ?? null],
+      purchaseInvoiceItemId: [item?.purchaseInvoiceItemId ?? null],
       classificationCode: [item?.classificationCode ?? ''],
       enableDeferred: [!!item?.enableDeferredExpense],
       deferredAccountId: [item?.deferredExpenseAccountId ?? ''],
@@ -614,6 +615,7 @@ export class PurchaseInvoiceFormComponent implements OnInit {
         uom: item.uom ?? 'Unit',
         purchaseOrderItemId: item.purchaseOrderItemId || undefined,
         purchaseReceiptItemId: item.purchaseReceiptItemId || undefined,
+        purchaseInvoiceItemId: item.purchaseInvoiceItemId || undefined,
         classificationCode: item.classificationCode || undefined,
         enableDeferredExpense: !!item.enableDeferred,
         deferredExpenseAccountId: item.enableDeferred && item.deferredAccountId ? item.deferredAccountId : undefined,

@@ -286,6 +286,20 @@ describe('PurchaseInvoiceDetailComponent', () => {
       expect(routerMock.navigate).toHaveBeenCalledWith(['/purchasing/receipts', 'pr-1']);
     });
 
+    it('offers a Purchase Receipt only while goods are still to arrive', () => {
+      const { comp } = createComponent();
+      const offers = (invoice: object) => {
+        comp.invoice = { id: 'pi-1', status: 'Posted', perReceived: 40, updateStock: false, ...invoice } as any;
+        return comp.workflowActions.some(a => a.name === 'createReceipt');
+      };
+
+      expect(offers({})).toBe(true);
+      expect(offers({ perReceived: 100 })).toBe(false);
+      expect(offers({ updateStock: true })).toBe(false);
+      expect(offers({ isReturn: true, perReceived: 0 })).toBe(false);
+      expect(offers({ isDebitNote: true, perReceived: 0 })).toBe(false);
+    });
+
     it('shows createSalesInvoice for internal supplier without link and creates SI via PurchaseInvoiceService', () => {
       const { comp, piServiceMock, routerMock, toasterMock } = createComponent();
       comp.invoice = { id: 'pi-1', status: 'Posted', isReturn: false, isInternalSupplier: true, interCompanyInvoiceId: null } as any;

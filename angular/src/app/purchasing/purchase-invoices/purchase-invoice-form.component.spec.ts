@@ -474,7 +474,7 @@ describe('PurchaseInvoice form DTO mapping', () => {
                   currencyCode: 'USD',
                   exchangeRate: 4.4,
                   taxAmount: 0,
-                  items: [{ itemId: 'itm-1', description: 'Raw', quantity: 3, unitPrice: 50, taxAmount: 0 }],
+                  items: [{ id: 'pii-1', itemId: 'itm-1', description: 'Raw', quantity: 3, unitPrice: 50, taxAmount: 0 }],
                 })),
               },
             },
@@ -503,6 +503,7 @@ describe('PurchaseInvoice form DTO mapping', () => {
 
       const retComp = buildComp({ returnAgainst: 'pi-orig' });
       expect(retComp.form.get('originalInvoiceNumber')?.value).toBe('PINV-2026-005');
+      expect(retComp.items.at(0).get('purchaseInvoiceItemId')?.value).toBe('pii-1');
       expect(retComp.form.get('originalInvoiceUuid')?.value).toBe('UUID-PI-005');
       expect(retComp.form.get('exchangeRate')?.value).toBe(4.4);
       expect(retComp.isMultiCurrency()).toBe(true);

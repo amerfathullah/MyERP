@@ -139,6 +139,7 @@ public static class MyERPDomainErrorCodes
     public const string OverDelivery = "MyERP:08005";
     public const string OverReceipt = "MyERP:08006";
     public const string OverBilling = "MyERP:08007";
+    public const string OverReceiptAgainstInvoice = "MyERP:08023";
     public const string CannotSellFromSampleRetentionWarehouse = "MyERP:08013";
     public const string CannotConsumeFromSampleRetentionWarehouse = "MyERP:08017";
     public const string ReturnPartyMismatch = "MyERP:08014";

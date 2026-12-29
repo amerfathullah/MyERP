@@ -57,6 +57,10 @@ public class PurchaseReceiptItemDto
     public bool IsClosed { get; set; }
     public Guid? PurchaseOrderItemId { get; set; }
     public Guid? MaterialRequestItemId { get; set; }
+    /// <summary>Invoice row these goods were billed on, when the invoice came first.</summary>
+    public Guid? PurchaseInvoiceItemId { get; set; }
+    /// <summary>Receipt row being sent back, on a return.</summary>
+    public Guid? PurchaseReceiptItemId { get; set; }
 
     /// <summary>Item-level target warehouse override; null means the receipt's own warehouse.</summary>
     public Guid? WarehouseId { get; set; }
@@ -94,6 +98,10 @@ public class CreatePurchaseReceiptItemDto
     public decimal? ConversionFactor { get; set; }
     public Guid? PurchaseOrderItemId { get; set; }
     public Guid? MaterialRequestItemId { get; set; }
+    /// <summary>Invoice row these goods were billed on, when the invoice came first.</summary>
+    public Guid? PurchaseInvoiceItemId { get; set; }
+    /// <summary>Receipt row being sent back, on a return.</summary>
+    public Guid? PurchaseReceiptItemId { get; set; }
 
     /// <summary>
     /// Item-level target warehouse. Null falls back to the receipt's warehouse. Set by putaway

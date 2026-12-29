@@ -101,4 +101,50 @@ describe('PurchaseReceiptFormComponent', () => {
     expect(poComp.items.length).toBe(1);
     expect(poComp.items.at(0).get('quantity')?.value).toBe(4);
   });
+
+  it('keeps the invoice row link on edit and names the returned receipt row on a return', () => {
+    const receipt = {
+      id: 'pr-1',
+      companyId: 'comp-1',
+      supplierId: 'sup-1',
+      warehouseId: 'wh-1',
+      postingDate: '2026-12-01',
+      items: [{ id: 'pri-1', itemId: 'itm-1', description: 'Raw', quantity: 4, receivedQty: 4, unitPrice: 25, uom: 'Kg', purchaseInvoiceItemId: 'pii-1' }],
+    };
+    const save = (id: string | null, queryParams: Record<string, string>) => {
+      const prService = {
+        get: vi.fn().mockReturnValue(of(receipt)),
+        create: vi.fn().mockReturnValue(of({})),
+        update: vi.fn().mockReturnValue(of({})),
+      };
+      const injector = Injector.create({
+        providers: [
+          { provide: FormBuilder, useValue: new FormBuilder() },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => id }, queryParams } } },
+          { provide: PurchaseReceiptService, useValue: prService },
+          { provide: ToasterService, useValue: { error: vi.fn(), success: vi.fn(), info: vi.fn() } },
+          { provide: SupplierService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1', currentCurrency: () => 'MYR' } },
+          { provide: PurchaseOrderService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+        ],
+      });
+      const comp = runInInjectionContext(injector, () => new PurchaseReceiptFormComponent());
+      comp.ngOnInit();
+      comp.save();
+      return prService;
+    };
+
+    const edited = save('pr-1', {}).update.mock.calls[0][1].items[0];
+    expect(edited.purchaseInvoiceItemId).toBe('pii-1');
+    expect(edited.purchaseReceiptItemId).toBeUndefined();
+
+    const returned = save(null, { returnAgainst: 'pr-1' }).create.mock.calls[0][0].items[0];
+    expect(returned.quantity).toBe(-4);
+    expect(returned.purchaseReceiptItemId).toBe('pri-1');
+    expect(returned.purchaseInvoiceItemId).toBeUndefined();
+  });
 });

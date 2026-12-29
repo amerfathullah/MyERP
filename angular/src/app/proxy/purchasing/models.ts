@@ -11,6 +11,7 @@ import type { SubcontractingReceiptStatus } from './subcontracting-receipt-statu
 
 export interface BilledItemToBeReceivedRowDto {
   purchaseInvoiceId?: string;
+  purchaseInvoiceItemId?: string;
   invoiceNumber?: string;
   postingDate?: string;
   supplierId?: string;
@@ -22,6 +23,7 @@ export interface BilledItemToBeReceivedRowDto {
   uom?: string;
   invoicedQty?: number;
   receivedQty?: number;
+  returnedQty?: number;
   pendingQty?: number;
   rate?: number;
   amount?: number;
@@ -132,6 +134,7 @@ export interface CreatePurchaseInvoiceItemDto {
   serviceStopDate?: string | null;
   purchaseOrderItemId?: string | null;
   purchaseReceiptItemId?: string | null;
+  purchaseInvoiceItemId?: string | null;
   materialRequestItemId?: string | null;
   salesInvoiceItemId?: string | null;
   fromWarehouseId?: string | null;
@@ -211,6 +214,8 @@ export interface CreatePurchaseReceiptItemDto {
   conversionFactor?: number | null;
   purchaseOrderItemId?: string | null;
   materialRequestItemId?: string | null;
+  purchaseInvoiceItemId?: string | null;
+  purchaseReceiptItemId?: string | null;
   warehouseId?: string | null;
   fromWarehouseId?: string | null;
   receivedQty?: number;
@@ -810,6 +815,7 @@ export interface PurchaseInvoiceDto extends EntityDto<string> {
   isInternalSupplier?: boolean;
   canCreateInterCompanySalesInvoice?: boolean;
   updateStock?: boolean;
+  perReceived?: number;
   warehouseId?: string | null;
   rejectedWarehouseId?: string | null;
   billsRejectedQuantity?: boolean;
@@ -833,6 +839,7 @@ export interface PurchaseInvoiceItemDto {
   lineTotal?: number;
   purchaseOrderItemId?: string | null;
   purchaseReceiptItemId?: string | null;
+  purchaseInvoiceItemId?: string | null;
   materialRequestItemId?: string | null;
   salesInvoiceItemId?: string | null;
   fromWarehouseId?: string | null;
@@ -1116,6 +1123,8 @@ export interface PurchaseReceiptItemDto {
   isClosed?: boolean;
   purchaseOrderItemId?: string | null;
   materialRequestItemId?: string | null;
+  purchaseInvoiceItemId?: string | null;
+  purchaseReceiptItemId?: string | null;
   warehouseId?: string | null;
   fromWarehouseId?: string | null;
   fromWarehouseName?: string | null;

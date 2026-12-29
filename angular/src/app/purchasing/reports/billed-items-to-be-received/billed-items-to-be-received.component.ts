@@ -138,6 +138,7 @@ import { formatLocalDate } from '../../../shared/utils/date-defaults.util';
                     <th>{{ '::UOM' | abpLocalization }}</th>
                     <th class="text-end">{{ '::InvoicedQty' | abpLocalization }}</th>
                     <th class="text-end">{{ '::ReceivedQty' | abpLocalization }}</th>
+                    <th class="text-end">{{ '::ReturnedQty' | abpLocalization }}</th>
                     <th class="text-end">{{ '::PendingQty' | abpLocalization }}</th>
                     <th class="text-end">{{ '::Rate' | abpLocalization }}</th>
                     <th class="text-end">{{ '::Amount' | abpLocalization }}</th>
@@ -146,7 +147,7 @@ import { formatLocalDate } from '../../../shared/utils/date-defaults.util';
                   </tr>
                 </thead>
                 <tbody>
-                  @for (row of filteredRows(); track row.purchaseInvoiceId + '-' + row.itemId) {
+                  @for (row of filteredRows(); track row.purchaseInvoiceItemId) {
                     <tr>
                       <td class="fw-semibold text-primary">{{ row.invoiceNumber }}</td>
                       <td>{{ row.postingDate | date: 'mediumDate' }}</td>
@@ -160,6 +161,7 @@ import { formatLocalDate } from '../../../shared/utils/date-defaults.util';
                       <td>{{ row.uom }}</td>
                       <td class="text-end">{{ row.invoicedQty | number: '1.2-2' }}</td>
                       <td class="text-end text-success">{{ row.receivedQty | number: '1.2-2' }}</td>
+                      <td class="text-end">{{ row.returnedQty | number: '1.2-2' }}</td>
                       <td class="text-end fw-semibold text-warning">{{ row.pendingQty | number: '1.2-2' }}</td>
                       <td class="text-end">{{ row.rate | number: '1.2-2' }}</td>
                       <td class="text-end">{{ row.amount | number: '1.2-2' }}</td>
@@ -173,6 +175,7 @@ import { formatLocalDate } from '../../../shared/utils/date-defaults.util';
                     <td colspan="5">{{ '::Total' | abpLocalization }}</td>
                     <td class="text-end">{{ sumInvoicedQty() | number: '1.2-2' }}</td>
                     <td class="text-end text-success">{{ sumReceivedQty() | number: '1.2-2' }}</td>
+                    <td class="text-end">{{ sumReturnedQty() | number: '1.2-2' }}</td>
                     <td class="text-end text-warning">{{ sumPendingQty() | number: '1.2-2' }}</td>
                     <td></td>
                     <td class="text-end">{{ report()!.totalAmount | number: '1.2-2' }}</td>
@@ -218,6 +221,10 @@ export class BilledItemsToBeReceivedComponent implements OnInit {
 
   sumReceivedQty = computed(() => {
     return this.filteredRows().reduce((acc, r) => acc + (r.receivedQty || 0), 0);
+  });
+
+  sumReturnedQty = computed(() => {
+    return this.filteredRows().reduce((acc, r) => acc + (r.returnedQty || 0), 0);
   });
 
   sumPendingQty = computed(() => {
@@ -273,6 +280,7 @@ export class BilledItemsToBeReceivedComponent implements OnInit {
       UOM: r.uom,
       InvoicedQty: r.invoicedQty,
       ReceivedQty: r.receivedQty,
+      ReturnedQty: r.returnedQty,
       PendingQty: r.pendingQty,
       Rate: r.rate,
       Amount: r.amount,
@@ -293,6 +301,7 @@ export class BilledItemsToBeReceivedComponent implements OnInit {
         'UOM',
         'InvoicedQty',
         'ReceivedQty',
+        'ReturnedQty',
         'PendingQty',
         'Rate',
         'Amount',

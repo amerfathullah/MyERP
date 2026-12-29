@@ -90,6 +90,8 @@ public class PurchaseInvoiceDto : EntityDto<Guid>
 
     /// <summary>When true, stock is received on invoice submit (direct purchase without PR).</summary>
     public bool UpdateStock { get; set; }
+    /// <summary>Share of the invoiced quantity that has arrived (0-100).</summary>
+    public decimal PerReceived { get; set; }
     public Guid? WarehouseId { get; set; }
     public Guid? RejectedWarehouseId { get; set; }
     public bool BillsRejectedQuantity { get; set; }
@@ -116,6 +118,8 @@ public class PurchaseInvoiceItemDto
     public decimal LineTotal { get; set; }
     public Guid? PurchaseOrderItemId { get; set; }
     public Guid? PurchaseReceiptItemId { get; set; }
+    /// <summary>Invoice row being returned, on a return invoice.</summary>
+    public Guid? PurchaseInvoiceItemId { get; set; }
     public Guid? MaterialRequestItemId { get; set; }
     public Guid? SalesInvoiceItemId { get; set; }
     public Guid? FromWarehouseId { get; set; }
@@ -274,6 +278,8 @@ public class CreatePurchaseInvoiceItemDto
     public DateTime? ServiceStopDate { get; set; }
     public Guid? PurchaseOrderItemId { get; set; }
     public Guid? PurchaseReceiptItemId { get; set; }
+    /// <summary>Invoice row being returned, on a return invoice.</summary>
+    public Guid? PurchaseInvoiceItemId { get; set; }
     public Guid? MaterialRequestItemId { get; set; }
     public Guid? SalesInvoiceItemId { get; set; }
     public Guid? FromWarehouseId { get; set; }

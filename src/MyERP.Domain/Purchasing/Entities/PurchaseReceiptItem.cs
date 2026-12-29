@@ -74,6 +74,15 @@ public class PurchaseReceiptItem : CreationAuditedEntity<Guid>
     /// <summary>Link back to the Material Request item being received (ERPNext PR #60208 / commit ba48a9d0ad).</summary>
     public Guid? MaterialRequestItemId { get; set; }
 
+    /// <summary>
+    /// Invoice row these goods were billed on, when the invoice came first (ERPNext purchase_invoice_item).
+    /// Never set on a return: ERPNext links those to the receipt row only.
+    /// </summary>
+    public Guid? PurchaseInvoiceItemId { get; set; }
+
+    /// <summary>Receipt row being sent back, on a return (ERPNext purchase_receipt_item).</summary>
+    public Guid? PurchaseReceiptItemId { get; set; }
+
     /// <summary>Source warehouse for internal transfer receipts. Must differ from target warehouse.</summary>
     public Guid? FromWarehouseId { get; set; }
 

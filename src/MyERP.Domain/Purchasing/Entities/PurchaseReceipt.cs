@@ -165,7 +165,9 @@ public class PurchaseReceipt : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAc
         decimal receivedQty = 0,
         Guid? fromWarehouseId = null,
         Guid? materialRequestItemId = null,
-        bool returnQtyFromRejectedWarehouse = false)
+        bool returnQtyFromRejectedWarehouse = false,
+        Guid? purchaseInvoiceItemId = null,
+        Guid? purchaseReceiptItemId = null)
     {
         if (Status != DocumentStatus.Draft)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
@@ -185,6 +187,8 @@ public class PurchaseReceipt : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAc
             RejectedWarehouseId = rejectedWarehouseId,
             ReturnQtyFromRejectedWarehouse = returnQtyFromRejectedWarehouse,
             ReceivedQty = receivedQty,
+            PurchaseInvoiceItemId = IsReturn ? null : purchaseInvoiceItemId,
+            PurchaseReceiptItemId = IsReturn ? purchaseReceiptItemId : null,
         };
         item.SetReceivedQty();
         item.Idx = _items.Count;

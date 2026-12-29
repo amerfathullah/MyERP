@@ -431,7 +431,8 @@ public class PurchaseReceiptManager : DomainService
 
     /// <summary>
     /// Validates that items are not duplicated when AllowMultipleItems is disabled in Buying Settings.
-    /// Per ERPNext: rows from different purchase orders do not count as duplicates.
+    /// Per ERPNext: rows from different purchase orders do not count as duplicates, nor do rows
+    /// receiving different rows of a purchase invoice.
     /// </summary>
     public void ValidateDuplicateItems(PurchaseReceipt receipt, bool allowMultipleItems)
     {
@@ -439,7 +440,7 @@ public class PurchaseReceiptManager : DomainService
             return;
 
         var duplicates = receipt.Items
-            .GroupBy(i => (i.ItemId, i.PurchaseOrderItemId))
+            .GroupBy(i => (i.ItemId, i.PurchaseOrderItemId, i.PurchaseInvoiceItemId))
             .Any(g => g.Count() > 1);
 
         if (duplicates)

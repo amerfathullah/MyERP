@@ -350,11 +350,14 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
             var mrItemId = item.MaterialRequestItemId;
             var fromWarehouseId = item.FromWarehouseId;
             var rejectedWarehouseId = item.RejectedWarehouseId;
+            Guid? returnedReceiptRowId = null;
             if (returnAgainstPr != null)
             {
-                var origItem = returnAgainstPr.Items.FirstOrDefault(oi => oi.ItemId == item.ItemId);
+                var origItem = DomainServices.PurchaseInvoiceReceiptManager
+                    .ResolveReturnedReceiptRow(returnAgainstPr, item.ItemId, item.PurchaseReceiptItemId);
                 if (origItem != null)
                 {
+                    returnedReceiptRowId = origItem.Id;
                     poItemId ??= origItem.PurchaseOrderItemId;
                     mrItemId ??= origItem.MaterialRequestItemId;
                     fromWarehouseId ??= origItem.FromWarehouseId;
@@ -376,7 +379,9 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
                 item.ReceivedQty,
                 fromWarehouseId,
                 mrItemId,
-                item.ReturnQtyFromRejectedWarehouse);
+                item.ReturnQtyFromRejectedWarehouse,
+                item.PurchaseInvoiceItemId,
+                returnedReceiptRowId);
 
             if (item.ConversionFactor.HasValue && item.ConversionFactor.Value > 0)
             {
@@ -402,6 +407,10 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
         var allowMultiple = await SettingProvider.IsTrueAsync(MyERP.Settings.MyERPSettings.Buying.AllowMultipleItems);
         var prManagerCreate = LazyServiceProvider.LazyGetRequiredService<MyERP.Purchasing.DomainServices.PurchaseReceiptManager>();
         prManagerCreate.ValidateDuplicateItems(receipt, allowMultiple);
+
+        if (DomainServices.PurchaseInvoiceReceiptManager.HasInvoiceLinks(receipt))
+            await LazyServiceProvider.LazyGetRequiredService<DomainServices.PurchaseInvoiceReceiptManager>()
+                .ValidateInvoiceLinksAsync(receipt);
 
         if (receipt.IsReturn && returnAgainstPr != null)
         {
@@ -587,11 +596,14 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
             var mrItemId = item.MaterialRequestItemId;
             var fromWarehouseId = item.FromWarehouseId;
             var rejectedWarehouseId = item.RejectedWarehouseId;
+            Guid? returnedReceiptRowId = null;
             if (updateReturnAgainstPr != null)
             {
-                var origItem = updateReturnAgainstPr.Items.FirstOrDefault(oi => oi.ItemId == item.ItemId);
+                var origItem = DomainServices.PurchaseInvoiceReceiptManager
+                    .ResolveReturnedReceiptRow(updateReturnAgainstPr, item.ItemId, item.PurchaseReceiptItemId);
                 if (origItem != null)
                 {
+                    returnedReceiptRowId = origItem.Id;
                     poItemId ??= origItem.PurchaseOrderItemId;
                     mrItemId ??= origItem.MaterialRequestItemId;
                     fromWarehouseId ??= origItem.FromWarehouseId;
@@ -617,7 +629,9 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
                 item.ReceivedQty,
                 fromWarehouseId: fromWarehouseId,
                 materialRequestItemId: mrItemId,
-                returnQtyFromRejectedWarehouse: item.ReturnQtyFromRejectedWarehouse);
+                returnQtyFromRejectedWarehouse: item.ReturnQtyFromRejectedWarehouse,
+                purchaseInvoiceItemId: item.PurchaseInvoiceItemId,
+                purchaseReceiptItemId: returnedReceiptRowId);
 
             if (item.ConversionFactor.HasValue && item.ConversionFactor.Value > 0)
             {
@@ -642,6 +656,10 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
         var allowMultipleUpdate = await SettingProvider.IsTrueAsync(MyERP.Settings.MyERPSettings.Buying.AllowMultipleItems);
         var prManagerUpdate = LazyServiceProvider.LazyGetRequiredService<MyERP.Purchasing.DomainServices.PurchaseReceiptManager>();
         prManagerUpdate.ValidateDuplicateItems(receipt, allowMultipleUpdate);
+
+        if (DomainServices.PurchaseInvoiceReceiptManager.HasInvoiceLinks(receipt))
+            await LazyServiceProvider.LazyGetRequiredService<DomainServices.PurchaseInvoiceReceiptManager>()
+                .ValidateInvoiceLinksAsync(receipt);
 
         if (receipt.IsReturn && receipt.ReturnAgainstId.HasValue)
         {
@@ -682,6 +700,17 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
         // Temporal ordering + over-receipt (respecting Company.OverDeliveryReceiptAllowance) + PO status validation
         var companyForAllowance = await _companyRepository.FindAsync(receipt.CompanyId);
         await prManager.ValidateAgainstPurchaseOrderAsync(receipt, companyForAllowance?.OverDeliveryReceiptAllowance ?? 0m);
+
+        // Goods billed before they arrived: link still valid, and not more than was invoiced
+        var receivesInvoicedGoods = DomainServices.PurchaseInvoiceReceiptManager.HasInvoiceLinks(receipt);
+        if (receivesInvoicedGoods)
+        {
+            var invoiceReceiptManager = LazyServiceProvider
+                .LazyGetRequiredService<DomainServices.PurchaseInvoiceReceiptManager>();
+            await invoiceReceiptManager.ValidateInvoiceLinksAsync(receipt);
+            await invoiceReceiptManager.ValidateNotOverReceivedAsync(
+                receipt, companyForAllowance?.OverDeliveryReceiptAllowance ?? 0m);
+        }
 
         // Asset return blocking (submitted assets on original doc)
         var assetRepo = LazyServiceProvider
@@ -1119,6 +1148,13 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
         // Update Material Request fulfillment tracking for received items (ERPNext PR #60208)
         await UpdateMaterialRequestReceivedQtyAsync(receipt, isReversal: receipt.IsReturn);
 
+        if (receivesInvoicedGoods)
+        {
+            DomainServices.PurchaseInvoiceReceiptManager.MarkBilledByInvoice(receipt);
+            await LazyServiceProvider.LazyGetRequiredService<DomainServices.PurchaseInvoiceReceiptManager>()
+                .UpdateInvoiceReceivedQtyAsync(receipt);
+        }
+
         await _repository.UpdateAsync(receipt, autoSave: true);
 
         // Auto-evaluate supplier scorecard after goods receipt
@@ -1234,6 +1270,11 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
                 .WithData("documentType", "Purchase Receipt")
                 .WithData("dependent", "Purchase Invoice");
         }
+
+        // Guard: cannot cancel while a submitted return sends part of this receipt back
+        if (!receipt.IsReturn)
+            await LazyServiceProvider.LazyGetRequiredService<DomainServices.PurchaseInvoiceReceiptManager>()
+                .EnsureReceiptHasNoReturnsAsync(receipt);
 
         // Guard: cannot cancel if a submitted Landed Cost Voucher references this receipt
         var lcvRepo = LazyServiceProvider.LazyGetService<IRepository<Inventory.Entities.LandedCostVoucher, Guid>>();
@@ -1482,6 +1523,10 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
         // Reverse Material Request fulfillment tracking for received items (ERPNext PR #60208)
         await UpdateMaterialRequestReceivedQtyAsync(receipt, isReversal: !receipt.IsReturn);
 
+        if (DomainServices.PurchaseInvoiceReceiptManager.HasInvoiceLinks(receipt))
+            await LazyServiceProvider.LazyGetRequiredService<DomainServices.PurchaseInvoiceReceiptManager>()
+                .UpdateInvoiceReceivedQtyAsync(receipt);
+
         await _repository.UpdateAsync(receipt, autoSave: true);
 
         // Audit trail
@@ -1538,7 +1583,9 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
                 receivedQty: item.ReceivedQty,
                 fromWarehouseId: item.FromWarehouseId,
                 materialRequestItemId: item.MaterialRequestItemId,
-                returnQtyFromRejectedWarehouse: item.ReturnQtyFromRejectedWarehouse);
+                returnQtyFromRejectedWarehouse: item.ReturnQtyFromRejectedWarehouse,
+                purchaseInvoiceItemId: item.PurchaseInvoiceItemId,
+                purchaseReceiptItemId: item.PurchaseReceiptItemId);
             var added = amended.Items[^1];
             added.StockUom = item.StockUom;
             added.ConversionFactor = item.ConversionFactor;

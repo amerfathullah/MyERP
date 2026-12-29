@@ -252,6 +252,8 @@ export class PurchaseReceiptFormComponent implements OnInit {
         unitPrice: [row.unitPrice ?? 0, [Validators.required, Validators.min(0)]],
         uom: [row.uom ?? 'EA'],
         purchaseOrderItemId: [row.purchaseOrderItemId ?? null],
+        purchaseInvoiceItemId: [row.purchaseInvoiceItemId ?? null],
+        purchaseReceiptItemId: [row.purchaseReceiptItemId ?? null],
       });
       this.setupQtyAutoDerivation(itemGroup);
       this.items.push(itemGroup);
@@ -346,6 +348,8 @@ export class PurchaseReceiptFormComponent implements OnInit {
             unitPrice: [item.unitPrice ?? 0, [Validators.required, Validators.min(0)]],
             uom: [item.uom ?? 'EA'],
             purchaseOrderItemId: [item.purchaseOrderItemId ?? null],
+            purchaseInvoiceItemId: [item.purchaseInvoiceItemId ?? null],
+            purchaseReceiptItemId: [item.purchaseReceiptItemId ?? null],
           });
           this.setupQtyAutoDerivation(itemGroup);
           this.items.push(itemGroup);
@@ -386,6 +390,8 @@ export class PurchaseReceiptFormComponent implements OnInit {
             unitPrice: [mapped.unitPrice ?? 0, [Validators.required, Validators.min(0)]],
             uom: [mapped.uom ?? 'EA'],
             purchaseOrderItemId: [mapped.purchaseOrderItemId ?? null],
+            purchaseInvoiceItemId: [mapped.purchaseInvoiceItemId ?? null],
+            purchaseReceiptItemId: [mapped.purchaseReceiptItemId ?? null],
           });
           this.items.push(itemGroup);
         });
@@ -425,6 +431,7 @@ export class PurchaseReceiptFormComponent implements OnInit {
             unitPrice: item.unitPrice ?? 0,
             uom: item.uom ?? 'EA',
             purchaseOrderItemId: item.purchaseOrderItemId ?? null,
+            purchaseReceiptItemId: item.id ?? null,
           };
         });
     }
@@ -446,6 +453,7 @@ export class PurchaseReceiptFormComponent implements OnInit {
         unitPrice: item.unitPrice ?? 0,
         uom: item.uom ?? 'EA',
         purchaseOrderItemId: item.purchaseOrderItemId ?? null,
+        purchaseReceiptItemId: item.id ?? null,
       };
     });
   }
@@ -464,6 +472,8 @@ export class PurchaseReceiptFormComponent implements OnInit {
       items: (raw.items ?? []).map((item: any) => ({
         ...item,
         purchaseOrderItemId: item.purchaseOrderItemId || undefined,
+        purchaseInvoiceItemId: item.purchaseInvoiceItemId || undefined,
+        purchaseReceiptItemId: item.purchaseReceiptItemId || undefined,
         warehouseId: item.warehouseId || null,
         rejectedWarehouseId: item.rejectedWarehouseId || null,
         receivedQty: Number(item.receivedQty) || (Number(item.quantity) + (Number(item.rejectedQty) || 0)),

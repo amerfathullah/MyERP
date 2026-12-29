@@ -67,6 +67,15 @@ public class PurchaseInvoiceItem : CreationAuditedEntity<Guid>
     /// <summary>Link to Purchase Receipt item (for receipt-to-bill traceability).</summary>
     public Guid? PurchaseReceiptItemId { get; set; }
 
+    /// <summary>Invoice row being returned, on a return invoice (ERPNext purchase_invoice_item).</summary>
+    public Guid? PurchaseInvoiceItemId { get; set; }
+
+    /// <summary>
+    /// Quantity that needs no further receipt. A row billed from a receipt arrived with it, which ERPNext
+    /// records by copying the receipt's qty into received_qty when it makes the invoice.
+    /// </summary>
+    public decimal ArrivedQty => PurchaseReceiptItemId.HasValue ? Math.Max(ReceivedQty, Quantity) : ReceivedQty;
+
     /// <summary>Link to Material Request item (for receipt tracking when UpdateStock=true per ERPNext PR #60208 / commit ba48a9d0ad).</summary>
     public Guid? MaterialRequestItemId { get; set; }
 

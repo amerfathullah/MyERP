@@ -143,7 +143,7 @@ public class PurchaseInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAc
             if (_items.Count == 0) return 0m;
             var totalQty = _items.Sum(i => i.Quantity);
             if (totalQty <= 0) return 0m;
-            var receivedQty = _items.Sum(i => Math.Min(Math.Max(0, i.ReceivedQty), i.Quantity));
+            var receivedQty = _items.Sum(i => Math.Min(Math.Max(0, i.ArrivedQty), i.Quantity));
             return Math.Round(receivedQty / totalQty * 100m, 2);
         }
     }

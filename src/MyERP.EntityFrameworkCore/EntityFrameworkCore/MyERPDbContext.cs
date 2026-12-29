@@ -1494,6 +1494,7 @@ public class MyERPDbContext :
             b.HasOne<Item>().WithMany().HasForeignKey(x => x.ItemId).IsRequired();
             b.HasIndex(x => x.MaterialRequestItemId);
             b.HasIndex(x => x.SalesInvoiceItemId);
+            b.HasIndex(x => x.PurchaseInvoiceItemId);
         });
 
         // Purchase Receipts
@@ -1533,6 +1534,8 @@ public class MyERPDbContext :
             b.Property(x => x.ReturnQtyFromRejectedWarehouse).HasDefaultValue(false);
             b.HasOne<Item>().WithMany().HasForeignKey(x => x.ItemId).IsRequired();
             b.HasIndex(x => x.MaterialRequestItemId);
+            b.HasIndex(x => x.PurchaseInvoiceItemId);
+            b.HasIndex(x => x.PurchaseReceiptItemId);
         });
 
         // Material Requests

@@ -17,6 +17,7 @@ namespace MyERP.Purchasing;
 public class BilledItemsToBeReceivedAppServiceTests
 {
     private readonly IRepository<PurchaseInvoice, Guid> _invoiceRepo = Substitute.For<IRepository<PurchaseInvoice, Guid>>();
+    private readonly IRepository<PurchaseReceipt, Guid> _receiptRepo = Substitute.For<IRepository<PurchaseReceipt, Guid>>();
     private readonly IRepository<Supplier, Guid> _supplierRepo = Substitute.For<IRepository<Supplier, Guid>>();
     private readonly IRepository<Item, Guid> _itemRepo = Substitute.For<IRepository<Item, Guid>>();
     private readonly IRepository<Company, Guid> _companyRepo = Substitute.For<IRepository<Company, Guid>>();
@@ -50,7 +51,26 @@ public class BilledItemsToBeReceivedAppServiceTests
         {
             MaintainStock = false
         };
+        GivenReceipts();
         _itemRepo.GetQueryableAsync().Returns(Task.FromResult(new List<Item> { _item1, _itemNonStock }.AsQueryable()));
+    }
+
+    private void GivenInvoices(params PurchaseInvoice[] invoices)
+    {
+        _invoiceRepo.WithDetailsAsync(Arg.Any<System.Linq.Expressions.Expression<Func<PurchaseInvoice, object>>[]>())
+            .Returns(Task.FromResult(invoices.AsQueryable()));
+        _invoiceRepo.GetQueryableAsync().Returns(Task.FromResult(invoices.AsQueryable()));
+    }
+
+    private void GivenReceipts(params PurchaseReceipt[] receipts)
+        => _receiptRepo.GetQueryableAsync().Returns(Task.FromResult(receipts.AsQueryable()));
+
+    private PurchaseReceipt ReceiptOf(PurchaseInvoice invoice, decimal qty)
+    {
+        var receipt = new PurchaseReceipt(Guid.NewGuid(), _companyId, invoice.SupplierId, Guid.NewGuid(), "PR-" + invoice.InvoiceNumber, invoice.IssueDate);
+        receipt.AddItem(_itemId1, "Steel Pipe", qty, 50m, 0m, purchaseInvoiceItemId: invoice.Items[0].Id);
+        receipt.Submit();
+        return receipt;
     }
 
     [Fact]
@@ -63,14 +83,12 @@ public class BilledItemsToBeReceivedAppServiceTests
             ExchangeRate = 1m
         };
         inv.AddItem(_itemId1, "Steel Pipe Grade A", 10m, 50m, 0m, "PCS");
-        inv.Items[0].PurchaseReceiptItemId = Guid.NewGuid(); // submit clears the received qty of rows without a receipt
-        inv.Items[0].ReceivedQty = 4m;
         inv.Submit();
+        GivenReceipts(ReceiptOf(inv, 4m));
 
-        _invoiceRepo.WithDetailsAsync(Arg.Any<System.Linq.Expressions.Expression<Func<PurchaseInvoice, object>>[]>())
-            .Returns(Task.FromResult(new List<PurchaseInvoice> { inv }.AsQueryable()));
+        GivenInvoices(inv);
 
-        var appService = new BilledItemsToBeReceivedAppService(_invoiceRepo, _supplierRepo, _itemRepo, _companyRepo);
+        var appService = new BilledItemsToBeReceivedAppService(_invoiceRepo, _receiptRepo, _supplierRepo, _itemRepo, _companyRepo);
 
         // Act
         var result = await appService.GetReportAsync(new GetBilledItemsToBeReceivedInput
@@ -111,14 +129,14 @@ public class BilledItemsToBeReceivedAppServiceTests
         invStock.AddItem(_itemId1, "Steel Pipe", 10m, 50m, 0m);
         invStock.Submit();
 
-        // Invoice fully received (ReceivedQty == Quantity)
+        // Invoice fully received
         var invReceived = new PurchaseInvoice(Guid.NewGuid(), _companyId, _supplierId1, "PINV-FULL", new DateTime(2026, 1, 10))
         {
             UpdateStock = false
         };
-        invReceived.AddItem(_itemId1, "Steel Pipe", 5m, 50m, 0m, receivedQty: 5m);
-        invReceived.Items[0].PurchaseReceiptItemId = Guid.NewGuid();
+        invReceived.AddItem(_itemId1, "Steel Pipe", 5m, 50m, 0m);
         invReceived.Submit();
+        GivenReceipts(ReceiptOf(invReceived, 5m));
 
         // Non-stock item invoice
         var invNonStock = new PurchaseInvoice(Guid.NewGuid(), _companyId, _supplierId1, "PINV-SERVICE", new DateTime(2026, 1, 10))
@@ -128,10 +146,9 @@ public class BilledItemsToBeReceivedAppServiceTests
         invNonStock.AddItem(_itemIdNonStock, "Consulting", 1m, 1000m, 0m);
         invNonStock.Submit();
 
-        _invoiceRepo.WithDetailsAsync(Arg.Any<System.Linq.Expressions.Expression<Func<PurchaseInvoice, object>>[]>())
-            .Returns(Task.FromResult(new List<PurchaseInvoice> { invStock, invReceived, invNonStock }.AsQueryable()));
+        GivenInvoices(invStock, invReceived, invNonStock);
 
-        var appService = new BilledItemsToBeReceivedAppService(_invoiceRepo, _supplierRepo, _itemRepo, _companyRepo);
+        var appService = new BilledItemsToBeReceivedAppService(_invoiceRepo, _receiptRepo, _supplierRepo, _itemRepo, _companyRepo);
 
         // Act
         var result = await appService.GetReportAsync(new GetBilledItemsToBeReceivedInput
@@ -153,7 +170,6 @@ public class BilledItemsToBeReceivedAppServiceTests
             UpdateStock = false
         };
         inv1.AddItem(_itemId1, "Steel Pipe", 10m, 50m, 0m);
-        inv1.Items[0].ReceivedQty = 2m;
         inv1.Submit();
 
         var inv2 = new PurchaseInvoice(Guid.NewGuid(), _companyId, _supplierId2, "PINV-002", new DateTime(2026, 1, 10))
@@ -161,13 +177,11 @@ public class BilledItemsToBeReceivedAppServiceTests
             UpdateStock = false
         };
         inv2.AddItem(_itemId1, "Steel Pipe", 20m, 50m, 0m);
-        inv2.Items[0].ReceivedQty = 5m;
         inv2.Submit();
 
-        _invoiceRepo.WithDetailsAsync(Arg.Any<System.Linq.Expressions.Expression<Func<PurchaseInvoice, object>>[]>())
-            .Returns(Task.FromResult(new List<PurchaseInvoice> { inv1, inv2 }.AsQueryable()));
+        GivenInvoices(inv1, inv2);
 
-        var appService = new BilledItemsToBeReceivedAppService(_invoiceRepo, _supplierRepo, _itemRepo, _companyRepo);
+        var appService = new BilledItemsToBeReceivedAppService(_invoiceRepo, _receiptRepo, _supplierRepo, _itemRepo, _companyRepo);
 
         // Act: Filter by Supplier 1
         var result = await appService.GetReportAsync(new GetBilledItemsToBeReceivedInput

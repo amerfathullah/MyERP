@@ -198,6 +198,7 @@ public class UpstreamBatch298AppServiceTests
     {
         var service = new BilledItemsToBeReceivedAppService(
             Substitute.For<IRepository<PurchaseInvoice, Guid>>(),
+            Substitute.For<IRepository<PurchaseReceipt, Guid>>(),
             Substitute.For<IRepository<Supplier, Guid>>(),
             Substitute.For<IRepository<Item, Guid>>(),
             Substitute.For<IRepository<Company, Guid>>());

@@ -24968,6 +24968,9 @@ namespace MyERP.Migrations
                     b.Property<Guid>("PurchaseInvoiceId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("PurchaseInvoiceItemId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("PurchaseOrderItemId")
                         .HasColumnType("uuid");
 
@@ -25026,6 +25029,8 @@ namespace MyERP.Migrations
                     b.HasIndex("MaterialRequestItemId");
 
                     b.HasIndex("PurchaseInvoiceId");
+
+                    b.HasIndex("PurchaseInvoiceItemId");
 
                     b.HasIndex("SalesInvoiceItemId");
 
@@ -25497,10 +25502,16 @@ namespace MyERP.Migrations
                     b.Property<Guid?>("MaterialRequestItemId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("PurchaseInvoiceItemId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("PurchaseOrderItemId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("PurchaseReceiptId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("PurchaseReceiptItemId")
                         .HasColumnType("uuid");
 
                     b.Property<decimal>("Quantity")
@@ -25544,7 +25555,11 @@ namespace MyERP.Migrations
 
                     b.HasIndex("MaterialRequestItemId");
 
+                    b.HasIndex("PurchaseInvoiceItemId");
+
                     b.HasIndex("PurchaseReceiptId");
+
+                    b.HasIndex("PurchaseReceiptItemId");
 
                     b.ToTable("Pur_PurchaseReceiptItems", (string)null);
                 });

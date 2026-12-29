@@ -453,7 +453,8 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
 
     /// <summary>
     /// Converts a submitted Purchase Invoice into a Purchase Receipt.
-    /// Per ERPNext PR #50971 / commit 66407d22fc: rejects return invoices and subtracts returned items (Debit Notes).
+    /// Per ERPNext purchase_invoice/mapper.py (make_purchase_receipt): each row carries over what is neither
+    /// received nor given back by a debit note yet, and keeps a link to the invoice row it receives.
     /// </summary>
     [Authorize(MyERPPermissions.PurchaseReceipts.Create)]
     public async Task<PurchaseReceiptDto> ConvertPurchaseInvoiceToReceiptAsync(Guid purchaseInvoiceId)
@@ -463,7 +464,7 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
         if (pi.Status == Core.DocumentStatus.Draft || pi.Status == Core.DocumentStatus.Cancelled)
             throw new BusinessException(MyERPDomainErrorCodes.DocumentMustBeSubmittedForConversion);
 
-        if (pi.IsReturn)
+        if (pi.IsReturn || pi.IsDebitNote)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
                 .WithData("detail", "Cannot create a Purchase Receipt for return Purchase Invoices (Debit Notes).");
 
@@ -478,10 +479,15 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
                      && d.Status != Core.DocumentStatus.Draft
                      && d.Status != Core.DocumentStatus.Cancelled)
             .SelectMany(d => d.Items)
-            .Select(i => new { i.ItemId, i.Quantity, i.ConversionFactor })
+            .Select(i => new { i.ItemId, i.PurchaseInvoiceItemId, i.Quantity, i.ConversionFactor })
             .ToList();
+        var debitNoteRowsByInvoiceRow = debitNoteItems
+            .Where(i => i.PurchaseInvoiceItemId.HasValue)
+            .ToLookup(i => i.PurchaseInvoiceItemId!.Value, i => (i.Quantity, i.ConversionFactor));
 
+        // Debit note rows that name no invoice row are taken off the item's rows in order
         var remainingReturnedStockByItem = debitNoteItems
+            .Where(i => !i.PurchaseInvoiceItemId.HasValue)
             .GroupBy(dni => dni.ItemId)
             .ToDictionary(
                 g => g.Key,
@@ -508,10 +514,29 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
         receipt.ExchangeRate = pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m;
         receipt.UseTransactionDateExchangeRate = false;
 
+        // Quantities already on draft receipts are not offered twice
+        var invoiceRowIds = pi.Items.Select(i => i.Id).ToList();
+        var receiptQuery = await _purchaseReceiptRepository.GetQueryableAsync();
+        var draftStockByInvoiceRow = receiptQuery
+            .Where(pr => pr.Status == Core.DocumentStatus.Draft && !pr.IsReturn)
+            .SelectMany(pr => pr.Items)
+            .Where(i => i.PurchaseInvoiceItemId.HasValue && invoiceRowIds.Contains(i.PurchaseInvoiceItemId.Value))
+            .Select(i => new { InvoiceRowId = i.PurchaseInvoiceItemId!.Value, i.ReceivedQty, i.ConversionFactor })
+            .ToList()
+            .GroupBy(i => i.InvoiceRowId)
+            .ToDictionary(g => g.Key, g => g.Sum(i => i.ReceivedQty * (i.ConversionFactor > 0 ? i.ConversionFactor : 1m)));
+
         foreach (var item in pi.Items)
         {
+            // Billed from a receipt, or put in stock by the invoice itself: nothing left to receive
+            if (pi.UpdateStock || item.PurchaseReceiptItemId.HasValue) continue;
+
             var factor = item.ConversionFactor > 0 ? item.ConversionFactor : 1m;
-            var itemStockQty = item.Quantity * factor;
+            var openQty = DomainServices.PurchaseInvoiceManager.CalculateMappedPurchaseReceiptItemFromInvoice(
+                item.Quantity, factor, item.UnitPrice, pi.ExchangeRate,
+                item.ReceivedQty + draftStockByInvoiceRow.GetValueOrDefault(item.Id) / factor,
+                debitNoteRowsByInvoiceRow[item.Id]).Qty;
+            var itemStockQty = openQty * factor;
             var availReturnedStock = remainingReturnedStockByItem.GetValueOrDefault(item.ItemId, 0m);
             var consumedReturnedStock = Math.Min(itemStockQty, availReturnedStock);
             remainingReturnedStockByItem[item.ItemId] = Math.Max(0m, availReturnedStock - consumedReturnedStock);
@@ -521,7 +546,8 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
             var itemTax = item.Quantity > 0
                 ? Math.Round(item.TaxAmount * (pendingQty / item.Quantity), 2, MidpointRounding.AwayFromZero)
                 : 0m;
-            receipt.AddItem(item.ItemId, item.Description, pendingQty, item.UnitPrice, itemTax, item.Uom, purchaseOrderItemId: item.PurchaseOrderItemId);
+            receipt.AddItem(item.ItemId, item.Description, pendingQty, item.UnitPrice, itemTax, item.Uom, purchaseOrderItemId: item.PurchaseOrderItemId,
+                purchaseInvoiceItemId: item.Id);
             var lastItem = receipt.Items[^1];
             lastItem.StockUom = item.StockUom;
             lastItem.ConversionFactor = factor;
@@ -1162,7 +1188,8 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
                         receivedQty: -1m * remainingRejected,
                         fromWarehouseId: origItem.FromWarehouseId,
                         materialRequestItemId: origItem.MaterialRequestItemId,
-                        returnQtyFromRejectedWarehouse: true);
+                        returnQtyFromRejectedWarehouse: true,
+                        purchaseReceiptItemId: origItem.Id);
                     var retItem = returnPr.Items[^1];
                     retItem.StockUom = origItem.StockUom;
                     retItem.ConversionFactor = factor;
@@ -1202,7 +1229,8 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
                         receivedQty: -1m * (remainingAccepted + remainingRejected),
                         fromWarehouseId: origItem.FromWarehouseId,
                         materialRequestItemId: origItem.MaterialRequestItemId,
-                        returnQtyFromRejectedWarehouse: false);
+                        returnQtyFromRejectedWarehouse: false,
+                        purchaseReceiptItemId: origItem.Id);
                     var retItem = returnPr.Items[^1];
                     retItem.StockUom = origItem.StockUom;
                     retItem.ConversionFactor = factor;
@@ -1322,6 +1350,7 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
                 retItem.ConversionFactor = factor;
                 retItem.PurchaseOrderItemId = origItem.PurchaseOrderItemId;
                 retItem.PurchaseReceiptItemId = origItem.PurchaseReceiptItemId;
+                retItem.PurchaseInvoiceItemId = origItem.Id;
                 retItem.SalesInvoiceItemId = origItem.SalesInvoiceItemId;
                 retItem.TaxCategoryId = origItem.TaxCategoryId;
                 retItem.ClassificationCode = origItem.ClassificationCode;

@@ -31,6 +31,7 @@ public class GetBilledItemsToBeReceivedInput : IEntityDto
 public class BilledItemToBeReceivedRowDto
 {
     public Guid PurchaseInvoiceId { get; set; }
+    public Guid PurchaseInvoiceItemId { get; set; }
     public string InvoiceNumber { get; set; } = string.Empty;
     public DateTime PostingDate { get; set; }
 
@@ -44,7 +45,10 @@ public class BilledItemToBeReceivedRowDto
     public string Uom { get; set; } = "Unit";
 
     public decimal InvoicedQty { get; set; }
+    /// <summary>Net of goods sent back.</summary>
     public decimal ReceivedQty { get; set; }
+    /// <summary>Quantity taken off the invoice by debit notes.</summary>
+    public decimal ReturnedQty { get; set; }
     public decimal PendingQty { get; set; }
 
     public decimal Rate { get; set; }
