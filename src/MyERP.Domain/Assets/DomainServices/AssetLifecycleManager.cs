@@ -222,23 +222,24 @@ public class AssetLifecycleManager : DomainService
         var amount = Math.Abs(adjustment.DifferenceAmount);
         // Per ERPNext PR #71727: fall back to the asset's cost center when adjustment cost center is unset
         var effectiveCostCenterId = adjustment.CostCenterId ?? asset.CostCenterId;
+        var financeBook = await GetFinanceBookNameAsync(adjustment.FinanceBookId);
         if (adjustment.DifferenceAmount > 0)
         {
-            je.AddLine(accounts.FixedAssetAccountId, amount, isDebit: true,
+            je.AddLineWithDimensions(accounts.FixedAssetAccountId, amount, isDebit: true,
                 description: "Asset value adjustment — value increase",
-                costCenterId: effectiveCostCenterId);
-            je.AddLine(adjustment.DifferenceAccountId, amount, isDebit: false,
+                costCenterId: effectiveCostCenterId, financeBook: financeBook);
+            je.AddLineWithDimensions(adjustment.DifferenceAccountId, amount, isDebit: false,
                 description: "Asset value adjustment — value increase",
-                costCenterId: effectiveCostCenterId);
+                costCenterId: effectiveCostCenterId, financeBook: financeBook);
         }
         else
         {
-            je.AddLine(adjustment.DifferenceAccountId, amount, isDebit: true,
+            je.AddLineWithDimensions(adjustment.DifferenceAccountId, amount, isDebit: true,
                 description: "Asset value adjustment — value decrease",
-                costCenterId: effectiveCostCenterId);
-            je.AddLine(accounts.FixedAssetAccountId, amount, isDebit: false,
+                costCenterId: effectiveCostCenterId, financeBook: financeBook);
+            je.AddLineWithDimensions(accounts.FixedAssetAccountId, amount, isDebit: false,
                 description: "Asset value adjustment — value decrease",
-                costCenterId: effectiveCostCenterId);
+                costCenterId: effectiveCostCenterId, financeBook: financeBook);
         }
 
         je.Validate();
@@ -430,6 +431,7 @@ public class AssetLifecycleManager : DomainService
             UseTotalDaysForDepreciation = existingAsset.UseTotalDaysForDepreciation,
             FiscalYearStartMonth = existingAsset.FiscalYearStartMonth,
             Notes = $"Split from {existingAsset.AssetNumber}",
+            DefaultFinanceBookId = existingAsset.DefaultFinanceBookId,
             SplitFromAssetId = existingAsset.Id
         };
 
@@ -450,7 +452,7 @@ public class AssetLifecycleManager : DomainService
                 OpeningNumberOfBookedDepreciations = d.OpeningNumberOfBookedDepreciations,
                 ValueAfterDepreciation = d.ValueAfterDepreciation,
                 ValueAdjustmentAmount = d.ValueAdjustmentAmount,
-                IsRateOfDepreciationEntered = d.IsRateOfDepreciationEntered || enteredRate,
+                IsRateOfDepreciationEntered = d.IsRateOfDepreciationEntered,
                 ExpectedValueAfterUsefulLife = d.ExpectedValueAfterUsefulLife,
                 DepreciationStartDate = d.DepreciationStartDate
             };

@@ -56,10 +56,52 @@ public class AssetDto : FullAuditedEntityDto<Guid>
     public Guid? DisposalJournalEntryId { get; set; }
     public string? Notes { get; set; }
     public List<DepreciationScheduleDto> Schedule { get; set; } = new();
+    /// <summary>The finance book whose figures the asset itself shows.</summary>
+    public Guid? DefaultFinanceBookId { get; set; }
+    /// <summary>Depreciation terms per finance book, the default book first. Empty when the asset uses none.</summary>
+    public List<AssetFinanceBookDto> FinanceBooks { get; set; } = new();
+}
+
+public class AssetFinanceBookDto : EntityDto<Guid>
+{
+    public Guid? FinanceBookId { get; set; }
+    public string? FinanceBookName { get; set; }
+    public DepreciationMethod DepreciationMethod { get; set; }
+    public int UsefulLifeMonths { get; set; }
+    public int FrequencyMonths { get; set; }
+    public decimal DepreciationRate { get; set; }
+    public DateTime? DepreciationStartDate { get; set; }
+    public decimal ExpectedValueAfterUsefulLife { get; set; }
+    public decimal ValueAfterDepreciation { get; set; }
+}
+
+public class CreateUpdateAssetFinanceBookDto
+{
+    /// <summary>May be left out only when it is the asset's single finance book row.</summary>
+    public Guid? FinanceBookId { get; set; }
+
+    public DepreciationMethod DepreciationMethod { get; set; }
+
+    /// <summary>A multiple of <see cref="FrequencyMonths"/>.</summary>
+    [Range(1, 1200)]
+    public int UsefulLifeMonths { get; set; }
+
+    [Range(1, 120)]
+    public int FrequencyMonths { get; set; } = 12;
+
+    /// <summary>Used by Written Down Value only; 0 works it out from the salvage value.</summary>
+    [Range(0, 100)]
+    public decimal DepreciationRate { get; set; }
+
+    public DateTime? DepreciationStartDate { get; set; }
+
+    [Range(0, double.MaxValue)]
+    public decimal ExpectedValueAfterUsefulLife { get; set; }
 }
 
 public class DepreciationScheduleDto : EntityDto<Guid>
 {
+    public Guid? FinanceBookId { get; set; }
     public DateTime ScheduleDate { get; set; }
     public decimal DepreciationAmount { get; set; }
     public decimal AccumulatedDepreciation { get; set; }
@@ -112,6 +154,12 @@ public class CreateAssetDto
     public DateTime? DepreciationStartDate { get; set; }
     public decimal ExpectedValueAfterUsefulLife { get; set; }
 
+    /// <summary>
+    /// Depreciation terms per finance book. The company's default book, else the first row, then also sets
+    /// the depreciation fields above.
+    /// </summary>
+    public List<CreateUpdateAssetFinanceBookDto> FinanceBooks { get; set; } = new();
+
     /// <summary>Number of identical units this single asset record represents (e.g. "10 chairs").
     /// Only a quantity greater than 1 can later be partially disposed via SplitAsync.</summary>
     [Range(1, int.MaxValue)]
@@ -159,6 +207,10 @@ public class UpdateAssetDto
     public int OpeningNumberOfBookedDepreciations { get; set; }
     public DateTime? DepreciationStartDate { get; set; }
     public decimal ExpectedValueAfterUsefulLife { get; set; }
+
+    /// <summary>Replaces the finance books, as on create; an empty list removes them. Null keeps them.</summary>
+    public List<CreateUpdateAssetFinanceBookDto>? FinanceBooks { get; set; }
+
     public bool IsCompositeAsset { get; set; }
     public bool IsCompositeComponent { get; set; }
 

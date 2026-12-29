@@ -66,6 +66,7 @@ public class AssetShiftAllocationAppService : ApplicationService, IAssetShiftAll
         var dtos = entries.Select(e => new DepreciationScheduleDto
         {
             Id = e.Id,
+            FinanceBookId = e.FinanceBookId,
             ScheduleDate = e.ScheduleDate,
             DepreciationAmount = e.DepreciationAmount,
             AccumulatedDepreciation = e.AccumulatedDepreciation,

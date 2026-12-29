@@ -1,6 +1,6 @@
 import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ReactiveFormsModule, FormBuilder, FormGroup, Validators } from '@angular/forms';
+import { AbstractControl, ReactiveFormsModule, FormArray, FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
@@ -12,12 +12,19 @@ import { LocationService } from '../../proxy/assets/location.service';
 import { CompanyService } from '../../proxy/core/company.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { CostCenterService } from '../../proxy/accounting/cost-center.service';
+import { FinanceBookService } from '../../proxy/accounting/finance-book.service';
 import { EmployeeService } from '../../proxy/human-resources/employee.service';
 import { PurchaseReceiptService } from '../../proxy/purchasing/purchase-receipt.service';
 import { PurchaseInvoiceService } from '../../proxy/purchasing/purchase-invoice.service';
-import type { CostCenterDto } from '../../proxy/accounting/models';
+import type { CostCenterDto, FinanceBookDto } from '../../proxy/accounting/models';
 import type { CompanyDto } from '../../proxy/core/models';
-import type { AssetCategoryAccountDto, AssetCategoryDto, LocationDto } from '../../proxy/assets/models';
+import type {
+  AssetCategoryAccountDto,
+  AssetCategoryDto,
+  AssetFinanceBookDto,
+  CreateUpdateAssetFinanceBookDto,
+  LocationDto,
+} from '../../proxy/assets/models';
 import type { EmployeeDto } from '../../proxy/human-resources/models';
 import { FormsModule } from '@angular/forms';
 import { DepreciationMethod, depreciationMethodOptions } from '../../proxy/assets/depreciation-method.enum';
@@ -47,6 +54,7 @@ export class AssetFormComponent implements OnInit {
   private companyContext = inject(CompanyContextService);
   private employeeService = inject(EmployeeService);
   private costCenterService = inject(CostCenterService);
+  private financeBookService = inject(FinanceBookService);
   private purchaseReceiptService = inject(PurchaseReceiptService);
   private purchaseInvoiceService = inject(PurchaseInvoiceService);
   private toaster = inject(ToasterService);
@@ -60,6 +68,7 @@ export class AssetFormComponent implements OnInit {
   locations = signal<LocationDto[]>([]);
   employees = signal<EmployeeDto[]>([]);
   costCenters = signal<CostCenterDto[]>([]);
+  financeBooks = signal<FinanceBookDto[]>([]);
   depreciationMethods = depreciationMethodOptions;
   purchaseDocType = signal<'PurchaseReceipt' | 'PurchaseInvoice'>('PurchaseReceipt');
   purchaseDocId = signal<string>('');
@@ -72,18 +81,71 @@ export class AssetFormComponent implements OnInit {
   private suggestedStartDate: string | null = null;
 
   /** The rate drives the schedule of Written Down Value only; the other methods work theirs out. */
-  usesDepreciationRate(): boolean {
-    return this.form.get('depreciationMethod')?.value === DepreciationMethod.WrittenDownValue;
+  usesDepreciationRate(terms: AbstractControl = this.form): boolean {
+    return terms.get('depreciationMethod')?.value === DepreciationMethod.WrittenDownValue;
+  }
+
+  /** Finance books besides the first one, whose terms are the asset's own depreciation fields. */
+  get extraFinanceBooks(): FormArray<FormGroup> {
+    return this.form.get('extraFinanceBooks') as FormArray<FormGroup>;
+  }
+
+  /** Books not picked in another row; each book can be used once. */
+  selectableFinanceBooks(terms: AbstractControl = this.form): FinanceBookDto[] {
+    const taken = [this.form as AbstractControl, ...this.extraFinanceBooks.controls]
+      .filter((row) => row !== terms)
+      .map((row) => row.get('financeBookId')?.value);
+    return this.financeBooks().filter((b) => !taken.includes(b.id));
+  }
+
+  canAddFinanceBook(): boolean {
+    return this.extraFinanceBooks.enabled && this.extraFinanceBooks.length + 1 < this.financeBooks().length;
+  }
+
+  /** A new row starts with the terms of the first book, except its salvage value and rate. */
+  addFinanceBook(book?: AssetFinanceBookDto): void {
+    const own = this.form.getRawValue();
+    this.extraFinanceBooks.push(this.fb.group({
+      financeBookId: [book?.financeBookId ?? null, Validators.required],
+      depreciationMethod: [book?.depreciationMethod ?? own.depreciationMethod],
+      usefulLifeMonths: [book?.usefulLifeMonths ?? own.usefulLifeMonths, [Validators.required, Validators.min(1)]],
+      frequencyMonths: [book?.frequencyMonths ?? own.frequencyMonths, [Validators.required, Validators.min(1)]],
+      depreciationRate: [book?.depreciationRate ?? 0, [Validators.min(0), Validators.max(100)]],
+      depreciationStartDate: [book ? (book.depreciationStartDate?.split('T')[0] ?? null) : own.depreciationStartDate],
+      expectedValueAfterUsefulLife: [book?.expectedValueAfterUsefulLife ?? 0, [Validators.min(0)]],
+    }));
+    this.form.get('financeBookId')?.updateValueAndValidity();
+    if (!book) this.form.markAsDirty();
+  }
+
+  removeFinanceBook(index: number): void {
+    this.extraFinanceBooks.removeAt(index);
+    this.form.get('financeBookId')?.updateValueAndValidity();
+    this.form.markAsDirty();
+  }
+
+  private toFinanceBookTerms(row: any): CreateUpdateAssetFinanceBookDto {
+    return {
+      financeBookId: row.financeBookId || null,
+      depreciationMethod: row.depreciationMethod,
+      usefulLifeMonths: row.usefulLifeMonths,
+      frequencyMonths: row.frequencyMonths,
+      depreciationRate: row.depreciationMethod === DepreciationMethod.WrittenDownValue ? (row.depreciationRate ?? 0) : 0,
+      depreciationStartDate: row.depreciationStartDate || null,
+      expectedValueAfterUsefulLife: row.expectedValueAfterUsefulLife ?? 0,
+    };
   }
 
   /** Per ERPNext, the posting date defaults to the end of the month the asset comes into use. */
   private suggestDepreciationStartDate(useDate: string | null): void {
-    const control = this.form.get('depreciationStartDate');
     const previous = this.suggestedStartDate;
     const [year, month] = (useDate ?? '').split('-').map(Number);
     this.suggestedStartDate = year > 1900 && month ? formatLocalDate(new Date(year, month, 0)) : null;
     // A date the user picked stays.
-    if (control && (!control.value || control.value === previous)) control.setValue(this.suggestedStartDate);
+    for (const row of [this.form, ...this.extraFinanceBooks.controls]) {
+      const control = row.get('depreciationStartDate');
+      if (control && (!control.value || control.value === previous)) control.setValue(this.suggestedStartDate);
+    }
   }
 
   private round2(value: number): number {
@@ -121,6 +183,10 @@ export class AssetFormComponent implements OnInit {
       additionalCost: [0, [Validators.min(0)]],
       assetQuantity: [1, [Validators.required, Validators.min(1)]],
       calculateDepreciation: [true],
+      // With more than one book, each row needs its own.
+      financeBookId: [null, (control: AbstractControl) => (this.form?.get('calculateDepreciation')?.value
+        && this.extraFinanceBooks.length > 0 ? Validators.required(control) : null)],
+      extraFinanceBooks: this.fb.array([]),
       depreciationMethod: [0],
       usefulLifeMonths: [60, [Validators.min(1)]],
       depreciationRate: [0, [Validators.min(0), Validators.max(100)]],
@@ -144,6 +210,13 @@ export class AssetFormComponent implements OnInit {
       this.isRateOfDepreciationEntered.set(Number(rate ?? 0) > 0);
     });
 
+    // Hidden rows must not keep the form from being saved.
+    this.form.get('calculateDepreciation')?.valueChanges.subscribe((on) => {
+      if (on) this.extraFinanceBooks.enable();
+      else this.extraFinanceBooks.disable();
+      this.form.get('financeBookId')?.updateValueAndValidity();
+    });
+
     this.form.get('availableForUseDate')?.valueChanges.subscribe((date) => this.suggestDepreciationStartDate(date));
 
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' })
@@ -161,6 +234,7 @@ export class AssetFormComponent implements OnInit {
 
     this.loadEmployees(cid || undefined);
     this.loadCostCenters(cid || undefined);
+    this.loadFinanceBooks(cid || undefined);
 
     // Category selection defaults auto-population
     this.form.get('assetCategoryId')?.valueChanges.subscribe((catId) => {
@@ -187,8 +261,10 @@ export class AssetFormComponent implements OnInit {
     this.form.get('companyId')?.valueChanges.subscribe((companyId) => {
       this.loadCategoryAccount(this.form.get('assetCategoryId')?.value, companyId);
       this.loadEmployees(companyId || undefined);
-      this.form.patchValue({ costCenterId: null });
+      this.form.patchValue({ costCenterId: null, financeBookId: null });
+      this.extraFinanceBooks.clear();
       this.loadCostCenters(companyId || undefined);
+      this.loadFinanceBooks(companyId || undefined);
     });
 
     const id = this.route.snapshot.paramMap.get('id');
@@ -221,6 +297,11 @@ export class AssetFormComponent implements OnInit {
           expectedValueAfterUsefulLife: asset.expectedValueAfterUsefulLife ?? 0,
           notes: asset.notes ?? '',
         });
+
+        // The first book's terms are the asset's own fields.
+        const [firstBook, ...otherBooks] = asset.financeBooks ?? [];
+        otherBooks.forEach((book) => this.addFinanceBook(book));
+        this.form.patchValue({ financeBookId: firstBook?.financeBookId ?? null });
 
         // The asset number comes from the company's series, so the company stays.
         this.form.get('companyId')?.disable({ emitEvent: false });
@@ -258,6 +339,15 @@ export class AssetFormComponent implements OnInit {
     }
     this.costCenterService.getList({ companyId, skipCount: 0, maxResultCount: 1000, sorting: 'name asc' })
       .subscribe((res) => this.costCenters.set((res.items ?? []).filter((c) => !c.isGroup)));
+  }
+
+  private loadFinanceBooks(companyId?: string): void {
+    if (!companyId) {
+      this.financeBooks.set([]);
+      return;
+    }
+    this.financeBookService.getList({ companyId, skipCount: 0, maxResultCount: 1000, sorting: 'name asc' })
+      .subscribe((res) => this.financeBooks.set(res.items ?? []));
   }
 
   loadCategoryAccount(categoryId: string | null | undefined, companyId: string | null | undefined): void {
@@ -341,8 +431,11 @@ export class AssetFormComponent implements OnInit {
       this.form.markAllAsTouched();
       return;
     }
-    const { salvageValuePercentage: _salvagePct, ...rawValue } = this.form.getRawValue();
+    const { salvageValuePercentage: _salvagePct, financeBookId, extraFinanceBooks, ...rawValue } = this.form.getRawValue();
     void _salvagePct;
+    rawValue.financeBooks = rawValue.calculateDepreciation && (financeBookId || extraFinanceBooks.length > 0)
+      ? [{ ...rawValue, financeBookId }, ...extraFinanceBooks].map((row) => this.toFinanceBookTerms(row))
+      : [];
     rawValue.depreciationRate = this.usesDepreciationRate() ? (rawValue.depreciationRate ?? 0) : 0;
     rawValue.depreciationStartDate = rawValue.depreciationStartDate || null;
     rawValue.availableForUseDate = rawValue.availableForUseDate || null;

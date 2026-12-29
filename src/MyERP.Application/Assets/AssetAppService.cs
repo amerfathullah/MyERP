@@ -59,6 +59,7 @@ public class AssetAppService : ApplicationService, IAssetAppService
         var asset = await _assetRepository.GetAsync(id, includeDetails: true);
         var dto = _assetMapper.Map(asset);
         await FillReferenceNamesAsync(new[] { dto });
+        await FillFinanceBookNamesAsync(dto);
         return dto;
     }
 
@@ -84,6 +85,23 @@ public class AssetAppService : ApplicationService, IAssetAppService
             foreach (var asset in assets.Where(a => a.CostCenterId.HasValue))
                 asset.CostCenterName = names.GetValueOrDefault(asset.CostCenterId!.Value);
         }
+    }
+
+    private async Task FillFinanceBookNamesAsync(AssetDto asset)
+    {
+        if (asset.FinanceBooks.Count == 0)
+            return;
+
+        var bookIds = asset.FinanceBooks.Select(b => b.FinanceBookId).ToList();
+        var bookRepository = LazyServiceProvider.LazyGetRequiredService<IRepository<Accounting.Entities.FinanceBook, Guid>>();
+        var names = (await bookRepository.GetListAsync(b => bookIds.Contains(b.Id))).ToDictionary(b => b.Id, b => b.Name);
+        foreach (var book in asset.FinanceBooks.Where(b => b.FinanceBookId.HasValue))
+            book.FinanceBookName = names.GetValueOrDefault(book.FinanceBookId!.Value);
+
+        asset.FinanceBooks = asset.FinanceBooks
+            .OrderByDescending(b => b.FinanceBookId == asset.DefaultFinanceBookId)
+            .ThenBy(b => b.FinanceBookName)
+            .ToList();
     }
 
     public async Task<PagedResultDto<AssetDto>> GetListAsync(GetAssetListDto input)
@@ -190,6 +208,7 @@ public class AssetAppService : ApplicationService, IAssetAppService
             UseTotalDaysForDepreciation = useTotalDays,
         };
 
+        await SetFinanceBooksAsync(asset, input.FinanceBooks);
         ValidateAvailableForUseDate(asset);
         ValidateSalvageValue(asset);
         await ValidateDepreciationAccountsAsync(asset);
@@ -266,6 +285,7 @@ public class AssetAppService : ApplicationService, IAssetAppService
         asset.IsCompositeAsset = input.IsCompositeAsset;
         asset.IsCompositeComponent = input.IsCompositeComponent;
 
+        await SetFinanceBooksAsync(asset, input.FinanceBooks);
         ValidateAvailableForUseDate(asset);
         ValidateSalvageValue(asset);
         await ValidateDepreciationAccountsAsync(asset);
@@ -277,6 +297,41 @@ public class AssetAppService : ApplicationService, IAssetAppService
 
         await _assetRepository.UpdateAsync(asset);
         return _assetMapper.Map(asset);
+    }
+
+    /// <summary>
+    /// Sets the finance books of a draft; null keeps the ones it has, with the new cost and opening entries.
+    /// </summary>
+    private async Task SetFinanceBooksAsync(Asset asset, List<CreateUpdateAssetFinanceBookDto>? input)
+    {
+        var rows = input?.Select(b => new AssetFinanceBookTerms(
+                b.FinanceBookId, b.DepreciationMethod, b.UsefulLifeMonths, b.FrequencyMonths, b.DepreciationRate,
+                b.DepreciationStartDate, b.ExpectedValueAfterUsefulLife)).ToList()
+            ?? asset.DepreciationDetails
+                .OrderByDescending(d => d.FinanceBookId == asset.DefaultFinanceBookId)
+                .Select(d => new AssetFinanceBookTerms(
+                    d.FinanceBookId, d.DepreciationMethod, d.UsefulLifeMonths, d.FrequencyOfDepreciation, d.Rate,
+                    d.DepreciationStartDate, d.ExpectedValueAfterUsefulLife)).ToList();
+
+        Guid? defaultBookId = null;
+        if (!asset.CalculateDepreciation)
+        {
+            rows.Clear();
+        }
+        else if (rows.Any(r => r.FinanceBookId.HasValue))
+        {
+            var bookRepository = LazyServiceProvider.LazyGetRequiredService<IRepository<Accounting.Entities.FinanceBook, Guid>>();
+            var books = await bookRepository.GetListAsync(b => b.CompanyId == asset.CompanyId);
+            if (rows.Any(r => r.FinanceBookId.HasValue && books.All(b => b.Id != r.FinanceBookId)))
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", "Selected Finance Book does not belong to the asset's company.");
+            }
+
+            defaultBookId = books.FirstOrDefault(b => b.IsDefault)?.Id;
+        }
+
+        asset.SetFinanceBooks(rows, defaultBookId);
     }
 
     private async Task GenerateDepreciationScheduleAsync(Asset asset)

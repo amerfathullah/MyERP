@@ -236,6 +236,13 @@ describe('AssetDetailComponent Logic', () => {
       comp.asset.set({ id: 'asset-1', status: 5, schedule } as any);
       expect(comp.visibleSchedule().map(r => r.id)).toEqual(['feb', 'upTo']);
 
+      // Each finance book has a schedule of its own; the first (default) book shows until another is picked.
+      const booked = [{ ...row('corp-1', '2026-02-01', true), financeBookId: 'corp' }, { ...row('tax-1', '2026-02-01', true), financeBookId: 'tax' }];
+      comp.asset.set({ id: 'asset-1', status: 2, schedule: booked, financeBooks: [{ financeBookId: 'corp' }, { financeBookId: 'tax' }] } as any);
+      expect(comp.visibleSchedule().map(r => r.id)).toEqual(['corp-1']);
+      comp.selectedBookId.set('tax');
+      expect(comp.visibleSchedule().map(r => r.id)).toEqual(['tax-1']);
+
       // Offered only while a pending row is due and the asset still depreciates.
       const actions = () => comp.getActions().map(a => a.name);
       expect(actions()).not.toContain('depreciate');

@@ -170,6 +170,13 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
     /// </summary>
     public List<AssetDepreciationDetail> DepreciationDetails { get; private set; } = new();
 
+    /// <summary>
+    /// Finance book that drives the book value and status on the asset itself, as ERPNext's
+    /// <c>default_finance_book</c>. Fixed while a draft, so a later change of the company's default book
+    /// does not move an asset to other figures.
+    /// </summary>
+    public Guid? DefaultFinanceBookId { get; set; }
+
     protected Asset() { }
 
     public Asset(Guid id, Guid companyId, string assetNumber, string assetName,
@@ -213,13 +220,34 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
     /// </summary>
     public void ValidateManualSchedule()
     {
-        if (DepreciationMethod != DepreciationMethod.Manual || DepreciationSchedule.Count == 0)
+        if (DepreciationDetails.Count == 0)
+        {
+            if (DepreciationMethod == DepreciationMethod.Manual)
+            {
+                ValidateManualRows(DepreciationSchedule, ValueAfterDepreciation - ExpectedValueAfterUsefulLife,
+                    OpeningAccumulatedDepreciation);
+            }
+
+            return;
+        }
+
+        foreach (var detail in DepreciationDetails.Where(d => d.DepreciationMethod == DepreciationMethod.Manual))
+        {
+            ValidateManualRows(GetScheduleRows(detail.FinanceBookId),
+                detail.ValueAfterDepreciation - detail.ExpectedValueAfterUsefulLife, detail.OpeningAccumulatedDepreciation);
+        }
+    }
+
+    private void ValidateManualRows(
+        IReadOnlyList<DepreciationScheduleEntry> rows, decimal depreciableAmount, decimal openingAccumulated)
+    {
+        if (rows.Count == 0)
             return;
 
         var availableDate = AvailableForUseDate ?? PurchaseDate;
-        for (int i = 0; i < DepreciationSchedule.Count; i++)
+        for (int i = 0; i < rows.Count; i++)
         {
-            var row = DepreciationSchedule[i];
+            var row = rows[i];
             if (row.DepreciationAmount <= 0)
             {
                 throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
@@ -233,17 +261,15 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
             }
         }
 
-        var unbookedAmount = DepreciationSchedule.Where(d => !d.IsBooked).Sum(d => d.DepreciationAmount);
-        var depreciableAmount = ValueAfterDepreciation - ExpectedValueAfterUsefulLife;
-
+        var unbookedAmount = rows.Where(d => !d.IsBooked).Sum(d => d.DepreciationAmount);
         if (Math.Round(unbookedAmount, 2) != Math.Round(depreciableAmount, 2))
         {
             throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                 .WithData("detail", $"Total Depreciation Amount {unbookedAmount:N2} must be equal to the depreciable value {depreciableAmount:N2}");
         }
 
-        var accumulated = OpeningAccumulatedDepreciation;
-        foreach (var row in DepreciationSchedule.OrderBy(d => d.ScheduleDate))
+        var accumulated = openingAccumulated;
+        foreach (var row in rows.OrderBy(d => d.ScheduleDate))
         {
             accumulated += row.DepreciationAmount;
             row.AccumulatedDepreciation = accumulated;
@@ -259,8 +285,7 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
         if (!CalculateDepreciation || DepreciationDetails.Count == 0)
             return;
 
-        var defaultDetail = DepreciationDetails.FirstOrDefault(d => d.FinanceBookId == null) ?? DepreciationDetails[0];
-        ValueAfterDepreciation = defaultDetail.ValueAfterDepreciation;
+        ValueAfterDepreciation = GetDefaultDepreciationDetail()!.ValueAfterDepreciation;
         RecalculateStatus();
     }
 
@@ -534,14 +559,94 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
         {
             if (detail.Rate == 0m && detail.TotalNumberOfDepreciations > 0 && detail.FrequencyOfDepreciation > 0)
             {
-                var detailUsefulLifeMonths = detail.TotalNumberOfDepreciations * detail.FrequencyOfDepreciation;
-                detail.Rate = detail.DepreciationMethod == DepreciationMethod.WrittenDownValue
-                    && detail.ExpectedValueAfterUsefulLife > 0m
-                    ? CalculateWrittenDownValueRate(detail.ValueAfterDepreciation, detail.ExpectedValueAfterUsefulLife, detailUsefulLifeMonths)
-                    : Math.Round(100m / detail.TotalNumberOfDepreciations, 4);
+                detail.Rate = detail.DepreciationMethod switch
+                {
+                    // Stays 0 without a salvage value, which AssetDepreciationDetail.Validate then refuses.
+                    DepreciationMethod.WrittenDownValue => CalculateWrittenDownValueRate(
+                        detail.ValueAfterDepreciation, detail.ExpectedValueAfterUsefulLife,
+                        GetPendingLifeMonths(detail, detail.OpeningNumberOfBookedDepreciations)),
+                    DepreciationMethod.DoubleDecliningBalance => Math.Round(
+                        200m * 12m / (detail.TotalNumberOfDepreciations * detail.FrequencyOfDepreciation), 4),
+                    _ => Math.Round(100m / detail.TotalNumberOfDepreciations, 4),
+                };
             }
         }
     }
+
+    /// <summary>
+    /// Replaces the finance books of a draft, per ERPNext <c>Asset.validate_finance_books</c>: one row may
+    /// leave its book empty, several rows need a different book each. Cost and opening depreciation are the
+    /// same in every book. The row of <paramref name="defaultFinanceBookId"/>, else the first one, also
+    /// fills the asset's own depreciation fields.
+    /// </summary>
+    public void SetFinanceBooks(IReadOnlyList<AssetFinanceBookTerms> rows, Guid? defaultFinanceBookId)
+    {
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            if (rows.Count > 1 && !row.FinanceBookId.HasValue)
+                throw InvalidFinanceBookRow(i, "Finance Book should not be empty since you're using multiple.");
+
+            if (rows.Take(i).Any(r => r.FinanceBookId == row.FinanceBookId))
+                throw InvalidFinanceBookRow(i, "Please use a different Finance Book.");
+
+            if (row.FrequencyMonths <= 0 || row.UsefulLifeMonths <= 0 || row.UsefulLifeMonths % row.FrequencyMonths != 0)
+                throw InvalidFinanceBookRow(i, "Useful life must be a multiple of the depreciation frequency.");
+        }
+
+        DepreciationDetails.RemoveAll(d => rows.All(r => r.FinanceBookId != d.FinanceBookId));
+        DepreciationSchedule.RemoveAll(e => !e.IsBooked && rows.All(r => r.FinanceBookId != e.FinanceBookId));
+        foreach (var row in rows)
+        {
+            var periods = row.UsefulLifeMonths / row.FrequencyMonths;
+            var detail = DepreciationDetails.FirstOrDefault(d => d.FinanceBookId == row.FinanceBookId);
+            // A rate worked out from the old terms follows the new ones; only an entered rate is kept.
+            var enteredRate = row.Method == DepreciationMethod.WrittenDownValue
+                && (detail == null || IsEnteredRate(detail) || Math.Round(row.Rate, 4) != Math.Round(detail.Rate, 4))
+                    ? row.Rate
+                    : 0m;
+            if (detail == null)
+            {
+                detail = new AssetDepreciationDetail(
+                    Guid.NewGuid(), Id, row.Method, periods, row.FrequencyMonths, TotalAssetCost,
+                    enteredRate, row.ExpectedValueAfterUsefulLife)
+                {
+                    FinanceBookId = row.FinanceBookId,
+                };
+                DepreciationDetails.Add(detail);
+            }
+
+            detail.DepreciationMethod = row.Method;
+            detail.TotalNumberOfDepreciations = periods;
+            detail.FrequencyOfDepreciation = row.FrequencyMonths;
+            detail.Rate = enteredRate;
+            detail.IsRateOfDepreciationEntered = enteredRate > 0m;
+            detail.DepreciationStartDate = row.DepreciationStartDate;
+            detail.ExpectedValueAfterUsefulLife = row.ExpectedValueAfterUsefulLife;
+            detail.NetPurchaseAmount = TotalAssetCost;
+            detail.OpeningAccumulatedDepreciation = OpeningAccumulatedDepreciation;
+            detail.OpeningNumberOfBookedDepreciations = OpeningNumberOfBookedDepreciations;
+            detail.ValueAfterDepreciation = TotalAssetCost - OpeningAccumulatedDepreciation;
+            detail.Validate();
+        }
+
+        var defaultRow = rows.FirstOrDefault(r => r.FinanceBookId == defaultFinanceBookId) ?? rows.FirstOrDefault();
+        DefaultFinanceBookId = defaultRow?.FinanceBookId;
+        if (defaultRow == null)
+            return;
+
+        var defaultDetail = GetDefaultDepreciationDetail()!;
+        DepreciationMethod = defaultRow.Method;
+        UsefulLifeMonths = defaultRow.UsefulLifeMonths;
+        FrequencyMonths = defaultRow.FrequencyMonths;
+        DepreciationRate = defaultDetail.Rate;
+        DepreciationStartDate = defaultRow.DepreciationStartDate;
+        ExpectedValueAfterUsefulLife = defaultRow.ExpectedValueAfterUsefulLife;
+    }
+
+    private static BusinessException InvalidFinanceBookRow(int index, string message) =>
+        new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+            .WithData("detail", $"Row #{index + 1}: {message}");
 
     /// <summary>
     /// Validates that <c>DepreciationStartDate</c> is not more than one depreciation period after
@@ -628,6 +733,14 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
     /// <summary>Months of useful life left after a number of booked periods, at least one period.</summary>
     private int GetPendingLifeMonths(int bookedPeriods) =>
         Math.Max(FrequencyMonths, UsefulLifeMonths - bookedPeriods * FrequencyMonths);
+
+    private static int GetPendingLifeMonths(AssetDepreciationDetail detail, int bookedPeriods) =>
+        Math.Max(1, detail.TotalNumberOfDepreciations - bookedPeriods) * detail.FrequencyOfDepreciation;
+
+    /// <summary>True when a finance book's Written Down Value rate was entered, so it must not be worked out again.</summary>
+    private static bool IsEnteredRate(AssetDepreciationDetail detail) =>
+        detail.DepreciationMethod == DepreciationMethod.WrittenDownValue && detail.Rate > 0m
+        && (detail.IsRateOfDepreciationEntered || detail.ExpectedValueAfterUsefulLife <= 0m);
 
     /// <summary>
     /// Determines whether the Written Down Value depreciation rate was entered manually rather than derived from salvage value.
@@ -872,8 +985,11 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
             .OrderBy(r => r.ScheduleDate)
             .ToList();
 
-    private AssetDepreciationDetail? GetDefaultDepreciationDetail() =>
-        DepreciationDetails.FirstOrDefault(d => d.FinanceBookId == null) ?? DepreciationDetails.FirstOrDefault();
+    /// <summary>The finance book row whose figures the asset itself shows; null without finance books.</summary>
+    public AssetDepreciationDetail? GetDefaultDepreciationDetail() =>
+        DepreciationDetails.FirstOrDefault(d => d.FinanceBookId == DefaultFinanceBookId)
+        ?? DepreciationDetails.FirstOrDefault(d => d.FinanceBookId == null)
+        ?? DepreciationDetails.FirstOrDefault();
 
     /// <summary>Date of the last booked depreciation row, optionally limited to one finance book.</summary>
     public DateTime? GetLastBookedDepreciationDate(Guid? financeBookId = null)
@@ -940,6 +1056,7 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
         foreach (var detail in DepreciationDetails)
         {
+            var wasRateEntered = IsEnteredRate(detail);
             detail.ValueAfterDepreciation += additionalCost;
             if (increaseInUsefulLifeMonths != 0)
             {
@@ -949,6 +1066,8 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
                     : 0;
                 detail.TotalNumberOfDepreciations += additionalPeriods;
             }
+
+            RecalculateWdvRateOnReschedule(detail, wasRateEntered);
         }
 
         // Per ERPNext PR #70631: sync header ValueAfterDepreciation from default finance book
@@ -970,8 +1089,7 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
         var defaultDetail = (defaultFinanceBookId.HasValue
                 ? DepreciationDetails.FirstOrDefault(d => d.FinanceBookId == defaultFinanceBookId.Value)
                 : null)
-            ?? DepreciationDetails.FirstOrDefault(d => d.FinanceBookId == null)
-            ?? DepreciationDetails[0];
+            ?? GetDefaultDepreciationDetail()!;
 
         ValueAfterDepreciation = defaultDetail.ValueAfterDepreciation;
     }
@@ -994,16 +1112,21 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
                 .Where(d => d.FinanceBookId == financeBookId)
                 .ToList();
 
-            var defaultDetail = DepreciationDetails.FirstOrDefault(d => d.FinanceBookId == null) ?? DepreciationDetails[0];
+            var defaultDetail = GetDefaultDepreciationDetail();
             foreach (var detail in adjustedRows)
             {
+                var wasRateEntered = IsEnteredRate(detail);
                 var diff = differenceAmount ?? (newValue - detail.ValueAfterDepreciation);
                 detail.ValueAdjustmentAmount += diff;
                 detail.ValueAfterDepreciation += diff;
 
+                RecalculateWdvRateOnReschedule(detail, wasRateEntered);
+
                 if (ReferenceEquals(detail, defaultDetail))
                 {
                     ValueAdjustmentAmount += diff;
+                    if (DepreciationMethod == DepreciationMethod.WrittenDownValue)
+                        DepreciationRate = detail.Rate;
                 }
             }
 
@@ -1097,6 +1220,20 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
                 DepreciationRate = recomputed;
             }
         }
+    }
+
+    private void RecalculateWdvRateOnReschedule(AssetDepreciationDetail detail, bool wasEnteredRate)
+    {
+        detail.IsRateOfDepreciationEntered = wasEnteredRate;
+        if (wasEnteredRate || detail.DepreciationMethod != DepreciationMethod.WrittenDownValue)
+            return;
+
+        var bookedCount = detail.OpeningNumberOfBookedDepreciations
+            + GetScheduleRows(detail.FinanceBookId).Count(r => r.IsBooked);
+        var recomputed = CalculateWrittenDownValueRate(
+            detail.ValueAfterDepreciation, detail.ExpectedValueAfterUsefulLife, GetPendingLifeMonths(detail, bookedCount));
+        if (recomputed > 0)
+            detail.Rate = recomputed;
     }
 
     /// <summary>

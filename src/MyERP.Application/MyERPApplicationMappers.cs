@@ -499,12 +499,18 @@ public partial class AssetMapper : MapperBase<Assets.Entities.Asset, Assets.Asse
     [MapperIgnoreTarget(nameof(Assets.AssetDto.AssetCategoryName))]
     [MapperIgnoreTarget(nameof(Assets.AssetDto.CostCenterName))]
     [MapProperty(nameof(Assets.Entities.Asset.DepreciationSchedule), nameof(Assets.AssetDto.Schedule))]
+    [MapProperty(nameof(Assets.Entities.Asset.DepreciationDetails), nameof(Assets.AssetDto.FinanceBooks))]
     public override partial Assets.AssetDto Map(Assets.Entities.Asset source);
     [MapperIgnoreTarget(nameof(Assets.AssetDto.AssetCategoryName))]
     [MapperIgnoreTarget(nameof(Assets.AssetDto.CostCenterName))]
     [MapProperty(nameof(Assets.Entities.Asset.DepreciationSchedule), nameof(Assets.AssetDto.Schedule))]
+    [MapProperty(nameof(Assets.Entities.Asset.DepreciationDetails), nameof(Assets.AssetDto.FinanceBooks))]
     public override partial void Map(Assets.Entities.Asset source, Assets.AssetDto destination);
     private partial Assets.DepreciationScheduleDto MapSchedule(Assets.Entities.DepreciationScheduleEntry source);
+    [MapperIgnoreTarget(nameof(Assets.AssetFinanceBookDto.FinanceBookName))]
+    [MapProperty(nameof(Assets.Entities.AssetDepreciationDetail.FrequencyOfDepreciation), nameof(Assets.AssetFinanceBookDto.FrequencyMonths))]
+    [MapProperty(nameof(Assets.Entities.AssetDepreciationDetail.Rate), nameof(Assets.AssetFinanceBookDto.DepreciationRate))]
+    private partial Assets.AssetFinanceBookDto MapFinanceBook(Assets.Entities.AssetDepreciationDetail source);
 }
 
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]

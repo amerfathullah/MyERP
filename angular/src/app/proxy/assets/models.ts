@@ -207,6 +207,20 @@ export interface AssetDto extends FullAuditedEntityDto<string> {
   disposalJournalEntryId?: string | null;
   notes?: string | null;
   schedule?: DepreciationScheduleDto[];
+  defaultFinanceBookId?: string | null;
+  financeBooks?: AssetFinanceBookDto[];
+}
+
+export interface AssetFinanceBookDto extends EntityDto<string> {
+  financeBookId?: string | null;
+  financeBookName?: string | null;
+  depreciationMethod?: DepreciationMethod;
+  usefulLifeMonths?: number;
+  frequencyMonths?: number;
+  depreciationRate?: number;
+  depreciationStartDate?: string | null;
+  expectedValueAfterUsefulLife?: number;
+  valueAfterDepreciation?: number;
 }
 
 export interface AssetMaintenanceDto extends FullAuditedEntityDto<string> {
@@ -468,6 +482,7 @@ export interface CreateAssetDto {
   openingNumberOfBookedDepreciations?: number;
   depreciationStartDate?: string | null;
   expectedValueAfterUsefulLife?: number;
+  financeBooks?: CreateUpdateAssetFinanceBookDto[];
   assetQuantity?: number;
   isCompositeAsset?: boolean;
   isCompositeComponent?: boolean;
@@ -533,6 +548,16 @@ export interface CreateUpdateAssetCategoryDto {
   depreciationAccountId?: string | null;
   accumulatedDepreciationAccountId?: string | null;
   accounts?: CreateUpdateAssetCategoryAccountDto[];
+}
+
+export interface CreateUpdateAssetFinanceBookDto {
+  financeBookId?: string | null;
+  depreciationMethod?: DepreciationMethod;
+  usefulLifeMonths?: number;
+  frequencyMonths?: number;
+  depreciationRate?: number;
+  depreciationStartDate?: string | null;
+  expectedValueAfterUsefulLife?: number;
 }
 
 export interface CreateUpdateAssetMaintenanceDto {
@@ -729,6 +754,7 @@ export interface CreateUpdateVehicleDto {
 }
 
 export interface DepreciationScheduleDto extends EntityDto<string> {
+  financeBookId?: string | null;
   scheduleDate?: string;
   depreciationAmount?: number;
   accumulatedDepreciation?: number;
@@ -864,6 +890,7 @@ export interface UpdateAssetDto {
   openingNumberOfBookedDepreciations?: number;
   depreciationStartDate?: string | null;
   expectedValueAfterUsefulLife?: number;
+  financeBooks?: CreateUpdateAssetFinanceBookDto[] | null;
   isCompositeAsset?: boolean;
   isCompositeComponent?: boolean;
   notes?: string | null;

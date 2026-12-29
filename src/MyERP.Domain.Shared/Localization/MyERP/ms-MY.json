@@ -80,6 +80,11 @@
     "PostDepreciation": "Catat Susut Nilai",
     "PostDepreciationHint": "Mencatat entri jurnal bagi setiap baris tertunda sehingga tarikh ini.",
     "UpToDate": "Sehingga Tarikh",
-    "Months": "bulan"
+    "Months": "bulan",
+    "FinanceBook": "Buku Kewangan",
+    "FinanceBooks": "Buku Kewangan",
+    "AddFinanceBook": "Tambah Buku Kewangan",
+    "Default": "Lalai",
+    "FinanceBookReportHint": "Laporan kewangan mengira buku kewangan lalai sahaja. Buku lain adalah untuk angka berasingan, seperti cukai."
   }
 }

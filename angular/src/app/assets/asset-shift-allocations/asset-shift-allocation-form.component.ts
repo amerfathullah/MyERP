@@ -9,7 +9,7 @@ import { AssetShiftAllocationService } from '../../proxy/assets/asset-shift-allo
 import { AssetShiftFactorService } from '../../proxy/assets/asset-shift-factor.service';
 import { AssetService } from '../../proxy/assets/asset.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
-import type { AssetDto, AssetShiftFactorDto, DepreciationScheduleDto } from '../../proxy/assets/models';
+import type { AssetDto, AssetFinanceBookDto, AssetShiftFactorDto, DepreciationScheduleDto } from '../../proxy/assets/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
@@ -30,6 +30,16 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
               }
             </select>
           </div>
+          @if (financeBooks().length > 0) {
+            <div class="col-md-6">
+              <label class="form-label" for="shift-finance-book">{{ '::FinanceBook' | abpLocalization }} *</label>
+              <select id="shift-finance-book" class="form-select" [(ngModel)]="selectedBookId" (ngModelChange)="loadSchedule()">
+                @for (b of financeBooks(); track b.id) {
+                  <option [ngValue]="b.financeBookId">{{ b.financeBookName || '—' }}</option>
+                }
+              </select>
+            </div>
+          }
         </div>
       </div>
 
@@ -91,7 +101,10 @@ export class AssetShiftAllocationFormComponent implements OnInit {
   isLoadingSchedule = signal(false);
   isSaving = signal(false);
 
+  financeBooks = signal<AssetFinanceBookDto[]>([]);
+
   selectedAssetId: string | null = null;
+  selectedBookId: string | null = null;
   assignments: Record<string, string | null> = {};
 
   ngOnInit(): void {
@@ -103,10 +116,28 @@ export class AssetShiftAllocationFormComponent implements OnInit {
   onAssetChange(): void {
     this.schedule.set([]);
     this.assignments = {};
-    if (!this.selectedAssetId) return;
+    this.financeBooks.set([]);
+    this.selectedBookId = null;
+    const assetId = this.selectedAssetId;
+    if (!assetId) return;
 
+    // Every finance book has a schedule of its own.
     this.isLoadingSchedule.set(true);
-    this.allocationService.getUnbookedSchedule(this.selectedAssetId, undefined).subscribe({
+    this.assetService.get(assetId).subscribe({
+      next: asset => {
+        if (assetId !== this.selectedAssetId) return;
+        this.financeBooks.set(asset.financeBooks ?? []);
+        this.selectedBookId = asset.financeBooks?.[0]?.financeBookId ?? null;
+        this.loadSchedule();
+      },
+      error: (err: any) => { this.isLoadingSchedule.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
+    });
+  }
+
+  loadSchedule(): void {
+    this.assignments = {};
+    this.isLoadingSchedule.set(true);
+    this.allocationService.getUnbookedSchedule(this.selectedAssetId!, this.selectedBookId ?? undefined).subscribe({
       next: r => { this.schedule.set(r.items ?? []); this.isLoadingSchedule.set(false); },
       error: (err: any) => { this.isLoadingSchedule.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
@@ -125,7 +156,7 @@ export class AssetShiftAllocationFormComponent implements OnInit {
     if (lines.length === 0) return;
 
     this.isSaving.set(true);
-    this.allocationService.create({ assetId: this.selectedAssetId, lines }).subscribe({
+    this.allocationService.create({ assetId: this.selectedAssetId, financeBookId: this.selectedBookId, lines }).subscribe({
       next: () => {
         this.toaster.success('::SuccessfullySaved');
         this.router.navigate(['/assets/shift-allocations']);

@@ -8356,6 +8356,8 @@
     "DepreciationRateHint": "Leave at 0 to work it out from the salvage value and useful life.",
     "PostDepreciation": "Post Depreciation",
     "PostDepreciationHint": "Posts a journal entry for each pending row up to this date.",
-    "UpToDate": "Up to Date"
+    "UpToDate": "Up to Date",
+    "AddFinanceBook": "Add Finance Book",
+    "FinanceBookReportHint": "Financial reports count the default finance book only. Other books are for separate figures, such as tax."
   }
 }

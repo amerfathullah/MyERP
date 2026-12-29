@@ -5830,6 +5830,9 @@ namespace MyERP.Migrations
                     b.Property<Guid?>("CustodianEmployeeId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("DefaultFinanceBookId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("DeleterId")
                         .HasColumnType("uuid")
                         .HasColumnName("DeleterId");

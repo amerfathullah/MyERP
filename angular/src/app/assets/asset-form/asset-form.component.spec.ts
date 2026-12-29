@@ -13,6 +13,7 @@ import { LocationService } from '../../proxy/assets/location.service';
 import { CompanyService } from '../../proxy/core/company.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { CostCenterService } from '../../proxy/accounting/cost-center.service';
+import { FinanceBookService } from '../../proxy/accounting/finance-book.service';
 import { EmployeeService } from '../../proxy/human-resources/employee.service';
 import { PurchaseReceiptService } from '../../proxy/purchasing/purchase-receipt.service';
 import { PurchaseInvoiceService } from '../../proxy/purchasing/purchase-invoice.service';
@@ -68,6 +69,9 @@ describe('AssetFormComponent Purchase Doc Fetch', () => {
         { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
         { provide: EmployeeService, useValue: employeeMock },
         { provide: CostCenterService, useValue: costCenterMock },
+        { provide: FinanceBookService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [
+          { id: 'corp', name: 'Corporate', isDefault: true }, { id: 'tax', name: 'Tax', isDefault: false },
+        ] })) } },
         { provide: PurchaseReceiptService, useValue: prServiceMock },
         { provide: PurchaseInvoiceService, useValue: piServiceMock },
         { provide: ToasterService, useValue: toasterMock },
@@ -204,6 +208,60 @@ describe('AssetFormComponent Purchase Doc Fetch', () => {
       costCenterId: 'cc-it', depreciationStartDate: '2026-03-31', openingNumberOfBookedDepreciations: 3, depreciationRate: 40,
       purchaseDate: '2026-01-05', purchaseAmount: 1500, location: 'Shop floor', isCompositeComponent: true,
     }));
+  });
+
+  it('sends no finance books until one is picked, then the own terms as the first row', () => {
+    const { comp, assetServiceMock } = createComponent();
+    assetServiceMock.create.mockReturnValue(of({ id: 'asset-new' }));
+    comp.form.patchValue({ companyId: 'comp-1', assetName: 'Lathe', usefulLifeMonths: 24, frequencyMonths: 12, availableForUseDate: '2026-01-10' });
+    comp.save();
+    expect(assetServiceMock.create.mock.calls[0][0].financeBooks).toEqual([]);
+
+    comp.addFinanceBook();
+    expect(comp.canAddFinanceBook()).toBe(false);
+    comp.save();
+    expect(assetServiceMock.create).toHaveBeenCalledTimes(1); // both rows need a book now
+
+    comp.form.patchValue({ financeBookId: 'corp' });
+    expect(comp.selectableFinanceBooks(comp.extraFinanceBooks.at(0)).map((b) => b.id)).toEqual(['tax']);
+    comp.extraFinanceBooks.at(0).patchValue({ financeBookId: 'tax', usefulLifeMonths: 60, depreciationRate: 25 });
+    comp.save();
+    const payload = assetServiceMock.create.mock.calls[1][0];
+    expect(payload.financeBooks).toEqual([
+      expect.objectContaining({ financeBookId: 'corp', usefulLifeMonths: 24, depreciationStartDate: '2026-01-31' }),
+      expect.objectContaining({ financeBookId: 'tax', usefulLifeMonths: 60, frequencyMonths: 12, depreciationStartDate: '2026-01-31', depreciationRate: 0 }),
+    ]);
+    expect(payload.extraFinanceBooks).toBeUndefined();
+    expect(payload.financeBookId).toBeUndefined();
+
+    // Without depreciation the unfinished rows are hidden and must not block saving.
+    comp.extraFinanceBooks.at(0).patchValue({ financeBookId: null });
+    comp.form.patchValue({ calculateDepreciation: false });
+    comp.save();
+    expect(assetServiceMock.create.mock.calls[2][0].financeBooks).toEqual([]);
+  });
+
+  it('loads the finance books of an edited draft and drops a removed one', () => {
+    const terms = { depreciationMethod: 0, frequencyMonths: 1, depreciationRate: 0, expectedValueAfterUsefulLife: 0 };
+    const { comp, assetServiceMock } = createComponent({}, {
+      id: 'asset-1', status: 0, companyId: 'comp-1', assetName: 'Lathe', purchaseDate: '2026-01-10T00:00:00', purchaseAmount: 1000,
+      calculateDepreciation: true, usefulLifeMonths: 12, frequencyMonths: 1, availableForUseDate: '2026-01-10T00:00:00',
+      financeBooks: [
+        { ...terms, financeBookId: 'corp', usefulLifeMonths: 12 },
+        { ...terms, financeBookId: 'tax', usefulLifeMonths: 36, depreciationStartDate: '2026-02-28T00:00:00' },
+      ],
+    });
+    assetServiceMock.update.mockReturnValue(of({ id: 'asset-1' }));
+
+    comp.save();
+    expect(assetServiceMock.update.mock.calls[0][1].financeBooks).toEqual([
+      expect.objectContaining({ financeBookId: 'corp', usefulLifeMonths: 12 }),
+      expect.objectContaining({ financeBookId: 'tax', usefulLifeMonths: 36, depreciationStartDate: '2026-02-28' }),
+    ]);
+
+    comp.removeFinanceBook(0);
+    comp.save();
+    expect(assetServiceMock.update.mock.calls[1][1].financeBooks.map((b: any) => b.financeBookId)).toEqual(['corp']);
   });
 
   it('scopes custodian employee lookup to active company and reloads when companyId changes', () => {

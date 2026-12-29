@@ -115,6 +115,18 @@ public class FinanceBookAppService : ApplicationService, IFinanceBookAppService
     [Authorize(MyERPPermissions.Accounts.Delete)]
     public async Task DeleteAsync(Guid id)
     {
+        // An asset would be left with a schedule for a book nobody can pick or read.
+        var assets = LazyServiceProvider.LazyGetRequiredService<IRepository<Assets.Entities.Asset, Guid>>();
+        var usedBy = (await assets.GetQueryableAsync())
+            .Where(a => a.DepreciationDetails.Any(d => d.FinanceBookId == id))
+            .Select(a => a.AssetNumber)
+            .FirstOrDefault();
+        if (usedBy != null)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Finance book is used by Asset {usedBy} and cannot be deleted.");
+        }
+
         await _repository.DeleteAsync(id);
     }
 

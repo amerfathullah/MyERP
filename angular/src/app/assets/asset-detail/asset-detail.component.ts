@@ -15,6 +15,7 @@ import { AssetMaintenanceService } from '../../proxy/assets/asset-maintenance.se
 import { AssetMaintenanceLogService } from '../../proxy/assets/asset-maintenance-log.service';
 import { AssetActivityType, assetActivityTypeOptions } from '../../proxy/assets/asset-activity-type.enum';
 import { AssetStatus } from '../../proxy/assets/asset-status.enum';
+import { DepreciationMethod, depreciationMethodOptions } from '../../proxy/assets/depreciation-method.enum';
 import { AssetMaintenanceStatus } from '../../proxy/maintenance/asset-maintenance-status.enum';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 import { AccountService } from '../../proxy/accounting/account.service';
@@ -178,9 +179,47 @@ import { Subscription } from 'rxjs';
           </div>
         </div>
 
+        @if ((asset()!.financeBooks ?? []).length > 0) {
+          <div class="card mb-3">
+            <div class="card-header"><h6 class="mb-0">{{ '::FinanceBooks' | abpLocalization }}</h6></div>
+            <div class="card-body p-0 table-responsive">
+              <table class="table table-sm mb-0">
+                <thead><tr>
+                  <th>{{ '::FinanceBook' | abpLocalization }}</th>
+                  <th>{{ '::DepreciationMethod' | abpLocalization }}</th>
+                  <th class="text-end">{{ '::UsefulLifeMonths' | abpLocalization }}</th>
+                  <th class="text-end">{{ '::ExpectedValueAfterUsefulLife' | abpLocalization }}</th>
+                  <th class="text-end">{{ '::BookValue' | abpLocalization }}</th>
+                </tr></thead>
+                <tbody>
+                  @for (book of asset()!.financeBooks; track book.id) {
+                    <tr>
+                      <td>{{ book.financeBookName || '—' }}</td>
+                      <td>{{ methodName(book.depreciationMethod) }}@if (book.depreciationMethod === 2) { ({{ book.depreciationRate }}%)}</td>
+                      <td class="text-end">{{ book.usefulLifeMonths }}</td>
+                      <td class="text-end">{{ book.expectedValueAfterUsefulLife | number:'1.2-2' }}</td>
+                      <td class="text-end">{{ book.valueAfterDepreciation | number:'1.2-2' }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        }
+
         @if (visibleSchedule().length > 0) {
           <div class="card mb-3">
-            <div class="card-header"><h6 class="mb-0">{{ '::DepreciationSchedule' | abpLocalization }}</h6></div>
+            <div class="card-header d-flex justify-content-between align-items-center gap-2">
+              <h6 class="mb-0">{{ '::DepreciationSchedule' | abpLocalization }}</h6>
+              @if ((asset()!.financeBooks ?? []).length > 1) {
+                <select class="form-select form-select-sm w-auto" [attr.aria-label]="'::FinanceBook' | abpLocalization"
+                  [ngModel]="scheduleBookId()" (ngModelChange)="selectedBookId.set($event)">
+                  @for (book of asset()!.financeBooks; track book.id) {
+                    <option [ngValue]="book.financeBookId">{{ book.financeBookName }}</option>
+                  }
+                </select>
+              }
+            </div>
             <div class="card-body p-0">
               <table class="table table-sm mb-0">
                 <thead><tr>
@@ -378,12 +417,19 @@ export class AssetDetailComponent implements OnInit, OnDestroy {
 
   asset = signal<AssetDto | null>(null);
   isDisposing = signal(false);
+  selectedBookId = signal<string | null>(null);
+  /** The finance book on show: every book has a schedule of its own. */
+  scheduleBookId = computed(() => {
+    const books = this.asset()?.financeBooks ?? [];
+    return (books.find(b => b.financeBookId === this.selectedBookId()) ?? books[0])?.financeBookId ?? null;
+  });
   /** Rows by date. A disposed asset is not depreciated any further, so its pending rows are left out. */
   visibleSchedule = computed(() => {
     const asset = this.asset();
     const disposed = [AssetStatus.Sold, AssetStatus.Scrapped, AssetStatus.Capitalized].includes(asset?.status as AssetStatus);
     return (asset?.schedule ?? [])
       .filter(row => row.isBooked || !disposed)
+      .filter(row => (asset?.financeBooks ?? []).length < 2 || row.financeBookId === this.scheduleBookId())
       .sort((a, b) => (a.scheduleDate ?? '').localeCompare(b.scheduleDate ?? ''));
   });
   assetActivities = signal<AssetActivityDto[]>([]);
@@ -524,6 +570,10 @@ export class AssetDetailComponent implements OnInit, OnDestroy {
   }
 
   /** Whether a pending row falls on or before the date. */
+  methodName(method?: DepreciationMethod): string {
+    return depreciationMethodOptions.find(o => o.value === method)?.key ?? '';
+  }
+
   hasDepreciationDue(asOfDate: string): boolean {
     const asset = this.asset();
     const depreciating = [

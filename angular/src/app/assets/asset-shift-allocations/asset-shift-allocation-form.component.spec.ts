@@ -32,4 +32,39 @@ describe('AssetShiftAllocationFormComponent', () => {
     expect(assetMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'comp-ast-3' }));
     expect(comp.assets()).toHaveLength(1);
   });
+
+  it('loads and saves the periods of the chosen finance book', () => {
+    const allocationMock = {
+      getUnbookedSchedule: vi.fn().mockReturnValue(of({ items: [{ id: 'row-1' }] })),
+      create: vi.fn().mockReturnValue(of({})),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: AssetShiftAllocationService, useValue: allocationMock },
+        { provide: AssetShiftFactorService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: AssetService, useValue: {
+          getList: vi.fn().mockReturnValue(of({ items: [] })),
+          get: vi.fn().mockReturnValue(of({ financeBooks: [{ financeBookId: 'corp' }, { financeBookId: 'tax' }] })),
+        } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: signal('comp-ast-3') } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+      ],
+    });
+    const comp = runInInjectionContext(injector, () => new AssetShiftAllocationFormComponent());
+
+    comp.selectedAssetId = 'ast-3';
+    comp.onAssetChange();
+    expect(allocationMock.getUnbookedSchedule).toHaveBeenLastCalledWith('ast-3', 'corp');
+
+    comp.selectedBookId = 'tax';
+    comp.loadSchedule();
+    expect(allocationMock.getUnbookedSchedule).toHaveBeenLastCalledWith('ast-3', 'tax');
+
+    comp.assignments = { 'row-1': 'night' };
+    comp.save();
+    expect(allocationMock.create).toHaveBeenCalledWith({
+      assetId: 'ast-3', financeBookId: 'tax', lines: [{ scheduleEntryId: 'row-1', shiftFactorId: 'night' }],
+    });
+  });
 });
