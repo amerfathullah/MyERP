@@ -831,7 +831,7 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
 
         // Set party account (credit_to):
         // Returns & Debit Notes: inherit from original invoice (ensures account match validation works)
-        // Normal: company default payable account
+        // Normal: supplier's own payable account, else company default
         var companyForAcct = await _companyRepository.GetAsync(input.CompanyId);
         if ((input.IsReturn || input.IsDebitNote) && input.ReturnAgainstId.HasValue)
         {
@@ -848,9 +848,10 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
 
             invoice.CreditToAccountId = originalInvoice.CreditToAccountId;
         }
-        else if (companyForAcct.DefaultPayableAccountId.HasValue)
+        else
         {
-            invoice.CreditToAccountId = companyForAcct.DefaultPayableAccountId.Value;
+            invoice.CreditToAccountId = await LazyServiceProvider.LazyGetRequiredService<PartyAccountResolver>()
+                .ResolvePayableAsync(companyForAcct, input.SupplierId, invoice.CurrencyCode) ?? Guid.Empty;
         }
 
         // Auto-resolve exchange rate for multi-currency invoices (mirrors SalesInvoiceAppService)

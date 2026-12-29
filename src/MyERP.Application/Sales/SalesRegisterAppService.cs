@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using MyERP.Accounting.DomainServices;
 using MyERP.Accounting;
 using MyERP.Accounting.Entities;
 using MyERP.Core;
@@ -200,12 +201,8 @@ public class SalesRegisterAppService : ApplicationService, ISalesRegisterAppServ
             if (_journalRepository != null)
             {
                 var jeQuery = await GetJournalQueryableWithLinesAsync();
-                var priorJournals = jeQuery
-                    .Where(j => j.CompanyId == input.CompanyId
-                             && j.Status == DocumentStatus.Posted
-                             && j.PostingDate < from
-                             && j.Lines.Any(l => l.PartyType == "Customer" && l.PartyId == customerId))
-                    .ToList();
+                var priorJournals = PartyJournalFilter.GetPartyAdjustments(
+                    jeQuery, input.CompanyId, "Customer", customerId, before: from);
 
                 foreach (var je in priorJournals)
                 {
@@ -292,12 +289,9 @@ public class SalesRegisterAppService : ApplicationService, ISalesRegisterAppServ
             if (_journalRepository != null)
             {
                 var jeQuery = await GetJournalQueryableWithLinesAsync();
-                var periodJournals = jeQuery
-                    .Where(j => j.CompanyId == input.CompanyId
-                             && j.Status == DocumentStatus.Posted
-                             && j.PostingDate >= from
-                             && j.PostingDate < toExclusive
-                             && j.Lines.Any(l => l.PartyType == "Customer" && l.PartyId == customerId))
+                var periodJournals = PartyJournalFilter.GetPartyAdjustments(
+                        jeQuery, input.CompanyId, "Customer", customerId, before: toExclusive)
+                    .Where(j => j.PostingDate >= from)
                     .ToList();
 
                 foreach (var je in periodJournals)

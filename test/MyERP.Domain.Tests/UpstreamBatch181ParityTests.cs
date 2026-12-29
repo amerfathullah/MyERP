@@ -239,34 +239,16 @@ public class UpstreamBatch181ParityTests
         var accountRepo = Substitute.For<IRepository<Account, Guid>>();
         accountRepo.GetQueryableAsync().Returns(new[] { usdBankAccount }.AsQueryable());
 
-        var companyRepo = Substitute.For<IRepository<Company, Guid>>();
-        companyRepo.FindAsync(companyId, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(company);
-
         var domainService = new ExchangeRateRevaluationService(
             accountRepo,
             Substitute.For<IRepository<JournalEntry, Guid>>(),
             Substitute.For<IRepository<JournalEntryLine, Guid>>(),
             null!);
 
-        var lazy = Substitute.For<IAbpLazyServiceProvider>();
-        lazy.LazyGetService<IRepository<Company, Guid>>().Returns(companyRepo);
+        // If "MYR" were still hardcoded, the USD account would count as foreign and its balance would be read.
+        var accounts = await domainService.GetEligibleAccountsAsync(
+            companyId, ExchangeRateRevaluationManager.GetCompanyCurrency(company), postingDate);
 
-        var service = new ExchangeRateRevaluationAppService(
-            domainService,
-            Substitute.For<IRepository<JournalEntry, Guid>>())
-        {
-            LazyServiceProvider = lazy,
-        };
-
-        // If "MYR" were still hardcoded, GetEligibleAccountsAsync would treat USD account as foreign
-        // and attempt to query balances/exchange rates (null exchange service would throw).
-        var result = await service.CreateRevaluationAsync(new CreateRevaluationDto
-        {
-            CompanyId = companyId,
-            PostingDate = postingDate,
-        });
-
-        result.EntryCount.ShouldBe(0);
-        result.TotalGainLoss.ShouldBe(0m);
+        accounts.ShouldBeEmpty();
     }
 }

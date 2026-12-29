@@ -140,6 +140,7 @@ public class ChartOfAccountsImportService : DomainService
                 company.StockReceivedButNotBilledAccountId = null;
                 company.StockDeliveredButNotBilledAccountId = null;
                 company.ExchangeGainLossAccountId = null;
+                company.UnrealizedExchangeGainLossAccountId = null;
                 company.ExchangeGainAccountId = null;
                 company.ExchangeLossAccountId = null;
                 company.BankChargesAccountId = null;

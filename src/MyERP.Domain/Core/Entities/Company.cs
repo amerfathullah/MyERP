@@ -1,4 +1,5 @@
 using System;
+using MyERP.Accounting;
 using MyERP.Core;
 using Volo.Abp;
 using Volo.Abp.Domain.Entities.Auditing;
@@ -119,6 +120,11 @@ public class Company : FullAuditedAggregateRoot<Guid>, IMultiTenant
     public Guid? AccumulatedDepreciationAccountId { get; set; }
     /// <summary>Exchange gain/loss account (multi-currency fallback).</summary>
     public Guid? ExchangeGainLossAccountId { get; set; }
+    /// <summary>
+    /// Account for exchange differences on balances that are still open (ERPNext unrealized_exchange_gain_loss_account).
+    /// Exchange Rate Revaluation posts here.
+    /// </summary>
+    public Guid? UnrealizedExchangeGainLossAccountId { get; set; }
     /// <summary>Specific account for booking exchange gains. Falls back to ExchangeGainLossAccountId. Per ERPNext PR #57839.</summary>
     public Guid? ExchangeGainAccountId { get; set; }
     /// <summary>Specific account for booking exchange losses. Falls back to ExchangeGainLossAccountId. Per ERPNext PR #57839.</summary>
@@ -207,7 +213,10 @@ public class Company : FullAuditedAggregateRoot<Guid>, IMultiTenant
     /// <summary>Auto-exchange rate revaluation: enables automated period-end revaluation.</summary>
     public bool AutoExchangeRateRevaluation { get; set; }
 
-    /// <summary>Submit ERR Journals: upon enabling this, Exchange Rate Revaluation JVs are automatically submitted (ERPNext PR #49306 / commit e5affb16c7).</summary>
+    /// <summary>How often the automatic revaluation runs (ERPNext auto_err_frequency).</summary>
+    public AutoErrFrequency AutoErrFrequency { get; set; } = AutoErrFrequency.Daily;
+
+    /// <summary>Submit ERR Journals: upon enabling this, journals of the automatic Exchange Rate Revaluation are posted instead of left in Draft (ERPNext PR #49306 / commit e5affb16c7).</summary>
     public bool SubmitErrJournals { get; set; }
 
     /// <summary>Over-delivery/receipt allowance percentage (0 = exact match required).</summary>

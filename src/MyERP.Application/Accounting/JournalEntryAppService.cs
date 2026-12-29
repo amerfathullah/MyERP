@@ -412,6 +412,18 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
                 .WithData("detail", "Journal Entries of an Invoice Discounting are posted from the Invoice Discounting. To undo one, cancel it.");
         }
 
+        // ERPNext refuses to submit a document that links to a cancelled one.
+        if (entry.ReferenceType == ExchangeRateRevaluationService.ReferenceType && entry.ReferenceId.HasValue)
+        {
+            var revaluationRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<ExchangeRateRevaluation, Guid>>();
+            var revaluation = await revaluationRepo.FindAsync(entry.ReferenceId.Value);
+            if (revaluation?.Status == ExchangeRateRevaluationStatus.Cancelled)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", "Cannot post this Journal Entry because its Exchange Rate Revaluation is cancelled.");
+            }
+        }
+
         // Validate accounting period is not closed/frozen
         var company = await _companyRepository.GetAsync(entry.CompanyId);
         if (company.AccountsFrozenTillDate.HasValue && entry.PostingDate.Date <= company.AccountsFrozenTillDate.Value.Date)

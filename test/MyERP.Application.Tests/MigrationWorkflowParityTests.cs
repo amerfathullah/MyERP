@@ -1001,7 +1001,7 @@ public abstract class MigrationWorkflowParityTests<TStartupModule> : MyERPApplic
     }
 
     [Fact]
-    public async Task ErrTotalGainLoss_JeCancelClosedPeriod_LoanSplitReversal_AndExpenseClaimPeCancel()
+    public async Task JeCancelClosedPeriod_LoanSplitReversal_AndExpenseClaimPeCancel()
     {
         await WithUnitOfWorkAsync(async () =>
         {
@@ -1012,7 +1012,6 @@ public abstract class MigrationWorkflowParityTests<TStartupModule> : MyERPApplic
             var peRepo = GetRequiredService<IRepository<MyERP.Accounting.Entities.PaymentEntry, Guid>>();
             var ecRepo = GetRequiredService<IRepository<MyERP.HumanResources.Entities.ExpenseClaim, Guid>>();
 
-            var errService = GetRequiredService<MyERP.Accounting.IExchangeRateRevaluationAppService>();
             var jeService = GetRequiredService<MyERP.Accounting.IJournalEntryAppService>();
             var peService = GetRequiredService<MyERP.Accounting.IPaymentEntryAppService>();
             var loanManager = GetRequiredService<MyERP.HumanResources.DomainServices.LoanManager>();
@@ -1029,7 +1028,7 @@ public abstract class MigrationWorkflowParityTests<TStartupModule> : MyERPApplic
             var openFy = await fyRepo.InsertAsync(new MyERP.Accounting.Entities.FiscalYear(
                 Guid.NewGuid(), company.Id, "FY2026", new DateTime(2026, 1, 1), new DateTime(2026, 12, 31)), autoSave: true);
 
-            // 1. ExchangeRateRevaluationAppService.GetListAsync computes signed TotalGainLoss (not always 0)
+            // 1. A posted revaluation journal to cancel below
             var errJe = new MyERP.Accounting.Entities.JournalEntry(Guid.NewGuid(), company.Id, openFy.Id, new DateTime(2026, 6, 30))
             {
                 EntryNumber = "JE-ERR-1",
@@ -1039,10 +1038,6 @@ public abstract class MigrationWorkflowParityTests<TStartupModule> : MyERPApplic
             errJe.AddLine(fxGlAccountId, 250m, isDebit: false, description: "FX Gain");
             errJe.Post();
             await jeRepo.InsertAsync(errJe, autoSave: true);
-
-            var errList = await errService.GetListAsync(company.Id);
-            errList.Items.Count.ShouldBe(1);
-            errList.Items[0].TotalGainLoss.ShouldBe(250m);
 
             // 2. JournalEntryAppService.CancelAsync blocks cancel in closed AccountingPeriod and closed FiscalYear
             var closedPeriod = new MyERP.Accounting.Entities.AccountingPeriod(

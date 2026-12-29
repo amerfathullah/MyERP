@@ -394,6 +394,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
             : input.PaidAmount;
         pe.SourceExchangeRate = input.SourceExchangeRate > 0m ? input.SourceExchangeRate : 1m;
         pe.TargetExchangeRate = input.TargetExchangeRate > 0m ? input.TargetExchangeRate : 1m;
+        await SetPaymentCurrencyAsync(pe, input.PaymentCurrency);
         await SetInternalTransferBankAccountsAsync(pe);
 
         // Multi-currency: auto-resolve exchange rate if not explicitly provided
@@ -707,13 +708,9 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                         if (isGain)
                         {
                             // Gain: DR party account (clears the residual the main JE left), CR Exchange Gain
-                            je.AddLineWithDimensions(fxPartyAccountId, gainLossAmount, true,
-                                pe.CostCenterId, pe.ProjectId, null, "Exchange Gain");
-                            if (!string.IsNullOrEmpty(pe.AgainstInvoiceType) && pe.AgainstInvoiceId.HasValue)
-                            {
-                                je.Lines[^1].AgainstVoucherType = pe.AgainstInvoiceType;
-                                je.Lines[^1].AgainstVoucherId = pe.AgainstInvoiceId;
-                            }
+                            je.AddExchangeDifferencePartyLine(fxPartyAccountId, gainLossAmount, true,
+                                pe.PartyType, pe.PartyId, pe.CurrencyCode, pe.AgainstInvoiceType, pe.AgainstInvoiceId,
+                                pe.CostCenterId, pe.ProjectId, "Exchange Gain");
                             je.AddLineWithDimensions(fxAccountId.Value, gainLossAmount, false,
                                 pe.CostCenterId, pe.ProjectId, null, "Exchange Gain");
                         }
@@ -722,13 +719,9 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                             // Loss: DR Exchange Loss, CR party account
                             je.AddLineWithDimensions(fxAccountId.Value, gainLossAmount, true,
                                 pe.CostCenterId, pe.ProjectId, null, "Exchange Loss");
-                            je.AddLineWithDimensions(fxPartyAccountId, gainLossAmount, false,
-                                pe.CostCenterId, pe.ProjectId, null, "Exchange Loss");
-                            if (!string.IsNullOrEmpty(pe.AgainstInvoiceType) && pe.AgainstInvoiceId.HasValue)
-                            {
-                                je.Lines[^1].AgainstVoucherType = pe.AgainstInvoiceType;
-                                je.Lines[^1].AgainstVoucherId = pe.AgainstInvoiceId;
-                            }
+                            je.AddExchangeDifferencePartyLine(fxPartyAccountId, gainLossAmount, false,
+                                pe.PartyType, pe.PartyId, pe.CurrencyCode, pe.AgainstInvoiceType, pe.AgainstInvoiceId,
+                                pe.CostCenterId, pe.ProjectId, "Exchange Loss");
                         }
 
                         je.Validate();
@@ -937,10 +930,9 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
 
                     if (isRefGain)
                     {
-                        fxJe.AddLineWithDimensions(partyAccountIdForFx, Math.Abs(refGainLoss), true,
-                            pe.CostCenterId, pe.ProjectId, null, "Exchange Gain"); // DR party account
-                        fxJe.Lines[^1].AgainstVoucherType = refRow.ReferenceType;
-                        fxJe.Lines[^1].AgainstVoucherId = refRow.ReferenceId;
+                        fxJe.AddExchangeDifferencePartyLine(partyAccountIdForFx, Math.Abs(refGainLoss), true,
+                            pe.PartyType, pe.PartyId, pe.CurrencyCode, refRow.ReferenceType, refRow.ReferenceId,
+                            pe.CostCenterId, pe.ProjectId, "Exchange Gain"); // DR party account
                         fxJe.AddLineWithDimensions(refFxAccountId.Value, Math.Abs(refGainLoss), false,
                             pe.CostCenterId, pe.ProjectId, null, "Exchange Gain"); // CR Exchange GL
                     }
@@ -948,10 +940,9 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                     {
                         fxJe.AddLineWithDimensions(refFxAccountId.Value, Math.Abs(refGainLoss), true,
                             pe.CostCenterId, pe.ProjectId, null, "Exchange Loss"); // DR Exchange GL
-                        fxJe.AddLineWithDimensions(partyAccountIdForFx, Math.Abs(refGainLoss), false,
-                            pe.CostCenterId, pe.ProjectId, null, "Exchange Loss"); // CR party account
-                        fxJe.Lines[^1].AgainstVoucherType = refRow.ReferenceType;
-                        fxJe.Lines[^1].AgainstVoucherId = refRow.ReferenceId;
+                        fxJe.AddExchangeDifferencePartyLine(partyAccountIdForFx, Math.Abs(refGainLoss), false,
+                            pe.PartyType, pe.PartyId, pe.CurrencyCode, refRow.ReferenceType, refRow.ReferenceId,
+                            pe.CostCenterId, pe.ProjectId, "Exchange Loss"); // CR party account
                     }
 
                     fxJe.Post();
@@ -986,11 +977,15 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                 var basePaid = Math.Round(pe.PaidAmount * (pe.SourceExchangeRate > 0 ? pe.SourceExchangeRate : pe.ExchangeRate), 2);
                 var baseReceived = Math.Round(pe.ReceivedAmount * (pe.TargetExchangeRate > 0 ? pe.TargetExchangeRate : pe.ExchangeRate), 2);
 
+                var transferPosting = LazyServiceProvider.LazyGetRequiredService<DocumentPostingOrchestrator>();
+
                 // CR Source Bank Account (funds outgoing)
                 transferJe.AddLineWithDimensions(pe.PaidFromAccountId, basePaid, false, pe.CostCenterId, pe.ProjectId, null, "Internal Transfer - Paid From");
+                await transferPosting.TagAccountCurrencyAsync(pe.CompanyId, transferJe.Lines[^1], pe.PaidAmount);
 
                 // DR Destination Bank Account (funds incoming)
                 transferJe.AddLineWithDimensions(pe.PaidToAccountId, baseReceived, true, pe.CostCenterId, pe.ProjectId, null, "Internal Transfer - Paid To");
+                await transferPosting.TagAccountCurrencyAsync(pe.CompanyId, transferJe.Lines[^1], pe.ReceivedAmount);
 
                 // Process deductions (e.g. Bank Charges)
                 decimal otherDeductions = 0m;
@@ -1757,6 +1752,10 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
         entry.ExchangeRate = input.ExchangeRate;
         entry.SourceExchangeRate = input.SourceExchangeRate > 0m ? input.SourceExchangeRate : 1m;
         entry.TargetExchangeRate = input.TargetExchangeRate > 0m ? input.TargetExchangeRate : 1m;
+        if (!string.IsNullOrWhiteSpace(input.PaymentCurrency))
+        {
+            await SetPaymentCurrencyAsync(entry, input.PaymentCurrency);
+        }
         entry.PaidFromAccountId = input.PaidFromAccountId != Guid.Empty ? input.PaidFromAccountId : entry.PaidFromAccountId;
         entry.PaidToAccountId = input.PaidToAccountId != Guid.Empty ? input.PaidToAccountId : entry.PaidToAccountId;
         var updatedAccountIds = new List<Guid> { entry.PaidFromAccountId, entry.PaidToAccountId };
@@ -2178,9 +2177,12 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                 var customerRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Sales.Entities.Customer, Guid>>();
                 var customer = await customerRepo.GetAsync(si.CustomerId);
 
-                var partyAccountId = customer.DefaultReceivableAccountId
-                    ?? company.DefaultReceivableAccountId
-                    ?? Guid.Empty;
+                // The payment must clear the account the invoice was booked in.
+                var partyAccountId = si.DebitToAccountId != Guid.Empty
+                    ? si.DebitToAccountId
+                    : customer.DefaultReceivableAccountId
+                        ?? company.DefaultReceivableAccountId
+                        ?? Guid.Empty;
 
                 // Per ERPNext invoice_discounting.py (get_party_account_based_on_invoice_discounting):
                 // Payments for a discounted Sales Invoice settle AR Discounted (Disbursed), AR Unpaid (Settled),
@@ -2237,9 +2239,11 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                 var supplierRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Purchasing.Entities.Supplier, Guid>>();
                 var supplier = await supplierRepo.GetAsync(pi.SupplierId);
 
-                var partyAccountId = supplier.DefaultPayableAccountId
-                    ?? company.DefaultPayableAccountId
-                    ?? Guid.Empty;
+                var partyAccountId = pi.CreditToAccountId != Guid.Empty
+                    ? pi.CreditToAccountId
+                    : supplier.DefaultPayableAccountId
+                        ?? company.DefaultPayableAccountId
+                        ?? Guid.Empty;
                 var bankAccountId = company.DefaultBankAccountId
                     ?? Guid.Empty;
 
@@ -2905,6 +2909,26 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                 throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                     .WithData("detail", $"Row #{idx}: Dunning charges must have a negative deduction amount.");
             }
+        }
+    }
+
+    /// <summary>
+    /// Stores the currency PaidAmount is in. Allocations are compared with the invoice outstanding in the
+    /// invoice's own currency, so a foreign payment labelled in company currency is refused as over-allocated.
+    /// </summary>
+    private async Task SetPaymentCurrencyAsync(PaymentEntry pe, string? paymentCurrency)
+    {
+        if (!string.IsNullOrWhiteSpace(paymentCurrency))
+        {
+            pe.CurrencyCode = paymentCurrency.Trim().ToUpperInvariant();
+            return;
+        }
+
+        var companies = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.Company, Guid>>();
+        var company = companies == null ? null : await companies.FindAsync(pe.CompanyId);
+        if (!string.IsNullOrWhiteSpace(company?.CurrencyCode))
+        {
+            pe.CurrencyCode = company.CurrencyCode;
         }
     }
 

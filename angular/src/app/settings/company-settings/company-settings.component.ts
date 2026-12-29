@@ -9,6 +9,7 @@ import { AccountService } from '../../proxy/accounting/account.service';
 import { CostCenterService } from '../../proxy/accounting/cost-center.service';
 import type { CompanyDto } from '../../proxy/core/models';
 import type { AccountDto, CostCenterDto } from '../../proxy/accounting/models';
+import { AutoErrFrequency } from '../../proxy/accounting/auto-err-frequency.enum';
 import { ValuationMethod } from '../../proxy/inventory/valuation-method.enum';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
@@ -32,6 +33,7 @@ export class CompanySettingsComponent implements OnInit {
   costCenters = signal<CostCenterDto[]>([]);
   selectedCompany = signal<CompanyDto | null>(null);
   isLoading = signal(false);
+  readonly AutoErrFrequency = AutoErrFrequency;
 
   form = this.fb.group({
     defaultCurrency: ['MYR'],
@@ -56,6 +58,10 @@ export class CompanySettingsComponent implements OnInit {
     accumulatedDepreciationAccountId: [''],
     disposalAccountId: [''],
     exchangeGainLossAccountId: [''],
+    unrealizedExchangeGainLossAccountId: [''],
+    autoExchangeRateRevaluation: [false],
+    autoErrFrequency: [AutoErrFrequency.Daily],
+    submitErrJournals: [false],
     defaultCostCenterId: [''],
     roundOffAccountId: [''],
     roundOffForOpeningAccountId: [''],
@@ -94,6 +100,10 @@ export class CompanySettingsComponent implements OnInit {
       accumulatedDepreciationAccountId: company.accumulatedDepreciationAccountId ?? '',
       disposalAccountId: company.disposalAccountId ?? '',
       exchangeGainLossAccountId: company.exchangeGainLossAccountId ?? '',
+      unrealizedExchangeGainLossAccountId: company.unrealizedExchangeGainLossAccountId ?? '',
+      autoExchangeRateRevaluation: company.autoExchangeRateRevaluation ?? false,
+      autoErrFrequency: company.autoErrFrequency ?? AutoErrFrequency.Daily,
+      submitErrJournals: company.submitErrJournals ?? false,
       defaultCostCenterId: company.defaultCostCenterId ?? '',
       roundOffAccountId: company.roundOffAccountId ?? '',
       roundOffForOpeningAccountId: company.roundOffForOpeningAccountId ?? '',

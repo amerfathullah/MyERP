@@ -1,4 +1,4 @@
-import type { AuditedEntityDto, CreationAuditedEntityDto, EntityDto, FullAuditedEntityDto, PagedAndSortedResultRequestDto } from '@abp/ng.core';
+import type { AuditedEntityDto, CreationAuditedEntityDto, EntityDto, FullAuditedEntityDto, PagedAndSortedResultRequestDto, PagedResultRequestDto } from '@abp/ng.core';
 import type { AccountType } from './account-type.enum';
 import type { AccountSubType } from './account-sub-type.enum';
 import type { BankGuaranteeType } from './bank-guarantee-type.enum';
@@ -13,6 +13,7 @@ import type { PaymentOrderType } from './payment-order-type.enum';
 import type { DeferredAccountingType } from './deferred-accounting-type.enum';
 import type { UnreconcileVoucherType } from './unreconcile-voucher-type.enum';
 import type { ShareTransferType } from './share-transfer-type.enum';
+import type { ExchangeRateRevaluationStatus } from './exchange-rate-revaluation-status.enum';
 import type { CompanyFilteredPagedRequestDto } from '../shared/models';
 import type { PaymentTaxChargeType } from './payment-tax-charge-type.enum';
 import type { TaxAddDeduct } from './tax-add-deduct.enum';
@@ -1278,10 +1279,10 @@ export interface CreateRepostAccountingLedgerDto {
 }
 
 export interface CreateRevaluationDto {
-  companyId?: string;
-  postingDate?: string;
+  companyId: string;
+  postingDate: string;
   roundingLossAllowance?: number;
-  rateOverrides?: RevaluationRateOverrideDto[] | null;
+  rates?: RevaluationRateDto[];
 }
 
 export interface CreateUnreconcilePaymentDto {
@@ -1656,23 +1657,6 @@ export interface DiscountingCalculationResultDto {
   effectiveRate?: number;
 }
 
-export interface EligibleAccountDto {
-  accountId?: string;
-  accountCode?: string | null;
-  accountName?: string;
-  accountCurrency?: string;
-  partyType?: string | null;
-  partyId?: string | null;
-  partyName?: string | null;
-  balanceInAccountCurrency?: number;
-  currentExchangeRate?: number;
-  newExchangeRate?: number;
-  balanceInCompanyCurrency?: number;
-  newBalanceInCompanyCurrency?: number;
-  gainLoss?: number;
-  zeroBalance?: boolean;
-}
-
 export interface EvaluateRulesDto {
   companyId?: string;
   forceReEvaluate?: boolean;
@@ -1685,19 +1669,26 @@ export interface ExchangeRateResultDto {
   rateDate?: string | null;
 }
 
+export interface ExchangeRateRevaluationDetailDto extends ExchangeRateRevaluationDto {
+  unrealizedAccountId?: string;
+  unrealizedAccountName?: string | null;
+  accounts?: RevaluationAccountDto[];
+  journals?: RevaluationJournalDto[];
+}
+
 export interface ExchangeRateRevaluationDto extends EntityDto<string> {
   companyId?: string;
-  entryNumber?: string | null;
   postingDate?: string;
-  status?: DocumentStatus;
-  voucherType?: JournalEntryVoucherType;
+  roundingLossAllowance?: number;
+  gainLossBooked?: number;
+  gainLossUnbooked?: number;
   totalGainLoss?: number;
+  companyCurrency?: string;
+  status?: ExchangeRateRevaluationStatus;
   entryCount?: number;
-  zeroBalanceJournalEntryId?: string | null;
-  zeroBalanceEntryNumber?: string | null;
-  reversalJournalEntryId?: string | null;
-  reversalEntryNumber?: string | null;
-  reversalStatus?: DocumentStatus | null;
+  journalsCreated?: boolean;
+  journalsPosted?: boolean;
+  reversalsPosted?: boolean;
 }
 
 export interface ExcludedInvoiceDto {
@@ -1975,6 +1966,11 @@ export interface GetChequePrintTemplateListDto extends PagedAndSortedResultReque
 export interface GetCostCenterListDto extends PagedAndSortedResultRequestDto {
   companyId?: string | null;
   filter?: string | null;
+}
+
+export interface GetExchangeRateRevaluationListDto extends PagedResultRequestDto {
+  companyId: string;
+  status?: ExchangeRateRevaluationStatus | null;
 }
 
 export interface GetFilteredAccountsDto {
@@ -3089,9 +3085,35 @@ export interface ResendPaymentEmailResultDto {
   sentTo?: string | null;
 }
 
-export interface RevaluationRateOverrideDto {
+export interface RevaluationAccountDto {
   accountId?: string;
+  accountName?: string | null;
+  accountCurrency?: string;
   partyType?: string | null;
+  partyId?: string | null;
+  partyName?: string | null;
+  balanceInAccountCurrency?: number;
+  balanceInCompanyCurrency?: number;
+  currentExchangeRate?: number;
+  newExchangeRate?: number;
+  newBalanceInAccountCurrency?: number;
+  newBalanceInCompanyCurrency?: number;
+  zeroBalance?: boolean;
+  gainLoss?: number;
+}
+
+export interface RevaluationJournalDto {
+  id?: string;
+  entryNumber?: string | null;
+  postingDate?: string;
+  status?: DocumentStatus;
+  voucherType?: JournalEntryVoucherType;
+  totalDebit?: number;
+  isReversal?: boolean;
+}
+
+export interface RevaluationRateDto {
+  accountId?: string;
   partyId?: string | null;
   newExchangeRate?: number;
 }

@@ -1,5 +1,6 @@
 import type { EntityDto, FullAuditedEntityDto, PagedAndSortedResultRequestDto } from '@abp/ng.core';
 import type { ValuationMethod } from '../inventory/valuation-method.enum';
+import type { AutoErrFrequency } from '../accounting/auto-err-frequency.enum';
 import type { AuthorizationBasedOn } from './authorization-based-on.enum';
 import type { RepeatFrequency } from './repeat-frequency.enum';
 import type { RepeatDayOfWeek } from './repeat-day-of-week.enum';
@@ -159,6 +160,7 @@ export interface CompanyDto extends FullAuditedEntityDto<string> {
   accumulatedDepreciationAccountId?: string | null;
   disposalAccountId?: string | null;
   exchangeGainLossAccountId?: string | null;
+  unrealizedExchangeGainLossAccountId?: string | null;
   exchangeGainAccountId?: string | null;
   exchangeLossAccountId?: string | null;
   bankChargesAccountId?: string | null;
@@ -171,6 +173,8 @@ export interface CompanyDto extends FullAuditedEntityDto<string> {
   reconciliationTakesEffectOn?: string;
   exceptionBudgetApproverRole?: string | null;
   enableItemWiseInventoryAccount?: boolean;
+  autoExchangeRateRevaluation?: boolean;
+  autoErrFrequency?: AutoErrFrequency;
   submitErrJournals?: boolean;
   enableLhdnInvoice?: boolean;
   allowCreditNoteWithoutOriginalInvoice?: boolean;
@@ -381,6 +385,7 @@ export interface CreateUpdateCompanyDto {
   expensesAddedToStockAccountId?: string | null;
   expensesAddedToStockContraAccountId?: string | null;
   exchangeGainLossAccountId?: string | null;
+  unrealizedExchangeGainLossAccountId?: string | null;
   exchangeGainAccountId?: string | null;
   exchangeLossAccountId?: string | null;
   bankChargesAccountId?: string | null;
@@ -393,6 +398,8 @@ export interface CreateUpdateCompanyDto {
   reconciliationTakesEffectOn?: string | null;
   exceptionBudgetApproverRole?: string | null;
   enableItemWiseInventoryAccount?: boolean;
+  autoExchangeRateRevaluation?: boolean;
+  autoErrFrequency?: AutoErrFrequency;
   submitErrJournals?: boolean;
   enableLhdnInvoice?: boolean;
   allowCreditNoteWithoutOriginalInvoice?: boolean;
@@ -1096,6 +1103,10 @@ export interface UpdateCompanySettingsDto {
   accumulatedDepreciationAccountId?: string | null;
   disposalAccountId?: string | null;
   exchangeGainLossAccountId?: string | null;
+  unrealizedExchangeGainLossAccountId?: string | null;
+  autoExchangeRateRevaluation?: boolean;
+  autoErrFrequency?: AutoErrFrequency;
+  submitErrJournals?: boolean;
   exchangeGainAccountId?: string | null;
   exchangeLossAccountId?: string | null;
   bankChargesAccountId?: string | null;

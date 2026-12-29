@@ -191,6 +191,32 @@
               </select>
             </div>
             <div class="col-md-6 mb-3">
+              <label class="form-label">{{ '::UnrealizedExchangeGainLossAccount' | abpLocalization }}</label>
+              <select class="form-select" formControlName="unrealizedExchangeGainLossAccountId">
+                <option value="">—</option>
+                @for (a of accounts(); track a.id) { <option [value]="a.id">{{ a.accountCode }} - {{ a.accountName }}</option> }
+              </select>
+              <small class="form-text text-muted">{{ '::UnrealizedExchangeGainLossAccountHint' | abpLocalization }}</small>
+            </div>
+            <div class="col-md-6 mb-3">
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="autoExchangeRateRevaluation" formControlName="autoExchangeRateRevaluation" />
+                <label class="form-check-label" for="autoExchangeRateRevaluation">{{ '::AutoExchangeRateRevaluation' | abpLocalization }}</label>
+              </div>
+              @if (form.value.autoExchangeRateRevaluation) {
+                <div class="form-check">
+                  <input class="form-check-input" type="checkbox" id="submitErrJournals" formControlName="submitErrJournals" />
+                  <label class="form-check-label" for="submitErrJournals">{{ '::SubmitErrJournals' | abpLocalization }}</label>
+                </div>
+                <label class="form-label mt-2" for="autoErrFrequency">{{ '::RevaluationFrequency' | abpLocalization }}</label>
+                <select class="form-select" id="autoErrFrequency" formControlName="autoErrFrequency">
+                  <option [ngValue]="AutoErrFrequency.Daily">{{ '::Daily' | abpLocalization }}</option>
+                  <option [ngValue]="AutoErrFrequency.Weekly">{{ '::Weekly' | abpLocalization }}</option>
+                  <option [ngValue]="AutoErrFrequency.Monthly">{{ '::Monthly' | abpLocalization }}</option>
+                </select>
+              }
+            </div>
+            <div class="col-md-6 mb-3">
               <label class="form-label">{{ '::DefaultCostCenter' | abpLocalization }}</label>
               <select class="form-select" formControlName="defaultCostCenterId">
                 <option value="">—</option>

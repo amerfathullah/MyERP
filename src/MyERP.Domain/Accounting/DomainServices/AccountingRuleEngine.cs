@@ -123,14 +123,19 @@ public class AccountingRuleEngine : DomainService
     /// .get_item_income_account() / PurchaseInvoiceGLComposer: a deferred row never touches the
     /// income/expense account at invoice time — recognition moves it there period by period.
     /// </param>
+    /// <param name="partyAccountId">
+    /// The invoice's own party account (ERPNext debit_to / credit_to). Receivable and payable legs post
+    /// here; without it they fall back to the company default.
+    /// </param>
     public async Task<JournalEntry> PostDocumentAsync(
         IAccountableDocument document,
         Guid? warehouseStockAccountOverride,
         IReadOnlyList<WarehouseStockSplitLine>? warehouseStockSplit,
-        IReadOnlyList<DeferredCarveOutLine>? deferredCarveOuts = null)
+        IReadOnlyList<DeferredCarveOutLine>? deferredCarveOuts = null,
+        Guid? partyAccountId = null)
     {
         var journal = await BuildDocumentJournalAsync(
-            document, warehouseStockAccountOverride, warehouseStockSplit, deferredCarveOuts);
+            document, warehouseStockAccountOverride, warehouseStockSplit, deferredCarveOuts, partyAccountId);
 
         // Double-entry validation — will throw if unbalanced
         journal.Validate();
@@ -148,7 +153,8 @@ public class AccountingRuleEngine : DomainService
         IAccountableDocument document,
         Guid? warehouseStockAccountOverride = null,
         IReadOnlyList<WarehouseStockSplitLine>? warehouseStockSplit = null,
-        IReadOnlyList<DeferredCarveOutLine>? deferredCarveOuts = null)
+        IReadOnlyList<DeferredCarveOutLine>? deferredCarveOuts = null,
+        Guid? partyAccountId = null)
     {
         var rules = await _ruleRepository.GetListAsync(r =>
             r.CompanyId == document.CompanyId &&
@@ -277,7 +283,24 @@ public class AccountingRuleEngine : DomainService
                 continue;
             }
 
-            AddLine(ResolveAccountId(rule, company, warehouseStockAccountOverride), amountInTransactionCurrency, isDebit);
+            var isPartyLeg = rule.AccountSource is AccountSource.CustomerReceivable or AccountSource.SupplierPayable;
+            var accountId = isPartyLeg && partyAccountId is { } ownAccount && ownAccount != Guid.Empty
+                ? ownAccount
+                : ResolveAccountId(rule, company, warehouseStockAccountOverride);
+            AddLine(accountId, amountInTransactionCurrency, isDebit);
+
+            // Per ERPNext make_customer_gl_entry / make_supplier_gl_entry: the party leg names its party,
+            // which is what party trial balance, ledger comparison and revaluation group on.
+            if (isPartyLeg)
+            {
+                var isCustomer = rule.AccountSource == AccountSource.CustomerReceivable;
+                var partyId = isCustomer ? document.CustomerId : document.SupplierId;
+                if (partyId.HasValue)
+                {
+                    journal.Lines[^1].PartyType = isCustomer ? "Customer" : "Supplier";
+                    journal.Lines[^1].PartyId = partyId;
+                }
+            }
         }
 
         // Apply cost center allocation BEFORE validation (distribution may expand lines)

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using MyERP.Accounting.Entities;
-using MyERP.Core;
+using MyERP.Core.Entities;
 using Volo.Abp;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Domain.Services;
@@ -11,20 +11,21 @@ using Volo.Abp.Domain.Services;
 namespace MyERP.Accounting.DomainServices;
 
 /// <summary>
-/// Exchange Rate Revaluation service — finds eligible foreign-currency Balance Sheet accounts
-/// and calculates unrealized gain/loss at current exchange rates.
+/// Exchange Rate Revaluation: reads foreign-currency Balance Sheet balances from the ledger, values them
+/// at the rate of the revaluation date and books the unrealized gain or loss.
 ///
 /// Per ERPNext rules:
-/// - Only Balance Sheet accounts (Asset, Liability, Equity) qualify; Stock accounts excluded
-/// - Only leaf accounts with foreign currency and non-zero balance in account or base currency
-/// - Party accounts (Receivable/Payable) are revalued per (Account, PartyType, PartyId)
-/// - Creates TWO separate Draft JEs: zero-balance JE (ExchangeGainOrLoss) + revaluation JE (ExchangeRateRevaluation)
-/// - Reversal JE is always created in Draft status with ReversalOfId set (ERPNext PR #57476)
+/// - Only leaf Balance Sheet accounts (Asset, Liability, Equity) in a foreign currency, never stock accounts
+/// - Balances are taken per account and party
+/// - A balance left in one currency only is written off by its own journal; the rest is revalued by another
+/// - Journals and their reversals start as Draft
 ///
 /// Source: erpnext/accounts/doctype/exchange_rate_revaluation/exchange_rate_revaluation.py
 /// </summary>
 public class ExchangeRateRevaluationService : DomainService
 {
+    public const string ReferenceType = "ExchangeRateRevaluation";
+
     private readonly IRepository<Account, Guid> _accountRepository;
     private readonly IRepository<JournalEntry, Guid> _journalEntryRepository;
     private readonly IRepository<JournalEntryLine, Guid> _journalEntryLineRepository;
@@ -43,481 +44,290 @@ public class ExchangeRateRevaluationService : DomainService
     }
 
     /// <summary>
-    /// Find all accounts (and party sub-balances) eligible for revaluation in a company.
-    /// Eligible = foreign currency, Balance Sheet (excluding Stock), leaf, non-zero gain/loss.
-    /// </summary>
-    public Task<List<EligibleAccountForRevaluation>> GetEligibleAccountsAsync(
-        Guid companyId, string companyCurrency, DateTime postingDate)
-        => GetEligibleAccountsAsync(companyId, companyCurrency, postingDate, roundingLossAllowance: 0m);
-
-    /// <summary>
-    /// Find all accounts (and party sub-balances) eligible for revaluation in a company,
-    /// applying <paramref name="roundingLossAllowance"/> to treat sub-threshold residuals as zero.
+    /// Balances with an exchange gain or loss at <paramref name="postingDate"/>, one row per account and party.
     /// </summary>
     public async Task<List<EligibleAccountForRevaluation>> GetEligibleAccountsAsync(
-        Guid companyId, string companyCurrency, DateTime postingDate, decimal roundingLossAllowance)
+        Guid companyId, string companyCurrency, DateTime postingDate, decimal roundingLossAllowance = 0m)
     {
-        if (roundingLossAllowance < 0m || roundingLossAllowance >= 1m)
-        {
-            throw new BusinessException("MyERP:02017")
-                .WithData("value", roundingLossAllowance);
-        }
-
-        var normalizedCompanyCurrency = (companyCurrency ?? string.Empty).Trim();
-
         var accountQuery = await _accountRepository.GetQueryableAsync();
-        var foreignCurrencyAccounts = accountQuery
+        var accounts = accountQuery
             .Where(a => a.CompanyId == companyId
                 && !a.IsGroup
                 && a.Currency != null
+                && a.Currency != ""
+                && a.Currency != companyCurrency
                 && a.AccountSubType != AccountSubType.Stock
                 && (a.AccountType == AccountType.Asset
                     || a.AccountType == AccountType.Liability
                     || a.AccountType == AccountType.Equity))
-            .ToList()
-            .Where(a => !string.IsNullOrWhiteSpace(a.Currency)
-                && !string.Equals(a.Currency!.Trim(), normalizedCompanyCurrency, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(a => a.AccountCode, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(a => a.AccountName, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(a => a.AccountCode)
             .ToList();
 
-        if (!foreignCurrencyAccounts.Any())
-            return new List<EligibleAccountForRevaluation>();
-
-        var accountMap = foreignCurrencyAccounts.ToDictionary(a => a.Id);
-        var accountIds = accountMap.Keys.ToHashSet();
-
-        var jeQuery = await _journalEntryRepository.GetQueryableAsync();
-        var lineQuery = await _journalEntryLineRepository.GetQueryableAsync();
-
-        // Date-only upper bound so timestamped postings on postingDate are included (ERPNext parity)
-        var asOfNextDay = postingDate.Date == DateTime.MaxValue.Date
-            ? DateTime.MaxValue
-            : postingDate.Date.AddDays(1);
-
-        var postedJeDates = jeQuery
-            .Where(j => j.CompanyId == companyId
-                && j.Status == DocumentStatus.Posted
-                && j.PostingDate < asOfNextDay)
-            .Select(j => new { j.Id, j.PostingDate })
-            .ToList()
-            .ToDictionary(j => j.Id, j => j.PostingDate);
-
-        if (postedJeDates.Count == 0)
-            return new List<EligibleAccountForRevaluation>();
-
-        var relevantLines = lineQuery
-            .Where(l => accountIds.Contains(l.AccountId))
-            .ToList()
-            .Where(l => postedJeDates.ContainsKey(l.JournalEntryId))
-            .ToList();
-
-        if (relevantLines.Count == 0)
-            return new List<EligibleAccountForRevaluation>();
-
-        // Group by (AccountId, PartyType, PartyId) per ERPNext exchange_rate_revaluation.py:255
-        var grouped = relevantLines.GroupBy(l => (
-            l.AccountId,
-            PartyType: string.IsNullOrWhiteSpace(l.PartyType) ? null : l.PartyType.Trim(),
-            l.PartyId));
-
-        var exchangeRateCache = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
         var result = new List<EligibleAccountForRevaluation>();
+        if (accounts.Count == 0)
+            return result;
 
-        foreach (var group in grouped)
+        var accountIds = accounts.Select(a => a.Id).ToList();
+        var asOfNextDay = postingDate.Date == DateTime.MaxValue.Date ? DateTime.MaxValue : postingDate.Date.AddDays(1);
+        var linesByAccount = await GetLedgerLinesAsync(companyId, accountIds, asOfNextDay);
+        var rates = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+
+        async Task<decimal> GetRateAsync(string currency, DateTime date)
         {
-            var account = accountMap[group.Key.AccountId];
-            var accountCurrency = account.Currency!.Trim();
-
-            var balanceInCompanyCurrency = Math.Round(
-                group.Sum(l => l.IsDebit ? l.Amount : -l.Amount),
-                2,
-                MidpointRounding.AwayFromZero);
-            var balanceInAccountCurrency = Math.Round(
-                group.Sum(l => l.IsDebit ? l.AmountInAccountCurrency : -l.AmountInAccountCurrency),
-                2,
-                MidpointRounding.AwayFromZero);
-
-            if (Math.Abs(balanceInAccountCurrency) <= roundingLossAllowance)
-                balanceInAccountCurrency = 0m;
-            if (Math.Abs(balanceInCompanyCurrency) <= roundingLossAllowance)
-                balanceInCompanyCurrency = 0m;
-
-            if (balanceInAccountCurrency == 0m && balanceInCompanyCurrency == 0m)
-                continue;
-
-            var isZeroBalance = balanceInAccountCurrency == 0m || balanceInCompanyCurrency == 0m;
-
-            decimal currentExchangeRate;
-            decimal newExchangeRate;
-            decimal newBalanceInCompanyCurrency;
-            decimal gainLoss;
-
-            if (!isZeroBalance)
+            var key = $"{currency}|{date:yyyyMMdd}";
+            if (!rates.TryGetValue(key, out var rate))
             {
-                currentExchangeRate = balanceInCompanyCurrency / balanceInAccountCurrency;
-                if (!exchangeRateCache.TryGetValue(accountCurrency, out newExchangeRate))
+                rate = await _exchangeRateService.GetExchangeRateAsync(
+                    currency, companyCurrency, date, throwOnMissing: true);
+                rates[key] = rate;
+            }
+            return rate;
+        }
+
+        foreach (var account in accounts)
+        {
+            foreach (var group in linesByAccount[account.Id]
+                         .GroupBy(l => (PartyType: l.PartyId.HasValue ? l.PartyType : null, l.PartyId))
+                         .OrderBy(g => g.Key.PartyType).ThenBy(g => g.Key.PartyId))
+            {
+                decimal companyBalance = 0m, accountBalance = 0m;
+                foreach (var line in group)
                 {
-                    newExchangeRate = await _exchangeRateService.GetExchangeRateAsync(
-                        accountCurrency, normalizedCompanyCurrency, postingDate);
-                    exchangeRateCache[accountCurrency] = newExchangeRate;
+                    var sign = line.IsDebit ? 1m : -1m;
+                    companyBalance += sign * line.Amount;
+                    accountBalance += sign * await GetAmountInAccountCurrencyAsync(line, account.Currency!, GetRateAsync);
                 }
 
-                newBalanceInCompanyCurrency = Math.Round(
-                    balanceInAccountCurrency * newExchangeRate,
-                    2,
-                    MidpointRounding.AwayFromZero);
-                gainLoss = newBalanceInCompanyCurrency - balanceInCompanyCurrency;
-            }
-            else if (balanceInCompanyCurrency != 0m)
-            {
-                // Foreign currency settled to 0, residual company-currency balance remains
-                currentExchangeRate = 0m;
-                newExchangeRate = 0m;
-                newBalanceInCompanyCurrency = 0m;
-                gainLoss = -balanceInCompanyCurrency;
-            }
-            else
-            {
-                // Company currency settled to 0, residual foreign-currency balance remains
-                // Per ERPNext calculate_exchange_rate_using_last_gle (PR #71157)
-                var candidates = group
-                    .Where(l => l.Amount != 0m && l.AmountInAccountCurrency != 0m)
-                    .Select(l => new GlEntryExchangeRateCandidate(
-                        l.Id,
-                        postedJeDates[l.JournalEntryId],
-                        l.CreationTime,
-                        "JournalEntry",
-                        l.JournalEntryId,
-                        Math.Abs(l.Amount / l.AmountInAccountCurrency)))
-                    .ToList();
+                if (companyBalance == accountBalance)
+                    continue;
 
-                var lastEntry = SelectLastGlEntryForExchangeRate(candidates);
-                currentExchangeRate = lastEntry?.ExchangeRate ?? 0m;
-                newExchangeRate = 0m;
-                newBalanceInCompanyCurrency = 0m;
-                gainLoss = Math.Round(
-                    -(currentExchangeRate * balanceInAccountCurrency),
-                    2,
-                    MidpointRounding.AwayFromZero);
+                accountBalance = RoundBalance(accountBalance, roundingLossAllowance);
+                companyBalance = RoundBalance(companyBalance, roundingLossAllowance);
+                if (accountBalance == 0m && companyBalance == 0m)
+                    continue;
+
+                var hasBothBalances = accountBalance != 0m && companyBalance != 0m;
+                var newRate = hasBothBalances ? await GetRateAsync(account.Currency!, postingDate.Date) : 0m;
+                var lastLedgerRate = companyBalance == 0m ? GetLastLedgerRate(group, account.Currency!) : 0m;
+
+                var entry = ExchangeRateRevaluationEntry.Calculate(
+                    Guid.Empty, account.Id, account.Currency!, group.Key.PartyType, group.Key.PartyId,
+                    accountBalance, companyBalance, newRate, lastLedgerRate);
+                if (entry.GainLoss == 0m)
+                    continue;
+
+                result.Add(new EligibleAccountForRevaluation
+                {
+                    AccountId = account.Id,
+                    AccountName = account.AccountName,
+                    AccountCode = account.AccountCode,
+                    AccountCurrency = account.Currency!,
+                    PartyType = entry.PartyType,
+                    PartyId = entry.PartyId,
+                    BalanceInAccountCurrency = accountBalance,
+                    BalanceInCompanyCurrency = companyBalance,
+                    CurrentExchangeRate = entry.CurrentExchangeRate,
+                    NewExchangeRate = entry.NewExchangeRate,
+                    NewBalanceInAccountCurrency = entry.NewBalanceInAccountCurrency,
+                    NewBalanceInCompanyCurrency = entry.NewBalanceInCompanyCurrency,
+                    ZeroBalance = entry.ZeroBalance,
+                    GainLoss = entry.GainLoss,
+                    LastLedgerRate = lastLedgerRate,
+                });
             }
-
-            if (gainLoss == 0m)
-                continue;
-
-            result.Add(new EligibleAccountForRevaluation
-            {
-                AccountId = account.Id,
-                AccountCode = account.AccountCode,
-                AccountName = account.AccountName,
-                AccountCurrency = accountCurrency,
-                PartyType = group.Key.PartyType,
-                PartyId = group.Key.PartyId,
-                BalanceInAccountCurrency = balanceInAccountCurrency,
-                BalanceInCompanyCurrency = balanceInCompanyCurrency,
-                CurrentExchangeRate = currentExchangeRate,
-                NewExchangeRate = newExchangeRate,
-                NewBalanceInCompanyCurrency = newBalanceInCompanyCurrency,
-                GainLoss = gainLoss,
-                ZeroBalance = isZeroBalance,
-            });
         }
 
-        return result
-            .OrderBy(r => r.AccountCode, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(r => r.AccountName, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(r => r.PartyType, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(r => r.PartyId)
-            .ToList();
+        return result;
     }
 
     /// <summary>
-    /// Build a Draft Revaluation Journal Entry for non-zero-balance entries of a submitted ERR document.
-    /// Does NOT post or insert — caller controls EntryNumber, optional Post() per Company.SubmitErrJournals, and persistence.
-    /// Per ERPNext: voucher_type = "Exchange Rate Revaluation", multi_currency = 1, two lines per foreign account
-    /// (new rate vs current rate) so account-currency balance is unchanged while company-currency balance moves by GainLoss.
+    /// Journal that writes off balances left in one currency only, or null when the document has none.
+    /// Per ERPNext make_jv_for_zero_balance(): voucher type Exchange Gain Or Loss.
     /// </summary>
-    public Task<JournalEntry> CreateRevaluationJournalEntryAsync(
-        ExchangeRateRevaluation err,
-        Guid fiscalYearId,
-        string companyCurrency = "MYR",
-        Guid? defaultCostCenterId = null)
+    public JournalEntry? BuildZeroBalanceJournal(
+        ExchangeRateRevaluation revaluation, Guid fiscalYearId, Guid? costCenterId)
     {
-        if (err.Status != ExchangeRateRevaluationStatus.Submitted)
-            throw new BusinessException("MyERP:01001");
+        if (!revaluation.NeedsZeroBalanceJournal)
+            return null;
 
-        var revalEntries = err.Entries.Where(e => !e.IsZeroBalance && e.GainLoss != 0m).ToList();
-        if (revalEntries.Count == 0)
+        var journal = CreateJournal(revaluation, fiscalYearId, JournalEntryVoucherType.ExchangeGainOrLoss);
+        foreach (var entry in revaluation.Entries.Where(e => e.ZeroBalance))
         {
-            throw new BusinessException("MyERP:02018")
-                .WithData("detail", "No non-zero-balance accounts have unrealized gain/loss to revalue.");
+            // The rest moves out of the account in the currency it is left in; the other currency stays at zero.
+            AddSignedLine(journal, entry.AccountId, -entry.CurrentBalanceInCompanyCurrency,
+                -entry.BalanceInAccountCurrency, entry.AccountCurrency, 0m, entry, costCenterId);
+
+            var offsetsCompanyCurrency = entry.CurrentBalanceInCompanyCurrency != 0m;
+            AddSignedLine(journal, revaluation.ExchangeGainLossAccountId,
+                offsetsCompanyCurrency ? -entry.GainLoss : 0m, -entry.GainLoss, null, 1m, null, costCenterId);
         }
 
-        var je = new JournalEntry(
-            Guid.NewGuid(),
-            err.CompanyId,
-            fiscalYearId,
-            err.PostingDate,
-            err.TenantId)
-        {
-            VoucherType = JournalEntryVoucherType.ExchangeRateRevaluation,
-            IsMultiCurrency = true,
-            ReferenceType = "ExchangeRateRevaluation",
-            ReferenceId = err.Id,
-            Narration = $"Exchange rate revaluation as of {err.PostingDate:yyyy-MM-dd}",
-        };
-
-        foreach (var entry in revalEntries)
-        {
-            var acctAbs = Math.Abs(entry.BalanceInAccountCurrency);
-            var curCompAbs = Math.Abs(entry.CurrentBalanceInCompanyCurrency);
-            var newCompAbs = Math.Abs(entry.NewBalanceInCompanyCurrency);
-
-            if (Math.Sign(entry.BalanceInAccountCurrency) == Math.Sign(entry.CurrentBalanceInCompanyCurrency)
-                && newCompAbs > 0m
-                && curCompAbs > 0m)
-            {
-                var balanceIsDebit = entry.BalanceInAccountCurrency > 0m;
-                var currentRate = Math.Round(curCompAbs / acctAbs, 6, MidpointRounding.AwayFromZero);
-
-                // Line 1: re-book account balance at new exchange rate
-                je.AddLine(new JournalEntryLine(
-                    Guid.NewGuid(),
-                    je.Id,
-                    entry.AccountId,
-                    newCompAbs,
-                    isDebit: balanceIsDebit,
-                    entry.AccountCurrency,
-                    acctAbs,
-                    entry.NewExchangeRate,
-                    $"Revaluation at rate {entry.NewExchangeRate:0.######}")
-                {
-                    TenantId = err.TenantId,
-                    PartyType = entry.PartyType,
-                    PartyId = entry.PartyId,
-                });
-
-                // Line 2: reverse account balance at previous exchange rate (net 0 in account currency)
-                je.AddLine(new JournalEntryLine(
-                    Guid.NewGuid(),
-                    je.Id,
-                    entry.AccountId,
-                    curCompAbs,
-                    isDebit: !balanceIsDebit,
-                    entry.AccountCurrency,
-                    acctAbs,
-                    currentRate,
-                    $"Revaluation previous rate {currentRate:0.######}")
-                {
-                    TenantId = err.TenantId,
-                    PartyType = entry.PartyType,
-                    PartyId = entry.PartyId,
-                });
-            }
-            else
-            {
-                // Fallback for opposite-sign balances or zero new balance: adjust base currency only
-                var absGainLoss = Math.Abs(entry.GainLoss);
-                je.AddLine(new JournalEntryLine(
-                    Guid.NewGuid(),
-                    je.Id,
-                    entry.AccountId,
-                    absGainLoss,
-                    isDebit: entry.GainLoss > 0m,
-                    entry.AccountCurrency,
-                    amountInAccountCurrency: 0m,
-                    exchangeRate: 0m,
-                    "Exchange rate revaluation adjustment")
-                {
-                    TenantId = err.TenantId,
-                    PartyType = entry.PartyType,
-                    PartyId = entry.PartyId,
-                });
-            }
-        }
-
-        // Single balancing offset line on Unrealized Exchange Gain/Loss account (ERPNext lines 583-598)
-        var netDiff = Math.Round(je.TotalDebit - je.TotalCredit, 2, MidpointRounding.AwayFromZero);
-        if (netDiff != 0m)
-        {
-            var absDiff = Math.Abs(netDiff);
-            je.AddLine(new JournalEntryLine(
-                Guid.NewGuid(),
-                je.Id,
-                err.ExchangeGainLossAccountId,
-                absDiff,
-                isDebit: netDiff < 0m,
-                companyCurrency,
-                absDiff,
-                exchangeRate: 1m,
-                netDiff > 0m ? "Unrealized exchange gain" : "Unrealized exchange loss")
-            {
-                TenantId = err.TenantId,
-                CostCenterId = defaultCostCenterId,
-            });
-        }
-
-        return Task.FromResult(je);
+        journal.Validate();
+        return journal;
     }
 
     /// <summary>
-    /// Build a Draft Zero-Balance Journal Entry for entries where one currency has zero balance
-    /// and the other carries a residual balance. Returns null if no zero-balance entries exist.
-    /// Per ERPNext: voucher_type = "Exchange Gain Or Loss", multi_currency = 1.
+    /// Journal that restates every remaining balance at the new rate, or null when the document has none.
+    /// Per ERPNext make_jv_for_revaluation(): each balance is booked in full at the new rate and taken out at
+    /// the current one, so the account-currency balance does not move; the difference goes to the unrealized
+    /// exchange gain/loss account in one line.
     /// </summary>
-    public Task<JournalEntry?> CreateZeroBalanceJournalEntryAsync(
-        ExchangeRateRevaluation err,
-        Guid fiscalYearId,
-        string companyCurrency = "MYR",
-        Guid? defaultCostCenterId = null)
+    public JournalEntry? BuildRevaluationJournal(
+        ExchangeRateRevaluation revaluation, Guid fiscalYearId, Guid? costCenterId)
     {
-        if (err.Status != ExchangeRateRevaluationStatus.Submitted)
-            throw new BusinessException("MyERP:01001");
+        if (!revaluation.NeedsRevaluationJournal)
+            return null;
 
-        var zeroEntries = err.Entries.Where(e => e.IsZeroBalance && e.GainLoss != 0m).ToList();
-        if (zeroEntries.Count == 0)
-            return Task.FromResult<JournalEntry?>(null);
-
-        var je = new JournalEntry(
-            Guid.NewGuid(),
-            err.CompanyId,
-            fiscalYearId,
-            err.PostingDate,
-            err.TenantId)
+        var journal = CreateJournal(revaluation, fiscalYearId, JournalEntryVoucherType.ExchangeRateRevaluation);
+        foreach (var entry in revaluation.Entries.Where(e => !e.ZeroBalance))
         {
-            VoucherType = JournalEntryVoucherType.ExchangeGainOrLoss,
-            IsMultiCurrency = true,
-            ReferenceType = "ExchangeRateRevaluation",
-            ReferenceId = err.Id,
-            Narration = $"Zero-balance exchange rate revaluation as of {err.PostingDate:yyyy-MM-dd}",
-        };
-
-        foreach (var entry in zeroEntries)
-        {
-            if (entry.BalanceInAccountCurrency == 0m && entry.CurrentBalanceInCompanyCurrency != 0m)
-            {
-                var baseAbs = Math.Abs(entry.CurrentBalanceInCompanyCurrency);
-                // Clear residual base-currency balance without altering zero account-currency balance
-                je.AddLine(new JournalEntryLine(
-                    Guid.NewGuid(),
-                    je.Id,
-                    entry.AccountId,
-                    baseAbs,
-                    isDebit: entry.CurrentBalanceInCompanyCurrency < 0m,
-                    entry.AccountCurrency,
-                    amountInAccountCurrency: 0m,
-                    exchangeRate: 0m,
-                    "Zero-balance base currency write-off")
-                {
-                    TenantId = err.TenantId,
-                    PartyType = entry.PartyType,
-                    PartyId = entry.PartyId,
-                });
-
-                je.AddLine(new JournalEntryLine(
-                    Guid.NewGuid(),
-                    je.Id,
-                    err.ExchangeGainLossAccountId,
-                    Math.Abs(entry.GainLoss),
-                    isDebit: entry.GainLoss < 0m,
-                    companyCurrency,
-                    Math.Abs(entry.GainLoss),
-                    exchangeRate: 1m,
-                    entry.GainLoss > 0m ? "Exchange gain on zero-balance account" : "Exchange loss on zero-balance account")
-                {
-                    TenantId = err.TenantId,
-                    CostCenterId = defaultCostCenterId,
-                });
-            }
-            else if (entry.CurrentBalanceInCompanyCurrency == 0m && entry.BalanceInAccountCurrency != 0m)
-            {
-                var acctAbs = Math.Abs(entry.BalanceInAccountCurrency);
-                // Clear residual account-currency balance without altering zero base-currency balance
-                je.AddLine(new JournalEntryLine(
-                    Guid.NewGuid(),
-                    je.Id,
-                    entry.AccountId,
-                    amountInCompanyCurrency: 0m,
-                    isDebit: entry.BalanceInAccountCurrency < 0m,
-                    entry.AccountCurrency,
-                    amountInAccountCurrency: acctAbs,
-                    exchangeRate: 0m,
-                    "Zero-balance account currency write-off")
-                {
-                    TenantId = err.TenantId,
-                    PartyType = entry.PartyType,
-                    PartyId = entry.PartyId,
-                });
-
-                je.AddLine(new JournalEntryLine(
-                    Guid.NewGuid(),
-                    je.Id,
-                    err.ExchangeGainLossAccountId,
-                    amountInCompanyCurrency: 0m,
-                    isDebit: entry.GainLoss < 0m,
-                    companyCurrency,
-                    amountInAccountCurrency: Math.Abs(entry.GainLoss),
-                    exchangeRate: 1m,
-                    entry.GainLoss > 0m ? "Exchange gain on zero-balance account" : "Exchange loss on zero-balance account")
-                {
-                    TenantId = err.TenantId,
-                    CostCenterId = defaultCostCenterId,
-                });
-            }
+            AddSignedLine(journal, entry.AccountId, entry.NewBalanceInCompanyCurrency,
+                entry.BalanceInAccountCurrency, entry.AccountCurrency, entry.NewExchangeRate, entry, costCenterId);
+            AddSignedLine(journal, entry.AccountId, -entry.CurrentBalanceInCompanyCurrency,
+                -entry.BalanceInAccountCurrency, entry.AccountCurrency, entry.CurrentExchangeRate, entry, costCenterId);
         }
 
-        return Task.FromResult<JournalEntry?>(je.Lines.Any() ? je : null);
+        if (revaluation.GainLossUnbooked != 0m)
+        {
+            AddSignedLine(journal, revaluation.ExchangeGainLossAccountId,
+                -revaluation.GainLossUnbooked, -revaluation.GainLossUnbooked, null, 1m, null, costCenterId);
+        }
+
+        journal.Validate();
+        return journal;
     }
 
     /// <summary>
-    /// Build a Draft reversal Journal Entry for an existing posted ERR Journal Entry.
-    /// Does NOT post or insert — per ERPNext PR #57476, reversal must remain in Draft status for review.
-    /// Copies full line fidelity (multi-currency, party, cost center, project, finance book) with debit/credit swapped.
+    /// Draft journal that undoes a posted revaluation journal on a later date (ERPNext make_reverse_journal).
     /// </summary>
-    public Task<JournalEntry> CreateReversalJournalEntryAsync(
-        JournalEntry originalJe,
-        Guid fiscalYearId,
-        Guid? tenantId = null,
-        DateTime? reversalPostingDate = null)
+    public JournalEntry BuildReversalJournal(JournalEntry original, Guid fiscalYearId, DateTime postingDate)
     {
-        if (originalJe.Status != DocumentStatus.Posted)
-        {
-            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
-                .WithData("detail", "Only posted revaluation journal entries can be reversed.");
-        }
-
-        if (originalJe.ReversalOfId.HasValue || originalJe.VoucherType == JournalEntryVoucherType.Reversal)
-        {
-            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
-                .WithData("detail", "Cannot reverse a journal entry that is already a reversal.");
-        }
-
-        var postingDate = reversalPostingDate?.Date ?? DateTime.UtcNow.Date;
-        var label = string.IsNullOrWhiteSpace(originalJe.EntryNumber)
-            ? originalJe.Id.ToString("N")[..8].ToUpperInvariant()
-            : originalJe.EntryNumber;
-
         var reversal = new JournalEntry(
-            Guid.NewGuid(),
-            originalJe.CompanyId,
-            fiscalYearId,
-            postingDate,
-            tenantId ?? originalJe.TenantId)
+            GuidGenerator.Create(), original.CompanyId, fiscalYearId, postingDate.Date, original.TenantId)
         {
             VoucherType = JournalEntryVoucherType.Reversal,
-            ReversalOfId = originalJe.Id,
-            IsMultiCurrency = originalJe.IsMultiCurrency,
-            ReferenceType = originalJe.ReferenceType ?? "ExchangeRateRevaluation",
-            ReferenceId = originalJe.ReferenceId,
-            Narration = $"Reversal of Exchange Rate Revaluation {label}",
+            ReversalOfId = original.Id,
+            ReferenceType = original.ReferenceType,
+            ReferenceId = original.ReferenceId,
+            ReferenceNumber = original.ReferenceNumber,
+            IsMultiCurrency = original.IsMultiCurrency,
+            Narration = $"Reversal of Journal Entry {original.EntryNumber}",
+        };
+        foreach (var line in original.Lines)
+            reversal.AddReversalLine(line);
+
+        return reversal;
+    }
+
+    private JournalEntry CreateJournal(
+        ExchangeRateRevaluation revaluation, Guid fiscalYearId, JournalEntryVoucherType voucherType)
+        => new(GuidGenerator.Create(), revaluation.CompanyId, fiscalYearId, revaluation.PostingDate, revaluation.TenantId)
+        {
+            VoucherType = voucherType,
+            ReferenceType = ReferenceType,
+            ReferenceId = revaluation.Id,
+            IsMultiCurrency = true,
+            Narration = $"Exchange Rate Revaluation as of {revaluation.PostingDate:yyyy-MM-dd}",
         };
 
-        foreach (var line in originalJe.Lines)
+    /// <summary>Adds a line from signed amounts (debit positive). Both currencies share the line's side.</summary>
+    private void AddSignedLine(
+        JournalEntry journal, Guid accountId, decimal companyAmount, decimal accountAmount,
+        string? accountCurrency, decimal exchangeRate, ExchangeRateRevaluationEntry? party, Guid? costCenterId)
+    {
+        var isDebit = companyAmount != 0m ? companyAmount > 0m : accountAmount > 0m;
+        journal.AddLine(new JournalEntryLine(
+            GuidGenerator.Create(), journal.Id, accountId, Math.Abs(companyAmount), isDebit)
         {
-            reversal.AddReversalLine(line);
-        }
+            AccountCurrency = accountCurrency,
+            AmountInAccountCurrency = isDebit ? accountAmount : -accountAmount,
+            ExchangeRate = exchangeRate,
+            PartyType = party?.PartyType,
+            PartyId = party?.PartyId,
+            CostCenterId = costCenterId,
+        });
+    }
 
-        return Task.FromResult(reversal);
+    private async Task<ILookup<Guid, LedgerLine>> GetLedgerLinesAsync(
+        Guid companyId, List<Guid> accountIds, DateTime before)
+    {
+        var journals = await _journalEntryRepository.GetQueryableAsync();
+        var lines = await _journalEntryLineRepository.GetQueryableAsync();
+
+        return (from line in lines
+                join journal in journals on line.JournalEntryId equals journal.Id
+                where accountIds.Contains(line.AccountId)
+                    && journal.CompanyId == companyId
+                    && journal.Status == Core.DocumentStatus.Posted
+                    && journal.PostingDate < before
+                select new LedgerLine
+                {
+                    Id = line.Id,
+                    AccountId = line.AccountId,
+                    PartyType = line.PartyType,
+                    PartyId = line.PartyId,
+                    IsDebit = line.IsDebit,
+                    Amount = line.Amount,
+                    AccountCurrency = line.AccountCurrency,
+                    AmountInAccountCurrency = line.AmountInAccountCurrency,
+                    JournalEntryId = journal.Id,
+                    PostingDate = journal.PostingDate,
+                    CreationTime = journal.CreationTime,
+                })
+            .ToList()
+            .ToLookup(l => l.AccountId);
+    }
+
+    /// <summary>
+    /// A line records its own currency. When that is not the account's (a company-currency document posted
+    /// to a foreign account), the company amount is converted at the rate of its posting date.
+    /// </summary>
+    private static async Task<decimal> GetAmountInAccountCurrencyAsync(
+        LedgerLine line, string accountCurrency, Func<string, DateTime, Task<decimal>> getRate)
+    {
+        if (string.Equals(line.AccountCurrency, accountCurrency, StringComparison.OrdinalIgnoreCase))
+            return line.AmountInAccountCurrency;
+        if (line.Amount == 0m)
+            return 0m;
+
+        var rate = await getRate(accountCurrency, line.PostingDate.Date);
+        return rate > 0m ? line.Amount / rate : 0m;
+    }
+
+    private static decimal RoundBalance(decimal balance, decimal roundingLossAllowance)
+    {
+        var rounded = Math.Round(balance, 2, MidpointRounding.AwayFromZero);
+        return Math.Abs(rounded) <= roundingLossAllowance ? 0m : rounded;
+    }
+
+    /// <summary>
+    /// Rate of the last ledger entry that moved both currencies
+    /// (ERPNext calculate_exchange_rate_using_last_gle).
+    /// </summary>
+    private static decimal GetLastLedgerRate(IEnumerable<LedgerLine> lines, string accountCurrency)
+    {
+        var last = SelectLastGlEntryForExchangeRate(lines
+            .Where(l => l.Amount != 0m && l.AmountInAccountCurrency != 0m
+                && string.Equals(l.AccountCurrency, accountCurrency, StringComparison.OrdinalIgnoreCase))
+            .Select(l => new GlEntryExchangeRateCandidate(
+                l.Id, l.PostingDate, l.CreationTime, "JournalEntry", l.JournalEntryId,
+                l.Amount / l.AmountInAccountCurrency)));
+        return Math.Round(last?.ExchangeRate ?? 0m, 9);
+    }
+
+    private sealed class LedgerLine
+    {
+        public Guid Id { get; init; }
+        public Guid AccountId { get; init; }
+        public string? PartyType { get; init; }
+        public Guid? PartyId { get; init; }
+        public bool IsDebit { get; init; }
+        public decimal Amount { get; init; }
+        public string? AccountCurrency { get; init; }
+        public decimal AmountInAccountCurrency { get; init; }
+        public Guid JournalEntryId { get; init; }
+        public DateTime PostingDate { get; init; }
+        public DateTime CreationTime { get; init; }
     }
 
     /// <summary>
@@ -553,13 +363,11 @@ public readonly record struct GlEntryExchangeRateCandidate(
     decimal ExchangeRate,
     bool IsCancelled = false);
 
-/// <summary>
-/// Represents an account (or party sub-account) eligible for exchange rate revaluation with calculated gain/loss.
-/// </summary>
+/// <summary>One account (and party) balance with the gain or loss it makes at the new rate.</summary>
 public class EligibleAccountForRevaluation
 {
     public Guid AccountId { get; set; }
-    public string? AccountCode { get; set; }
+    public string AccountCode { get; set; } = null!;
     public string AccountName { get; set; } = null!;
     public string AccountCurrency { get; set; } = null!;
     public string? PartyType { get; set; }
@@ -568,7 +376,9 @@ public class EligibleAccountForRevaluation
     public decimal BalanceInCompanyCurrency { get; set; }
     public decimal CurrentExchangeRate { get; set; }
     public decimal NewExchangeRate { get; set; }
+    public decimal NewBalanceInAccountCurrency { get; set; }
     public decimal NewBalanceInCompanyCurrency { get; set; }
-    public decimal GainLoss { get; set; }
     public bool ZeroBalance { get; set; }
+    public decimal GainLoss { get; set; }
+    public decimal LastLedgerRate { get; set; }
 }

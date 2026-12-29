@@ -318,6 +318,8 @@ public class PaymentReconciliationEngine : DomainService
         if (partyAccountId == Guid.Empty) return;
 
         decimal paymentExchangeRate = 1m;
+        string? transactionCurrency = null;
+        Guid? partyId = null;
         Guid? costCenterId = null;
         Guid? projectId = null;
 
@@ -325,6 +327,8 @@ public class PaymentReconciliationEngine : DomainService
         {
             var pe = await _paymentEntryRepository.GetAsync(alloc.PaymentVoucherId);
             paymentExchangeRate = pe.ExchangeRate;
+            transactionCurrency = pe.CurrencyCode;
+            partyId = pe.PartyId;
             costCenterId = pe.CostCenterId;
             projectId = pe.ProjectId;
         }
@@ -334,7 +338,12 @@ public class PaymentReconciliationEngine : DomainService
             if (payJe != null)
             {
                 var line = payJe.Lines.FirstOrDefault(l => l.AccountId == partyAccountId && l.ExchangeRate > 0);
-                if (line != null) paymentExchangeRate = line.ExchangeRate;
+                if (line != null)
+                {
+                    paymentExchangeRate = line.ExchangeRate;
+                    transactionCurrency = line.AccountCurrency;
+                    partyId = line.PartyId;
+                }
             }
         }
 
@@ -372,17 +381,15 @@ public class PaymentReconciliationEngine : DomainService
 
         if (isGain)
         {
-            je.AddLineWithDimensions(partyAccountId, absGainLoss, true, costCenterId, projectId, null, "Exchange Gain");
-            je.Lines[^1].AgainstVoucherType = alloc.InvoiceVoucherType;
-            je.Lines[^1].AgainstVoucherId = alloc.InvoiceVoucherId;
+            je.AddExchangeDifferencePartyLine(partyAccountId, absGainLoss, true, partyType, partyId, transactionCurrency,
+                alloc.InvoiceVoucherType, alloc.InvoiceVoucherId, costCenterId, projectId, "Exchange Gain");
             je.AddLineWithDimensions(targetAccount, absGainLoss, false, costCenterId, projectId, null, "Exchange Gain");
         }
         else
         {
             je.AddLineWithDimensions(targetAccount, absGainLoss, true, costCenterId, projectId, null, "Exchange Loss");
-            je.AddLineWithDimensions(partyAccountId, absGainLoss, false, costCenterId, projectId, null, "Exchange Loss");
-            je.Lines[^1].AgainstVoucherType = alloc.InvoiceVoucherType;
-            je.Lines[^1].AgainstVoucherId = alloc.InvoiceVoucherId;
+            je.AddExchangeDifferencePartyLine(partyAccountId, absGainLoss, false, partyType, partyId, transactionCurrency,
+                alloc.InvoiceVoucherType, alloc.InvoiceVoucherId, costCenterId, projectId, "Exchange Loss");
         }
 
         je.Post();

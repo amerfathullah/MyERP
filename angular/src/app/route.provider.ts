@@ -3258,7 +3258,7 @@ function configureRoutes() {
         order: 21,
         parentName: '::Menu:Accounting',
         layout: eLayoutType.application,
-        requiredPolicy: 'MyERP.Accounts',
+        requiredPolicy: 'MyERP.JournalEntries',
       },
       {
         path: '/accounting/payment-orders',

@@ -135,9 +135,16 @@ public class GlRepostService : DomainService
     public virtual async Task<JournalEntry> RebuildSalesInvoiceGlAsync(SalesInvoice invoice)
     {
         var company = await _companyRepository.GetAsync(invoice.CompanyId);
-        var receivableAccountId = invoice.DebitToAccountId != Guid.Empty
-            ? invoice.DebitToAccountId
-            : company.DefaultReceivableAccountId ?? Guid.Empty;
+        if (invoice.DebitToAccountId == Guid.Empty)
+        {
+            // Converted invoices reach posting without an account. Store the one used, so payments,
+            // credit notes and write-offs find it.
+            var resolver = LazyServiceProvider?.LazyGetService<PartyAccountResolver>();
+            invoice.DebitToAccountId = (resolver != null
+                ? await resolver.ResolveReceivableAsync(company, invoice.CustomerId, invoice.CurrencyCode)
+                : company.DefaultReceivableAccountId) ?? Guid.Empty;
+        }
+        var receivableAccountId = invoice.DebitToAccountId;
 
         if (receivableAccountId == Guid.Empty)
         {
@@ -197,9 +204,14 @@ public class GlRepostService : DomainService
     public virtual async Task<JournalEntry> RebuildPurchaseInvoiceGlAsync(PurchaseInvoice invoice)
     {
         var company = await _companyRepository.GetAsync(invoice.CompanyId);
-        var payableAccountId = invoice.CreditToAccountId != Guid.Empty
-            ? invoice.CreditToAccountId
-            : company.DefaultPayableAccountId ?? Guid.Empty;
+        if (invoice.CreditToAccountId == Guid.Empty)
+        {
+            var resolver = LazyServiceProvider?.LazyGetService<PartyAccountResolver>();
+            invoice.CreditToAccountId = (resolver != null
+                ? await resolver.ResolvePayableAsync(company, invoice.SupplierId, invoice.CurrencyCode)
+                : company.DefaultPayableAccountId) ?? Guid.Empty;
+        }
+        var payableAccountId = invoice.CreditToAccountId;
 
         if (payableAccountId == Guid.Empty)
         {

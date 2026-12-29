@@ -145,7 +145,7 @@ public class ExchangeRateRevaluationTests
         err.AddEntry(Guid.NewGuid(), "USD", 10_000m, 45_000m, 4.5m); // exactly 0
 
         var ex = Assert.Throws<BusinessException>(() => err.Submit());
-        Assert.Equal("MyERP:02018", ex.Code);
+        Assert.Equal(MyERPDomainErrorCodes.ValidationFailed, ex.Code);
     }
 
     [Fact]
@@ -307,7 +307,7 @@ public class ExchangeRateRevaluationTests
     }
 
     [Fact]
-    public async Task Service_BuildsDraftRevaluationZeroBalanceAndReversalJournalsWithoutSideEffects()
+    public void Service_BuildsDraftRevaluationZeroBalanceAndReversalJournalsWithoutSideEffects()
     {
         var err = CreateERR(0.05m);
         var usdBankId = Guid.NewGuid();
@@ -317,17 +317,13 @@ public class ExchangeRateRevaluationTests
         var ccId = Guid.NewGuid();
 
         err.AddEntry(usdBankId, "USD", 1000m, 4200m, 4.50m);
-        err.AddZeroBalanceEntry(usdArId, "USD", 0m, 25m, -25m, "Customer", custId);
+        err.AddBalance(usdArId, "USD", "Customer", custId, 0m, 25m, newExchangeRate: 0m);
         err.Submit();
 
-        var jeRepo = Substitute.For<IRepository<JournalEntry, Guid>>();
-        var service = new ExchangeRateRevaluationService(
-            Substitute.For<IRepository<Account, Guid>>(),
-            jeRepo,
-            Substitute.For<IRepository<JournalEntryLine, Guid>>(),
-            null!);
+        var service = CreateDomainService([], [], rateToReturn: 4.50m);
 
-        var revalJe = await service.CreateRevaluationJournalEntryAsync(err, fyId, "MYR", ccId);
+        var revalJe = service.BuildRevaluationJournal(err, fyId, ccId);
+        revalJe.ShouldNotBeNull();
         revalJe.Status.ShouldBe(DocumentStatus.Draft);
         revalJe.VoucherType.ShouldBe(JournalEntryVoucherType.ExchangeRateRevaluation);
         revalJe.IsMultiCurrency.ShouldBeTrue();
@@ -336,7 +332,7 @@ public class ExchangeRateRevaluationTests
         revalJe.Lines.Where(l => l.AccountId == usdBankId).Sum(l => l.IsDebit ? l.Amount : -l.Amount).ShouldBe(300m);
         revalJe.Lines.Single(l => l.AccountId == _glAccountId).CostCenterId.ShouldBe(ccId);
 
-        var zeroJe = await service.CreateZeroBalanceJournalEntryAsync(err, fyId, "MYR", ccId);
+        var zeroJe = service.BuildZeroBalanceJournal(err, fyId, ccId);
         zeroJe.ShouldNotBeNull();
         zeroJe!.Status.ShouldBe(DocumentStatus.Draft);
         zeroJe.VoucherType.ShouldBe(JournalEntryVoucherType.ExchangeGainOrLoss);
@@ -345,14 +341,9 @@ public class ExchangeRateRevaluationTests
         zeroJe.Lines.Single(l => l.AccountId == usdArId).AmountInAccountCurrency.ShouldBe(0m);
         zeroJe.Lines.Single(l => l.AccountId == usdArId).PartyId.ShouldBe(custId);
 
-        // Domain service must NOT have inserted directly (caller inserts once)
-        await jeRepo.DidNotReceive().InsertAsync(Arg.Any<JournalEntry>(), Arg.Any<bool>(), default);
-
-        // Draft cannot be reversed; once Posted, reversal is built in Draft with ReversalOfId and flipped lines
-        await Should.ThrowAsync<BusinessException>(() => service.CreateReversalJournalEntryAsync(revalJe, fyId));
-
+        // Reversal is built in Draft with ReversalOfId and flipped lines
         revalJe.Post();
-        var reversal = await service.CreateReversalJournalEntryAsync(revalJe, fyId, reversalPostingDate: new DateTime(2026, 7, 1));
+        var reversal = service.BuildReversalJournal(revalJe, fyId, new DateTime(2026, 7, 1));
         reversal.Status.ShouldBe(DocumentStatus.Draft);
         reversal.VoucherType.ShouldBe(JournalEntryVoucherType.Reversal);
         reversal.ReversalOfId.ShouldBe(revalJe.Id);
@@ -394,6 +385,9 @@ public class ExchangeRateRevaluationTests
             LazyServiceProvider = lazy,
         };
 
-        return new ExchangeRateRevaluationService(accountRepo, jeRepo, lineRepo, exchangeService);
+        return new ExchangeRateRevaluationService(accountRepo, jeRepo, lineRepo, exchangeService)
+        {
+            LazyServiceProvider = lazy,
+        };
     }
 }

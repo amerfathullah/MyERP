@@ -92,6 +92,7 @@ public class CreateUpdateCompanyDto
     public System.Guid? ExpensesAddedToStockAccountId { get; set; }
     public System.Guid? ExpensesAddedToStockContraAccountId { get; set; }
     public System.Guid? ExchangeGainLossAccountId { get; set; }
+    public System.Guid? UnrealizedExchangeGainLossAccountId { get; set; }
     public System.Guid? ExchangeGainAccountId { get; set; }
     public System.Guid? ExchangeLossAccountId { get; set; }
     public System.Guid? BankChargesAccountId { get; set; }
@@ -107,6 +108,8 @@ public class CreateUpdateCompanyDto
     public string? ExceptionBudgetApproverRole { get; set; }
 
     public bool EnableItemWiseInventoryAccount { get; set; }
+    public bool AutoExchangeRateRevaluation { get; set; }
+    public MyERP.Accounting.AutoErrFrequency AutoErrFrequency { get; set; }
     public bool SubmitErrJournals { get; set; }
     public bool EnableLhdnInvoice { get; set; }
     public bool AllowCreditNoteWithoutOriginalInvoice { get; set; }

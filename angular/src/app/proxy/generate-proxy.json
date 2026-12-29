@@ -17015,23 +17015,12 @@
                   "name": "GetListAsync",
                   "parametersOnMethod": [
                     {
-                      "name": "companyId",
-                      "typeAsString": "System.Guid, System.Private.CoreLib",
-                      "type": "System.Guid",
-                      "typeSimple": "string",
+                      "name": "input",
+                      "typeAsString": "MyERP.Accounting.GetExchangeRateRevaluationListDto, MyERP.Application.Contracts",
+                      "type": "MyERP.Accounting.GetExchangeRateRevaluationListDto",
+                      "typeSimple": "MyERP.Accounting.GetExchangeRateRevaluationListDto",
                       "isOptional": false,
                       "defaultValue": null,
-                      "summary": null,
-                      "description": null,
-                      "displayName": null
-                    },
-                    {
-                      "name": "maxResultCount",
-                      "typeAsString": "System.Int32, System.Private.CoreLib",
-                      "type": "System.Int32",
-                      "typeSimple": "number",
-                      "isOptional": true,
-                      "defaultValue": 20,
                       "summary": null,
                       "description": null,
                       "displayName": null
@@ -17046,10 +17035,10 @@
                   }
                 },
                 {
-                  "name": "GetEligibleAccountsAsync",
+                  "name": "GetAsync",
                   "parametersOnMethod": [
                     {
-                      "name": "companyId",
+                      "name": "id",
                       "typeAsString": "System.Guid, System.Private.CoreLib",
                       "type": "System.Guid",
                       "typeSimple": "string",
@@ -17058,11 +17047,23 @@
                       "summary": null,
                       "description": null,
                       "displayName": null
-                    },
+                    }
+                  ],
+                  "returnValue": {
+                    "type": "MyERP.Accounting.ExchangeRateRevaluationDetailDto",
+                    "typeSimple": "MyERP.Accounting.ExchangeRateRevaluationDetailDto",
+                    "summary": null,
+                    "contentTypes": null,
+                    "isRemoteStream": false
+                  }
+                },
+                {
+                  "name": "GetEligibleAccountsAsync",
+                  "parametersOnMethod": [
                     {
-                      "name": "companyCurrency",
-                      "typeAsString": "System.String, System.Private.CoreLib",
-                      "type": "System.String",
+                      "name": "companyId",
+                      "typeAsString": "System.Guid, System.Private.CoreLib",
+                      "type": "System.Guid",
                       "typeSimple": "string",
                       "isOptional": false,
                       "defaultValue": null,
@@ -17086,23 +17087,23 @@
                       "typeAsString": "System.Decimal, System.Private.CoreLib",
                       "type": "System.Decimal",
                       "typeSimple": "number",
-                      "isOptional": true,
-                      "defaultValue": 0,
+                      "isOptional": false,
+                      "defaultValue": null,
                       "summary": null,
                       "description": null,
                       "displayName": null
                     }
                   ],
                   "returnValue": {
-                    "type": "System.Collections.Generic.List<MyERP.Accounting.EligibleAccountDto>",
-                    "typeSimple": "[MyERP.Accounting.EligibleAccountDto]",
+                    "type": "System.Collections.Generic.List<MyERP.Accounting.RevaluationAccountDto>",
+                    "typeSimple": "[MyERP.Accounting.RevaluationAccountDto]",
                     "summary": null,
                     "contentTypes": null,
                     "isRemoteStream": false
                   }
                 },
                 {
-                  "name": "CreateRevaluationAsync",
+                  "name": "CreateAsync",
                   "parametersOnMethod": [
                     {
                       "name": "input",
@@ -17117,18 +17118,18 @@
                     }
                   ],
                   "returnValue": {
-                    "type": "MyERP.Accounting.ExchangeRateRevaluationDto",
-                    "typeSimple": "MyERP.Accounting.ExchangeRateRevaluationDto",
+                    "type": "MyERP.Accounting.ExchangeRateRevaluationDetailDto",
+                    "typeSimple": "MyERP.Accounting.ExchangeRateRevaluationDetailDto",
                     "summary": null,
                     "contentTypes": null,
                     "isRemoteStream": false
                   }
                 },
                 {
-                  "name": "CreateReversalAsync",
+                  "name": "SubmitAsync",
                   "parametersOnMethod": [
                     {
-                      "name": "revaluationJournalEntryId",
+                      "name": "id",
                       "typeAsString": "System.Guid, System.Private.CoreLib",
                       "type": "System.Guid",
                       "typeSimple": "string",
@@ -17140,8 +17141,100 @@
                     }
                   ],
                   "returnValue": {
-                    "type": "System.Guid",
-                    "typeSimple": "string",
+                    "type": "MyERP.Accounting.ExchangeRateRevaluationDetailDto",
+                    "typeSimple": "MyERP.Accounting.ExchangeRateRevaluationDetailDto",
+                    "summary": null,
+                    "contentTypes": null,
+                    "isRemoteStream": false
+                  }
+                },
+                {
+                  "name": "CancelAsync",
+                  "parametersOnMethod": [
+                    {
+                      "name": "id",
+                      "typeAsString": "System.Guid, System.Private.CoreLib",
+                      "type": "System.Guid",
+                      "typeSimple": "string",
+                      "isOptional": false,
+                      "defaultValue": null,
+                      "summary": null,
+                      "description": null,
+                      "displayName": null
+                    }
+                  ],
+                  "returnValue": {
+                    "type": "MyERP.Accounting.ExchangeRateRevaluationDetailDto",
+                    "typeSimple": "MyERP.Accounting.ExchangeRateRevaluationDetailDto",
+                    "summary": null,
+                    "contentTypes": null,
+                    "isRemoteStream": false
+                  }
+                },
+                {
+                  "name": "DeleteAsync",
+                  "parametersOnMethod": [
+                    {
+                      "name": "id",
+                      "typeAsString": "System.Guid, System.Private.CoreLib",
+                      "type": "System.Guid",
+                      "typeSimple": "string",
+                      "isOptional": false,
+                      "defaultValue": null,
+                      "summary": null,
+                      "description": null,
+                      "displayName": null
+                    }
+                  ],
+                  "returnValue": {
+                    "type": "System.Void",
+                    "typeSimple": "System.Void",
+                    "summary": null,
+                    "contentTypes": null,
+                    "isRemoteStream": false
+                  }
+                },
+                {
+                  "name": "CreateJournalsAsync",
+                  "parametersOnMethod": [
+                    {
+                      "name": "id",
+                      "typeAsString": "System.Guid, System.Private.CoreLib",
+                      "type": "System.Guid",
+                      "typeSimple": "string",
+                      "isOptional": false,
+                      "defaultValue": null,
+                      "summary": null,
+                      "description": null,
+                      "displayName": null
+                    }
+                  ],
+                  "returnValue": {
+                    "type": "MyERP.Accounting.ExchangeRateRevaluationDetailDto",
+                    "typeSimple": "MyERP.Accounting.ExchangeRateRevaluationDetailDto",
+                    "summary": null,
+                    "contentTypes": null,
+                    "isRemoteStream": false
+                  }
+                },
+                {
+                  "name": "CreateReversalsAsync",
+                  "parametersOnMethod": [
+                    {
+                      "name": "id",
+                      "typeAsString": "System.Guid, System.Private.CoreLib",
+                      "type": "System.Guid",
+                      "typeSimple": "string",
+                      "isOptional": false,
+                      "defaultValue": null,
+                      "summary": null,
+                      "description": null,
+                      "displayName": null
+                    }
+                  ],
+                  "returnValue": {
+                    "type": "MyERP.Accounting.ExchangeRateRevaluationDetailDto",
+                    "typeSimple": "MyERP.Accounting.ExchangeRateRevaluationDetailDto",
                     "summary": null,
                     "contentTypes": null,
                     "isRemoteStream": false
@@ -17151,31 +17244,20 @@
             }
           ],
           "actions": {
-            "GetListAsyncByCompanyIdAndMaxResultCount": {
-              "uniqueName": "GetListAsyncByCompanyIdAndMaxResultCount",
+            "GetListAsyncByInput": {
+              "uniqueName": "GetListAsyncByInput",
               "name": "GetListAsync",
               "httpMethod": "GET",
               "url": "api/app/exchange-rate-revaluation",
               "supportedVersions": [],
               "parametersOnMethod": [
                 {
-                  "name": "companyId",
-                  "typeAsString": "System.Guid, System.Private.CoreLib",
-                  "type": "System.Guid",
-                  "typeSimple": "string",
+                  "name": "input",
+                  "typeAsString": "MyERP.Accounting.GetExchangeRateRevaluationListDto, MyERP.Application.Contracts",
+                  "type": "MyERP.Accounting.GetExchangeRateRevaluationListDto",
+                  "typeSimple": "MyERP.Accounting.GetExchangeRateRevaluationListDto",
                   "isOptional": false,
                   "defaultValue": null,
-                  "summary": null,
-                  "description": null,
-                  "displayName": null
-                },
-                {
-                  "name": "maxResultCount",
-                  "typeAsString": "System.Int32, System.Private.CoreLib",
-                  "type": "System.Int32",
-                  "typeSimple": "number",
-                  "isOptional": true,
-                  "defaultValue": 20,
                   "summary": null,
                   "description": null,
                   "displayName": null
@@ -17183,8 +17265,8 @@
               ],
               "parameters": [
                 {
-                  "nameOnMethod": "companyId",
-                  "name": "companyId",
+                  "nameOnMethod": "input",
+                  "name": "CompanyId",
                   "jsonName": null,
                   "type": "System.Guid",
                   "typeSimple": "string",
@@ -17192,14 +17274,29 @@
                   "defaultValue": null,
                   "constraintTypes": null,
                   "bindingSourceId": "ModelBinding",
-                  "descriptorName": "",
+                  "descriptorName": "input",
                   "summary": null,
                   "description": null,
                   "displayName": null
                 },
                 {
-                  "nameOnMethod": "maxResultCount",
-                  "name": "maxResultCount",
+                  "nameOnMethod": "input",
+                  "name": "Status",
+                  "jsonName": null,
+                  "type": "MyERP.Accounting.ExchangeRateRevaluationStatus?",
+                  "typeSimple": "enum?",
+                  "isOptional": false,
+                  "defaultValue": null,
+                  "constraintTypes": null,
+                  "bindingSourceId": "ModelBinding",
+                  "descriptorName": "input",
+                  "summary": null,
+                  "description": null,
+                  "displayName": null
+                },
+                {
+                  "nameOnMethod": "input",
+                  "name": "SkipCount",
                   "jsonName": null,
                   "type": "System.Int32",
                   "typeSimple": "number",
@@ -17207,7 +17304,22 @@
                   "defaultValue": null,
                   "constraintTypes": null,
                   "bindingSourceId": "ModelBinding",
-                  "descriptorName": "",
+                  "descriptorName": "input",
+                  "summary": null,
+                  "description": null,
+                  "displayName": null
+                },
+                {
+                  "nameOnMethod": "input",
+                  "name": "MaxResultCount",
+                  "jsonName": null,
+                  "type": "System.Int32",
+                  "typeSimple": "number",
+                  "isOptional": false,
+                  "defaultValue": null,
+                  "constraintTypes": null,
+                  "bindingSourceId": "ModelBinding",
+                  "descriptorName": "input",
                   "summary": null,
                   "description": null,
                   "displayName": null
@@ -17237,8 +17349,68 @@
               "description": null,
               "displayName": null
             },
-            "GetEligibleAccountsAsyncByCompanyIdAndCompanyCurrencyAndPostingDateAndRoundingLossAllowance": {
-              "uniqueName": "GetEligibleAccountsAsyncByCompanyIdAndCompanyCurrencyAndPostingDateAndRoundingLossAllowance",
+            "GetAsyncById": {
+              "uniqueName": "GetAsyncById",
+              "name": "GetAsync",
+              "httpMethod": "GET",
+              "url": "api/app/exchange-rate-revaluation/{id}",
+              "supportedVersions": [],
+              "parametersOnMethod": [
+                {
+                  "name": "id",
+                  "typeAsString": "System.Guid, System.Private.CoreLib",
+                  "type": "System.Guid",
+                  "typeSimple": "string",
+                  "isOptional": false,
+                  "defaultValue": null,
+                  "summary": null,
+                  "description": null,
+                  "displayName": null
+                }
+              ],
+              "parameters": [
+                {
+                  "nameOnMethod": "id",
+                  "name": "id",
+                  "jsonName": null,
+                  "type": "System.Guid",
+                  "typeSimple": "string",
+                  "isOptional": false,
+                  "defaultValue": null,
+                  "constraintTypes": [],
+                  "bindingSourceId": "Path",
+                  "descriptorName": "",
+                  "summary": null,
+                  "description": null,
+                  "displayName": null
+                }
+              ],
+              "returnValue": {
+                "type": "MyERP.Accounting.ExchangeRateRevaluationDetailDto",
+                "typeSimple": "MyERP.Accounting.ExchangeRateRevaluationDetailDto",
+                "summary": null,
+                "contentTypes": [
+                  "text/plain",
+                  "application/json",
+                  "text/json"
+                ],
+                "isRemoteStream": false
+              },
+              "allowAnonymous": false,
+              "authorizeDatas": [
+                {
+                  "policy": "MyERP.JournalEntries",
+                  "roles": null
+                }
+              ],
+              "implementFrom": "MyERP.Accounting.IExchangeRateRevaluationAppService",
+              "summary": null,
+              "remarks": null,
+              "description": null,
+              "displayName": null
+            },
+            "GetEligibleAccountsAsyncByCompanyIdAndPostingDateAndRoundingLossAllowance": {
+              "uniqueName": "GetEligibleAccountsAsyncByCompanyIdAndPostingDateAndRoundingLossAllowance",
               "name": "GetEligibleAccountsAsync",
               "httpMethod": "GET",
               "url": "api/app/exchange-rate-revaluation/eligible-accounts/{companyId}",
@@ -17248,17 +17420,6 @@
                   "name": "companyId",
                   "typeAsString": "System.Guid, System.Private.CoreLib",
                   "type": "System.Guid",
-                  "typeSimple": "string",
-                  "isOptional": false,
-                  "defaultValue": null,
-                  "summary": null,
-                  "description": null,
-                  "displayName": null
-                },
-                {
-                  "name": "companyCurrency",
-                  "typeAsString": "System.String, System.Private.CoreLib",
-                  "type": "System.String",
                   "typeSimple": "string",
                   "isOptional": false,
                   "defaultValue": null,
@@ -17282,8 +17443,8 @@
                   "typeAsString": "System.Decimal, System.Private.CoreLib",
                   "type": "System.Decimal",
                   "typeSimple": "number",
-                  "isOptional": true,
-                  "defaultValue": 0,
+                  "isOptional": false,
+                  "defaultValue": null,
                   "summary": null,
                   "description": null,
                   "displayName": null
@@ -17300,21 +17461,6 @@
                   "defaultValue": null,
                   "constraintTypes": [],
                   "bindingSourceId": "Path",
-                  "descriptorName": "",
-                  "summary": null,
-                  "description": null,
-                  "displayName": null
-                },
-                {
-                  "nameOnMethod": "companyCurrency",
-                  "name": "companyCurrency",
-                  "jsonName": null,
-                  "type": "System.String",
-                  "typeSimple": "string",
-                  "isOptional": false,
-                  "defaultValue": null,
-                  "constraintTypes": null,
-                  "bindingSourceId": "ModelBinding",
                   "descriptorName": "",
                   "summary": null,
                   "description": null,
@@ -17352,8 +17498,8 @@
                 }
               ],
               "returnValue": {
-                "type": "System.Collections.Generic.List<MyERP.Accounting.EligibleAccountDto>",
-                "typeSimple": "[MyERP.Accounting.EligibleAccountDto]",
+                "type": "System.Collections.Generic.List<MyERP.Accounting.RevaluationAccountDto>",
+                "typeSimple": "[MyERP.Accounting.RevaluationAccountDto]",
                 "summary": null,
                 "contentTypes": [
                   "text/plain",
@@ -17375,11 +17521,11 @@
               "description": null,
               "displayName": null
             },
-            "CreateRevaluationAsyncByInput": {
-              "uniqueName": "CreateRevaluationAsyncByInput",
-              "name": "CreateRevaluationAsync",
+            "CreateAsyncByInput": {
+              "uniqueName": "CreateAsyncByInput",
+              "name": "CreateAsync",
               "httpMethod": "POST",
-              "url": "api/app/exchange-rate-revaluation/revaluation",
+              "url": "api/app/exchange-rate-revaluation",
               "supportedVersions": [],
               "parametersOnMethod": [
                 {
@@ -17412,8 +17558,8 @@
                 }
               ],
               "returnValue": {
-                "type": "MyERP.Accounting.ExchangeRateRevaluationDto",
-                "typeSimple": "MyERP.Accounting.ExchangeRateRevaluationDto",
+                "type": "MyERP.Accounting.ExchangeRateRevaluationDetailDto",
+                "typeSimple": "MyERP.Accounting.ExchangeRateRevaluationDetailDto",
                 "summary": null,
                 "contentTypes": [
                   "text/plain",
@@ -17439,15 +17585,15 @@
               "description": null,
               "displayName": null
             },
-            "CreateReversalAsyncByRevaluationJournalEntryId": {
-              "uniqueName": "CreateReversalAsyncByRevaluationJournalEntryId",
-              "name": "CreateReversalAsync",
+            "SubmitAsyncById": {
+              "uniqueName": "SubmitAsyncById",
+              "name": "SubmitAsync",
               "httpMethod": "POST",
-              "url": "api/app/exchange-rate-revaluation/reversal/{revaluationJournalEntryId}",
+              "url": "api/app/exchange-rate-revaluation/{id}/submit",
               "supportedVersions": [],
               "parametersOnMethod": [
                 {
-                  "name": "revaluationJournalEntryId",
+                  "name": "id",
                   "typeAsString": "System.Guid, System.Private.CoreLib",
                   "type": "System.Guid",
                   "typeSimple": "string",
@@ -17460,8 +17606,8 @@
               ],
               "parameters": [
                 {
-                  "nameOnMethod": "revaluationJournalEntryId",
-                  "name": "revaluationJournalEntryId",
+                  "nameOnMethod": "id",
+                  "name": "id",
                   "jsonName": null,
                   "type": "System.Guid",
                   "typeSimple": "string",
@@ -17476,8 +17622,260 @@
                 }
               ],
               "returnValue": {
-                "type": "System.Guid",
-                "typeSimple": "string",
+                "type": "MyERP.Accounting.ExchangeRateRevaluationDetailDto",
+                "typeSimple": "MyERP.Accounting.ExchangeRateRevaluationDetailDto",
+                "summary": null,
+                "contentTypes": [
+                  "text/plain",
+                  "application/json",
+                  "text/json"
+                ],
+                "isRemoteStream": false
+              },
+              "allowAnonymous": false,
+              "authorizeDatas": [
+                {
+                  "policy": "MyERP.JournalEntries",
+                  "roles": null
+                },
+                {
+                  "policy": "MyERP.JournalEntries.Create",
+                  "roles": null
+                }
+              ],
+              "implementFrom": "MyERP.Accounting.IExchangeRateRevaluationAppService",
+              "summary": null,
+              "remarks": null,
+              "description": null,
+              "displayName": null
+            },
+            "CancelAsyncById": {
+              "uniqueName": "CancelAsyncById",
+              "name": "CancelAsync",
+              "httpMethod": "POST",
+              "url": "api/app/exchange-rate-revaluation/{id}/cancel",
+              "supportedVersions": [],
+              "parametersOnMethod": [
+                {
+                  "name": "id",
+                  "typeAsString": "System.Guid, System.Private.CoreLib",
+                  "type": "System.Guid",
+                  "typeSimple": "string",
+                  "isOptional": false,
+                  "defaultValue": null,
+                  "summary": null,
+                  "description": null,
+                  "displayName": null
+                }
+              ],
+              "parameters": [
+                {
+                  "nameOnMethod": "id",
+                  "name": "id",
+                  "jsonName": null,
+                  "type": "System.Guid",
+                  "typeSimple": "string",
+                  "isOptional": false,
+                  "defaultValue": null,
+                  "constraintTypes": [],
+                  "bindingSourceId": "Path",
+                  "descriptorName": "",
+                  "summary": null,
+                  "description": null,
+                  "displayName": null
+                }
+              ],
+              "returnValue": {
+                "type": "MyERP.Accounting.ExchangeRateRevaluationDetailDto",
+                "typeSimple": "MyERP.Accounting.ExchangeRateRevaluationDetailDto",
+                "summary": null,
+                "contentTypes": [
+                  "text/plain",
+                  "application/json",
+                  "text/json"
+                ],
+                "isRemoteStream": false
+              },
+              "allowAnonymous": false,
+              "authorizeDatas": [
+                {
+                  "policy": "MyERP.JournalEntries",
+                  "roles": null
+                },
+                {
+                  "policy": "MyERP.JournalEntries.Post",
+                  "roles": null
+                }
+              ],
+              "implementFrom": "MyERP.Accounting.IExchangeRateRevaluationAppService",
+              "summary": null,
+              "remarks": null,
+              "description": null,
+              "displayName": null
+            },
+            "DeleteAsyncById": {
+              "uniqueName": "DeleteAsyncById",
+              "name": "DeleteAsync",
+              "httpMethod": "DELETE",
+              "url": "api/app/exchange-rate-revaluation/{id}",
+              "supportedVersions": [],
+              "parametersOnMethod": [
+                {
+                  "name": "id",
+                  "typeAsString": "System.Guid, System.Private.CoreLib",
+                  "type": "System.Guid",
+                  "typeSimple": "string",
+                  "isOptional": false,
+                  "defaultValue": null,
+                  "summary": null,
+                  "description": null,
+                  "displayName": null
+                }
+              ],
+              "parameters": [
+                {
+                  "nameOnMethod": "id",
+                  "name": "id",
+                  "jsonName": null,
+                  "type": "System.Guid",
+                  "typeSimple": "string",
+                  "isOptional": false,
+                  "defaultValue": null,
+                  "constraintTypes": [],
+                  "bindingSourceId": "Path",
+                  "descriptorName": "",
+                  "summary": null,
+                  "description": null,
+                  "displayName": null
+                }
+              ],
+              "returnValue": {
+                "type": "System.Void",
+                "typeSimple": "System.Void",
+                "summary": null,
+                "contentTypes": null,
+                "isRemoteStream": false
+              },
+              "allowAnonymous": false,
+              "authorizeDatas": [
+                {
+                  "policy": "MyERP.JournalEntries",
+                  "roles": null
+                },
+                {
+                  "policy": "MyERP.JournalEntries.Create",
+                  "roles": null
+                }
+              ],
+              "implementFrom": "MyERP.Accounting.IExchangeRateRevaluationAppService",
+              "summary": null,
+              "remarks": null,
+              "description": null,
+              "displayName": null
+            },
+            "CreateJournalsAsyncById": {
+              "uniqueName": "CreateJournalsAsyncById",
+              "name": "CreateJournalsAsync",
+              "httpMethod": "POST",
+              "url": "api/app/exchange-rate-revaluation/{id}/journals",
+              "supportedVersions": [],
+              "parametersOnMethod": [
+                {
+                  "name": "id",
+                  "typeAsString": "System.Guid, System.Private.CoreLib",
+                  "type": "System.Guid",
+                  "typeSimple": "string",
+                  "isOptional": false,
+                  "defaultValue": null,
+                  "summary": null,
+                  "description": null,
+                  "displayName": null
+                }
+              ],
+              "parameters": [
+                {
+                  "nameOnMethod": "id",
+                  "name": "id",
+                  "jsonName": null,
+                  "type": "System.Guid",
+                  "typeSimple": "string",
+                  "isOptional": false,
+                  "defaultValue": null,
+                  "constraintTypes": [],
+                  "bindingSourceId": "Path",
+                  "descriptorName": "",
+                  "summary": null,
+                  "description": null,
+                  "displayName": null
+                }
+              ],
+              "returnValue": {
+                "type": "MyERP.Accounting.ExchangeRateRevaluationDetailDto",
+                "typeSimple": "MyERP.Accounting.ExchangeRateRevaluationDetailDto",
+                "summary": null,
+                "contentTypes": [
+                  "text/plain",
+                  "application/json",
+                  "text/json"
+                ],
+                "isRemoteStream": false
+              },
+              "allowAnonymous": false,
+              "authorizeDatas": [
+                {
+                  "policy": "MyERP.JournalEntries",
+                  "roles": null
+                },
+                {
+                  "policy": "MyERP.JournalEntries.Create",
+                  "roles": null
+                }
+              ],
+              "implementFrom": "MyERP.Accounting.IExchangeRateRevaluationAppService",
+              "summary": null,
+              "remarks": null,
+              "description": null,
+              "displayName": null
+            },
+            "CreateReversalsAsyncById": {
+              "uniqueName": "CreateReversalsAsyncById",
+              "name": "CreateReversalsAsync",
+              "httpMethod": "POST",
+              "url": "api/app/exchange-rate-revaluation/{id}/reversals",
+              "supportedVersions": [],
+              "parametersOnMethod": [
+                {
+                  "name": "id",
+                  "typeAsString": "System.Guid, System.Private.CoreLib",
+                  "type": "System.Guid",
+                  "typeSimple": "string",
+                  "isOptional": false,
+                  "defaultValue": null,
+                  "summary": null,
+                  "description": null,
+                  "displayName": null
+                }
+              ],
+              "parameters": [
+                {
+                  "nameOnMethod": "id",
+                  "name": "id",
+                  "jsonName": null,
+                  "type": "System.Guid",
+                  "typeSimple": "string",
+                  "isOptional": false,
+                  "defaultValue": null,
+                  "constraintTypes": [],
+                  "bindingSourceId": "Path",
+                  "descriptorName": "",
+                  "summary": null,
+                  "description": null,
+                  "displayName": null
+                }
+              ],
+              "returnValue": {
+                "type": "MyERP.Accounting.ExchangeRateRevaluationDetailDto",
+                "typeSimple": "MyERP.Accounting.ExchangeRateRevaluationDetailDto",
                 "summary": null,
                 "contentTypes": [
                   "text/plain",
@@ -238917,6 +239315,26 @@
       "description": null,
       "displayName": null
     },
+    "MyERP.Accounting.AutoErrFrequency": {
+      "baseType": "System.Enum",
+      "isEnum": true,
+      "enumNames": [
+        "Daily",
+        "Weekly",
+        "Monthly"
+      ],
+      "enumValues": [
+        0,
+        1,
+        2
+      ],
+      "genericArguments": null,
+      "properties": null,
+      "summary": null,
+      "remarks": null,
+      "description": null,
+      "displayName": null
+    },
     "MyERP.Accounting.AutoMatchResult": {
       "baseType": null,
       "isEnum": false,
@@ -251993,7 +252411,7 @@
           "jsonName": null,
           "type": "System.Guid",
           "typeSimple": "string",
-          "isRequired": false,
+          "isRequired": true,
           "minLength": null,
           "maxLength": null,
           "minimum": null,
@@ -252009,7 +252427,7 @@
           "jsonName": null,
           "type": "System.DateTime",
           "typeSimple": "string",
-          "isRequired": false,
+          "isRequired": true,
           "minLength": null,
           "maxLength": null,
           "minimum": null,
@@ -252028,8 +252446,8 @@
           "isRequired": false,
           "minLength": null,
           "maxLength": null,
-          "minimum": null,
-          "maximum": null,
+          "minimum": "0",
+          "maximum": "0.99",
           "regex": null,
           "isNullable": false,
           "summary": null,
@@ -252037,17 +252455,17 @@
           "displayName": null
         },
         {
-          "name": "RateOverrides",
+          "name": "Rates",
           "jsonName": null,
-          "type": "[MyERP.Accounting.RevaluationRateOverrideDto]",
-          "typeSimple": "[MyERP.Accounting.RevaluationRateOverrideDto]",
+          "type": "[MyERP.Accounting.RevaluationRateDto]",
+          "typeSimple": "[MyERP.Accounting.RevaluationRateDto]",
           "isRequired": false,
           "minLength": null,
           "maxLength": null,
           "minimum": null,
           "maximum": null,
           "regex": null,
-          "isNullable": true,
+          "isNullable": false,
           "summary": null,
           "description": null,
           "displayName": null
@@ -256698,243 +257116,6 @@
       "description": null,
       "displayName": null
     },
-    "MyERP.Accounting.EligibleAccountDto": {
-      "baseType": null,
-      "isEnum": false,
-      "enumNames": null,
-      "enumValues": null,
-      "genericArguments": null,
-      "properties": [
-        {
-          "name": "AccountId",
-          "jsonName": null,
-          "type": "System.Guid",
-          "typeSimple": "string",
-          "isRequired": false,
-          "minLength": null,
-          "maxLength": null,
-          "minimum": null,
-          "maximum": null,
-          "regex": null,
-          "isNullable": false,
-          "summary": null,
-          "description": null,
-          "displayName": null
-        },
-        {
-          "name": "AccountCode",
-          "jsonName": null,
-          "type": "System.String",
-          "typeSimple": "string",
-          "isRequired": false,
-          "minLength": null,
-          "maxLength": null,
-          "minimum": null,
-          "maximum": null,
-          "regex": null,
-          "isNullable": true,
-          "summary": null,
-          "description": null,
-          "displayName": null
-        },
-        {
-          "name": "AccountName",
-          "jsonName": null,
-          "type": "System.String",
-          "typeSimple": "string",
-          "isRequired": false,
-          "minLength": null,
-          "maxLength": null,
-          "minimum": null,
-          "maximum": null,
-          "regex": null,
-          "isNullable": false,
-          "summary": null,
-          "description": null,
-          "displayName": null
-        },
-        {
-          "name": "AccountCurrency",
-          "jsonName": null,
-          "type": "System.String",
-          "typeSimple": "string",
-          "isRequired": false,
-          "minLength": null,
-          "maxLength": null,
-          "minimum": null,
-          "maximum": null,
-          "regex": null,
-          "isNullable": false,
-          "summary": null,
-          "description": null,
-          "displayName": null
-        },
-        {
-          "name": "PartyType",
-          "jsonName": null,
-          "type": "System.String",
-          "typeSimple": "string",
-          "isRequired": false,
-          "minLength": null,
-          "maxLength": null,
-          "minimum": null,
-          "maximum": null,
-          "regex": null,
-          "isNullable": true,
-          "summary": null,
-          "description": null,
-          "displayName": null
-        },
-        {
-          "name": "PartyId",
-          "jsonName": null,
-          "type": "System.Guid?",
-          "typeSimple": "string?",
-          "isRequired": false,
-          "minLength": null,
-          "maxLength": null,
-          "minimum": null,
-          "maximum": null,
-          "regex": null,
-          "isNullable": true,
-          "summary": null,
-          "description": null,
-          "displayName": null
-        },
-        {
-          "name": "PartyName",
-          "jsonName": null,
-          "type": "System.String",
-          "typeSimple": "string",
-          "isRequired": false,
-          "minLength": null,
-          "maxLength": null,
-          "minimum": null,
-          "maximum": null,
-          "regex": null,
-          "isNullable": true,
-          "summary": null,
-          "description": null,
-          "displayName": null
-        },
-        {
-          "name": "BalanceInAccountCurrency",
-          "jsonName": null,
-          "type": "System.Decimal",
-          "typeSimple": "number",
-          "isRequired": false,
-          "minLength": null,
-          "maxLength": null,
-          "minimum": null,
-          "maximum": null,
-          "regex": null,
-          "isNullable": false,
-          "summary": null,
-          "description": null,
-          "displayName": null
-        },
-        {
-          "name": "CurrentExchangeRate",
-          "jsonName": null,
-          "type": "System.Decimal",
-          "typeSimple": "number",
-          "isRequired": false,
-          "minLength": null,
-          "maxLength": null,
-          "minimum": null,
-          "maximum": null,
-          "regex": null,
-          "isNullable": false,
-          "summary": null,
-          "description": null,
-          "displayName": null
-        },
-        {
-          "name": "NewExchangeRate",
-          "jsonName": null,
-          "type": "System.Decimal",
-          "typeSimple": "number",
-          "isRequired": false,
-          "minLength": null,
-          "maxLength": null,
-          "minimum": null,
-          "maximum": null,
-          "regex": null,
-          "isNullable": false,
-          "summary": null,
-          "description": null,
-          "displayName": null
-        },
-        {
-          "name": "BalanceInCompanyCurrency",
-          "jsonName": null,
-          "type": "System.Decimal",
-          "typeSimple": "number",
-          "isRequired": false,
-          "minLength": null,
-          "maxLength": null,
-          "minimum": null,
-          "maximum": null,
-          "regex": null,
-          "isNullable": false,
-          "summary": null,
-          "description": null,
-          "displayName": null
-        },
-        {
-          "name": "NewBalanceInCompanyCurrency",
-          "jsonName": null,
-          "type": "System.Decimal",
-          "typeSimple": "number",
-          "isRequired": false,
-          "minLength": null,
-          "maxLength": null,
-          "minimum": null,
-          "maximum": null,
-          "regex": null,
-          "isNullable": false,
-          "summary": null,
-          "description": null,
-          "displayName": null
-        },
-        {
-          "name": "GainLoss",
-          "jsonName": null,
-          "type": "System.Decimal",
-          "typeSimple": "number",
-          "isRequired": false,
-          "minLength": null,
-          "maxLength": null,
-          "minimum": null,
-          "maximum": null,
-          "regex": null,
-          "isNullable": false,
-          "summary": null,
-          "description": null,
-          "displayName": null
-        },
-        {
-          "name": "ZeroBalance",
-          "jsonName": null,
-          "type": "System.Boolean",
-          "typeSimple": "boolean",
-          "isRequired": false,
-          "minLength": null,
-          "maxLength": null,
-          "minimum": null,
-          "maximum": null,
-          "regex": null,
-          "isNullable": false,
-          "summary": null,
-          "description": null,
-          "displayName": null
-        }
-      ],
-      "summary": null,
-      "remarks": null,
-      "description": null,
-      "displayName": null
-    },
     "MyERP.Accounting.EvaluateRulesDto": {
       "baseType": null,
       "isEnum": false,
@@ -257057,6 +257238,83 @@
       "description": null,
       "displayName": null
     },
+    "MyERP.Accounting.ExchangeRateRevaluationDetailDto": {
+      "baseType": "MyERP.Accounting.ExchangeRateRevaluationDto",
+      "isEnum": false,
+      "enumNames": null,
+      "enumValues": null,
+      "genericArguments": null,
+      "properties": [
+        {
+          "name": "UnrealizedAccountId",
+          "jsonName": null,
+          "type": "System.Guid",
+          "typeSimple": "string",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": false,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "UnrealizedAccountName",
+          "jsonName": null,
+          "type": "System.String",
+          "typeSimple": "string",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": true,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "Accounts",
+          "jsonName": null,
+          "type": "[MyERP.Accounting.RevaluationAccountDto]",
+          "typeSimple": "[MyERP.Accounting.RevaluationAccountDto]",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": false,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "Journals",
+          "jsonName": null,
+          "type": "[MyERP.Accounting.RevaluationJournalDto]",
+          "typeSimple": "[MyERP.Accounting.RevaluationJournalDto]",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": false,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        }
+      ],
+      "summary": null,
+      "remarks": null,
+      "description": null,
+      "displayName": null
+    },
     "MyERP.Accounting.ExchangeRateRevaluationDto": {
       "baseType": "Volo.Abp.Application.Dtos.EntityDto<System.Guid>",
       "isEnum": false,
@@ -257081,22 +257339,6 @@
           "displayName": null
         },
         {
-          "name": "EntryNumber",
-          "jsonName": null,
-          "type": "System.String",
-          "typeSimple": "string",
-          "isRequired": false,
-          "minLength": null,
-          "maxLength": null,
-          "minimum": null,
-          "maximum": null,
-          "regex": null,
-          "isNullable": true,
-          "summary": null,
-          "description": null,
-          "displayName": null
-        },
-        {
           "name": "PostingDate",
           "jsonName": null,
           "type": "System.DateTime",
@@ -257113,10 +257355,10 @@
           "displayName": null
         },
         {
-          "name": "Status",
+          "name": "RoundingLossAllowance",
           "jsonName": null,
-          "type": "MyERP.Core.DocumentStatus",
-          "typeSimple": "enum",
+          "type": "System.Decimal",
+          "typeSimple": "number",
           "isRequired": false,
           "minLength": null,
           "maxLength": null,
@@ -257129,10 +257371,26 @@
           "displayName": null
         },
         {
-          "name": "VoucherType",
+          "name": "GainLossBooked",
           "jsonName": null,
-          "type": "MyERP.Accounting.JournalEntryVoucherType",
-          "typeSimple": "enum",
+          "type": "System.Decimal",
+          "typeSimple": "number",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": false,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "GainLossUnbooked",
+          "jsonName": null,
+          "type": "System.Decimal",
+          "typeSimple": "number",
           "isRequired": false,
           "minLength": null,
           "maxLength": null,
@@ -257161,6 +257419,38 @@
           "displayName": null
         },
         {
+          "name": "CompanyCurrency",
+          "jsonName": null,
+          "type": "System.String",
+          "typeSimple": "string",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": false,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "Status",
+          "jsonName": null,
+          "type": "MyERP.Accounting.ExchangeRateRevaluationStatus",
+          "typeSimple": "enum",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": false,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
           "name": "EntryCount",
           "jsonName": null,
           "type": "System.Int32",
@@ -257177,86 +257467,74 @@
           "displayName": null
         },
         {
-          "name": "ZeroBalanceJournalEntryId",
+          "name": "JournalsCreated",
           "jsonName": null,
-          "type": "System.Guid?",
-          "typeSimple": "string?",
+          "type": "System.Boolean",
+          "typeSimple": "boolean",
           "isRequired": false,
           "minLength": null,
           "maxLength": null,
           "minimum": null,
           "maximum": null,
           "regex": null,
-          "isNullable": true,
+          "isNullable": false,
           "summary": null,
           "description": null,
           "displayName": null
         },
         {
-          "name": "ZeroBalanceEntryNumber",
+          "name": "JournalsPosted",
           "jsonName": null,
-          "type": "System.String",
-          "typeSimple": "string",
+          "type": "System.Boolean",
+          "typeSimple": "boolean",
           "isRequired": false,
           "minLength": null,
           "maxLength": null,
           "minimum": null,
           "maximum": null,
           "regex": null,
-          "isNullable": true,
+          "isNullable": false,
           "summary": null,
           "description": null,
           "displayName": null
         },
         {
-          "name": "ReversalJournalEntryId",
+          "name": "ReversalsPosted",
           "jsonName": null,
-          "type": "System.Guid?",
-          "typeSimple": "string?",
+          "type": "System.Boolean",
+          "typeSimple": "boolean",
           "isRequired": false,
           "minLength": null,
           "maxLength": null,
           "minimum": null,
           "maximum": null,
           "regex": null,
-          "isNullable": true,
-          "summary": null,
-          "description": null,
-          "displayName": null
-        },
-        {
-          "name": "ReversalEntryNumber",
-          "jsonName": null,
-          "type": "System.String",
-          "typeSimple": "string",
-          "isRequired": false,
-          "minLength": null,
-          "maxLength": null,
-          "minimum": null,
-          "maximum": null,
-          "regex": null,
-          "isNullable": true,
-          "summary": null,
-          "description": null,
-          "displayName": null
-        },
-        {
-          "name": "ReversalStatus",
-          "jsonName": null,
-          "type": "MyERP.Core.DocumentStatus?",
-          "typeSimple": "enum?",
-          "isRequired": false,
-          "minLength": null,
-          "maxLength": null,
-          "minimum": null,
-          "maximum": null,
-          "regex": null,
-          "isNullable": true,
+          "isNullable": false,
           "summary": null,
           "description": null,
           "displayName": null
         }
       ],
+      "summary": null,
+      "remarks": null,
+      "description": null,
+      "displayName": null
+    },
+    "MyERP.Accounting.ExchangeRateRevaluationStatus": {
+      "baseType": "System.Enum",
+      "isEnum": true,
+      "enumNames": [
+        "Draft",
+        "Submitted",
+        "Cancelled"
+      ],
+      "enumValues": [
+        0,
+        1,
+        2
+      ],
+      "genericArguments": null,
+      "properties": null,
       "summary": null,
       "remarks": null,
       "description": null,
@@ -260605,6 +260883,51 @@
           "jsonName": null,
           "type": "System.String",
           "typeSimple": "string",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": true,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        }
+      ],
+      "summary": null,
+      "remarks": null,
+      "description": null,
+      "displayName": null
+    },
+    "MyERP.Accounting.GetExchangeRateRevaluationListDto": {
+      "baseType": "Volo.Abp.Application.Dtos.PagedResultRequestDto",
+      "isEnum": false,
+      "enumNames": null,
+      "enumValues": null,
+      "genericArguments": null,
+      "properties": [
+        {
+          "name": "CompanyId",
+          "jsonName": null,
+          "type": "System.Guid",
+          "typeSimple": "string",
+          "isRequired": true,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": false,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "Status",
+          "jsonName": null,
+          "type": "MyERP.Accounting.ExchangeRateRevaluationStatus?",
+          "typeSimple": "enum?",
           "isRequired": false,
           "minLength": null,
           "maxLength": null,
@@ -274637,7 +274960,7 @@
       "description": null,
       "displayName": null
     },
-    "MyERP.Accounting.RevaluationRateOverrideDto": {
+    "MyERP.Accounting.RevaluationAccountDto": {
       "baseType": null,
       "isEnum": false,
       "enumNames": null,
@@ -274648,6 +274971,38 @@
           "name": "AccountId",
           "jsonName": null,
           "type": "System.Guid",
+          "typeSimple": "string",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": false,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "AccountName",
+          "jsonName": null,
+          "type": "System.String",
+          "typeSimple": "string",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": true,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "AccountCurrency",
+          "jsonName": null,
+          "type": "System.String",
           "typeSimple": "string",
           "isRequired": false,
           "minLength": null,
@@ -274672,6 +275027,320 @@
           "maximum": null,
           "regex": null,
           "isNullable": true,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "PartyId",
+          "jsonName": null,
+          "type": "System.Guid?",
+          "typeSimple": "string?",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": true,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "PartyName",
+          "jsonName": null,
+          "type": "System.String",
+          "typeSimple": "string",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": true,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "BalanceInAccountCurrency",
+          "jsonName": null,
+          "type": "System.Decimal",
+          "typeSimple": "number",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": false,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "BalanceInCompanyCurrency",
+          "jsonName": null,
+          "type": "System.Decimal",
+          "typeSimple": "number",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": false,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "CurrentExchangeRate",
+          "jsonName": null,
+          "type": "System.Decimal",
+          "typeSimple": "number",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": false,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "NewExchangeRate",
+          "jsonName": null,
+          "type": "System.Decimal",
+          "typeSimple": "number",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": false,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "NewBalanceInAccountCurrency",
+          "jsonName": null,
+          "type": "System.Decimal",
+          "typeSimple": "number",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": false,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "NewBalanceInCompanyCurrency",
+          "jsonName": null,
+          "type": "System.Decimal",
+          "typeSimple": "number",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": false,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "ZeroBalance",
+          "jsonName": null,
+          "type": "System.Boolean",
+          "typeSimple": "boolean",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": false,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "GainLoss",
+          "jsonName": null,
+          "type": "System.Decimal",
+          "typeSimple": "number",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": false,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        }
+      ],
+      "summary": null,
+      "remarks": null,
+      "description": null,
+      "displayName": null
+    },
+    "MyERP.Accounting.RevaluationJournalDto": {
+      "baseType": null,
+      "isEnum": false,
+      "enumNames": null,
+      "enumValues": null,
+      "genericArguments": null,
+      "properties": [
+        {
+          "name": "Id",
+          "jsonName": null,
+          "type": "System.Guid",
+          "typeSimple": "string",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": false,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "EntryNumber",
+          "jsonName": null,
+          "type": "System.String",
+          "typeSimple": "string",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": true,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "PostingDate",
+          "jsonName": null,
+          "type": "System.DateTime",
+          "typeSimple": "string",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": false,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "Status",
+          "jsonName": null,
+          "type": "MyERP.Core.DocumentStatus",
+          "typeSimple": "enum",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": false,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "VoucherType",
+          "jsonName": null,
+          "type": "MyERP.Accounting.JournalEntryVoucherType",
+          "typeSimple": "enum",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": false,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "TotalDebit",
+          "jsonName": null,
+          "type": "System.Decimal",
+          "typeSimple": "number",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": false,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "IsReversal",
+          "jsonName": null,
+          "type": "System.Boolean",
+          "typeSimple": "boolean",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": false,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        }
+      ],
+      "summary": null,
+      "remarks": null,
+      "description": null,
+      "displayName": null
+    },
+    "MyERP.Accounting.RevaluationRateDto": {
+      "baseType": null,
+      "isEnum": false,
+      "enumNames": null,
+      "enumValues": null,
+      "genericArguments": null,
+      "properties": [
+        {
+          "name": "AccountId",
+          "jsonName": null,
+          "type": "System.Guid",
+          "typeSimple": "string",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": false,
           "summary": null,
           "description": null,
           "displayName": null
@@ -296398,6 +297067,22 @@
           "displayName": null
         },
         {
+          "name": "UnrealizedExchangeGainLossAccountId",
+          "jsonName": null,
+          "type": "System.Guid?",
+          "typeSimple": "string?",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": true,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
           "name": "ExchangeGainAccountId",
           "jsonName": null,
           "type": "System.Guid?",
@@ -296578,6 +297263,38 @@
           "jsonName": null,
           "type": "System.Boolean",
           "typeSimple": "boolean",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": false,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "AutoExchangeRateRevaluation",
+          "jsonName": null,
+          "type": "System.Boolean",
+          "typeSimple": "boolean",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": false,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "AutoErrFrequency",
+          "jsonName": null,
+          "type": "MyERP.Accounting.AutoErrFrequency",
+          "typeSimple": "enum",
           "isRequired": false,
           "minLength": null,
           "maxLength": null,
@@ -299355,6 +300072,22 @@
           "displayName": null
         },
         {
+          "name": "UnrealizedExchangeGainLossAccountId",
+          "jsonName": null,
+          "type": "System.Guid?",
+          "typeSimple": "string?",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": true,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
           "name": "ExchangeGainAccountId",
           "jsonName": null,
           "type": "System.Guid?",
@@ -299535,6 +300268,38 @@
           "jsonName": null,
           "type": "System.Boolean",
           "typeSimple": "boolean",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": false,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "AutoExchangeRateRevaluation",
+          "jsonName": null,
+          "type": "System.Boolean",
+          "typeSimple": "boolean",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": false,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "AutoErrFrequency",
+          "jsonName": null,
+          "type": "MyERP.Accounting.AutoErrFrequency",
+          "typeSimple": "enum",
           "isRequired": false,
           "minLength": null,
           "maxLength": null,
@@ -308280,6 +309045,70 @@
           "maximum": null,
           "regex": null,
           "isNullable": true,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "UnrealizedExchangeGainLossAccountId",
+          "jsonName": null,
+          "type": "System.Guid?",
+          "typeSimple": "string?",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": true,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "AutoExchangeRateRevaluation",
+          "jsonName": null,
+          "type": "System.Boolean",
+          "typeSimple": "boolean",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": false,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "AutoErrFrequency",
+          "jsonName": null,
+          "type": "MyERP.Accounting.AutoErrFrequency",
+          "typeSimple": "enum",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": false,
+          "summary": null,
+          "description": null,
+          "displayName": null
+        },
+        {
+          "name": "SubmitErrJournals",
+          "jsonName": null,
+          "type": "System.Boolean",
+          "typeSimple": "boolean",
+          "isRequired": false,
+          "minLength": null,
+          "maxLength": null,
+          "minimum": null,
+          "maximum": null,
+          "regex": null,
+          "isNullable": false,
           "summary": null,
           "description": null,
           "displayName": null

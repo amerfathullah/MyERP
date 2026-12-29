@@ -115,7 +115,8 @@ public class CompanyDefaultAccountRegistry : DomainService
             CompanyAccessor: c => c.ExchangeLossAccountId),
         new DefaultAccountPurpose(
             UnrealizedExchangeGainLoss, "Unrealized Exchange Gain/Loss Account", "unrealized_exchange_gain_loss_account",
-            AllowedRootTypes: new[] { AccountType.Expense, AccountType.Revenue, AccountType.Equity, AccountType.Liability }),
+            AllowedRootTypes: new[] { AccountType.Expense, AccountType.Revenue, AccountType.Equity, AccountType.Liability },
+            CompanyAccessor: c => c.UnrealizedExchangeGainLossAccountId),
         new DefaultAccountPurpose(
             RoundOff, "Round Off Account", "round_off_account",
             AllowedRootTypes: new[] { AccountType.Expense, AccountType.Revenue },

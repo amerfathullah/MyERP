@@ -109,7 +109,7 @@ public class DocumentPostingOrchestrator : DomainService
         if (hasLoyaltyRedemption)
         {
             journal = await _ruleEngine.BuildDocumentJournalAsync(
-                invoice, warehouseStockAccountOverride: null, warehouseStockSplit: null, deferredCarveOuts);
+                invoice, warehouseStockAccountOverride: null, warehouseStockSplit: null, deferredCarveOuts, receivableAccountId);
 
             var fx = exchangeRate > 0m ? exchangeRate : 1m;
             var isMultiCurrency = fx != 1m;
@@ -139,6 +139,11 @@ public class DocumentPostingOrchestrator : DomainService
                 costCenterId: invoice.CostCenterId,
                 projectId: null,
                 financeBook: invoice.FinanceBook);
+            if (invoice.CustomerId.HasValue)
+            {
+                journal.Lines[^1].PartyType = "Customer";
+                journal.Lines[^1].PartyId = invoice.CustomerId;
+            }
             if (isMultiCurrency)
             {
                 journal.Lines[^1].AccountCurrency = accountCurrency;
@@ -152,7 +157,7 @@ public class DocumentPostingOrchestrator : DomainService
         else
         {
             journal = await _ruleEngine.PostDocumentAsync(
-                invoice, warehouseStockAccountOverride: null, warehouseStockSplit: null, deferredCarveOuts);
+                invoice, warehouseStockAccountOverride: null, warehouseStockSplit: null, deferredCarveOuts, receivableAccountId);
         }
 
         // Step 2: Validate mandatory accounting dimensions on GL lines
@@ -224,7 +229,7 @@ public class DocumentPostingOrchestrator : DomainService
         await ValidatePostingPeriodAsync(invoice.CompanyId, invoice.PostingDate, invoice.DocumentType);
 
         var journal = await _ruleEngine.PostDocumentAsync(
-            invoice, warehouseStockAccountOverride: null, warehouseStockSplit, deferredCarveOuts);
+            invoice, warehouseStockAccountOverride: null, warehouseStockSplit, deferredCarveOuts, payableAccountId);
 
         // Validate mandatory accounting dimensions on GL lines
         await _dimensionService.ValidateMandatoryDimensionsAsync(invoice.CompanyId, journal.Lines);
@@ -312,23 +317,63 @@ public class DocumentPostingOrchestrator : DomainService
             ? Math.Round(amountInTransactionCurrency * exchangeRate, 4)
             : amountInTransactionCurrency;
 
-        journal.AddLineWithDimensions(paidToAccountId, amountInCompanyCurrency, true,
-            payment.CostCenterId, null, payment.FinanceBook);
-        if (isMultiCurrency)
+        void AddLeg(Guid accountId, bool isDebit, decimal companyAmount, decimal transactionAmount)
         {
-            journal.Lines[^1].AccountCurrency = accountCurrency;
-            journal.Lines[^1].AmountInAccountCurrency = amountInTransactionCurrency;
-            journal.Lines[^1].ExchangeRate = exchangeRate;
+            journal.AddLineWithDimensions(accountId, companyAmount, isDebit,
+                payment.CostCenterId, null, payment.FinanceBook);
+            if (isMultiCurrency)
+                journal.Lines[^1].SetAccountCurrencyAmount(accountCurrency, transactionAmount, exchangeRate);
         }
 
-        journal.AddLineWithDimensions(paidFromAccountId, amountInCompanyCurrency, false,
-            payment.CostCenterId, null, payment.FinanceBook);
-        if (isMultiCurrency)
+        // Per ERPNext add_party_gl_entries: the party leg names its party and is split per settled
+        // voucher, with whatever is unallocated on a row of its own.
+        void AddPartyLeg(bool isDebit)
         {
-            journal.Lines[^1].AccountCurrency = accountCurrency;
-            journal.Lines[^1].AmountInAccountCurrency = amountInTransactionCurrency;
-            journal.Lines[^1].ExchangeRate = exchangeRate;
+            var hasParty = partyId != Guid.Empty && !string.IsNullOrEmpty(partyType);
+            var settled = allocations.Where(a => a.AllocatedAmount > 0m).ToList();
+            if (settled.Sum(a => a.AllocatedAmount) > amountInTransactionCurrency)
+                settled.Clear();
+
+            var remainingTransaction = amountInTransactionCurrency;
+            var remainingCompany = amountInCompanyCurrency;
+            foreach (var allocation in settled)
+            {
+                var takesRest = allocation.AllocatedAmount == remainingTransaction;
+                var companyAmount = takesRest
+                    ? remainingCompany
+                    : Math.Round(allocation.AllocatedAmount * exchangeRate, 4);
+                AddLeg(partyAccountId, isDebit, companyAmount, allocation.AllocatedAmount);
+                journal.Lines[^1].AgainstVoucherType = allocation.VoucherType;
+                journal.Lines[^1].AgainstVoucherId = allocation.VoucherId;
+                TagParty();
+
+                remainingTransaction -= allocation.AllocatedAmount;
+                remainingCompany -= companyAmount;
+            }
+
+            if (remainingTransaction > 0m)
+            {
+                AddLeg(partyAccountId, isDebit, remainingCompany, remainingTransaction);
+                TagParty();
+            }
+
+            void TagParty()
+            {
+                if (!hasParty) return;
+                journal.Lines[^1].PartyType = partyType;
+                journal.Lines[^1].PartyId = partyId;
+            }
         }
+
+        if (paidToAccountId == partyAccountId)
+            AddPartyLeg(isDebit: true);
+        else
+            AddLeg(paidToAccountId, true, amountInCompanyCurrency, amountInTransactionCurrency);
+
+        if (paidFromAccountId == partyAccountId)
+            AddPartyLeg(isDebit: false);
+        else
+            AddLeg(paidFromAccountId, false, amountInCompanyCurrency, amountInTransactionCurrency);
 
         journal.Validate();
         journal.Post();
@@ -903,6 +948,28 @@ public class DocumentPostingOrchestrator : DomainService
         journal.Post();
         await _journalRepository.InsertAsync(journal);
         return journal;
+    }
+
+    /// <summary>
+    /// Records what an internal transfer leg is worth in its bank account's own currency. The two banks of a
+    /// transfer can differ in currency, so the payment's single currency cannot describe both legs.
+    /// </summary>
+    public async Task TagAccountCurrencyAsync(Guid companyId, JournalEntryLine line, decimal amountInAccountCurrency)
+    {
+        var accountRepository = LazyServiceProvider?.LazyGetService<IRepository<Account, Guid>>();
+        if (accountRepository == null || amountInAccountCurrency <= 0m)
+            return;
+
+        var account = await accountRepository.FindAsync(line.AccountId);
+        var company = await _companyRepository.FindAsync(companyId);
+        if (string.IsNullOrWhiteSpace(account?.Currency)
+            || string.Equals(account.Currency, company?.CurrencyCode, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        line.SetAccountCurrencyAmount(
+            account.Currency, amountInAccountCurrency, Math.Round(line.Amount / amountInAccountCurrency, 9));
     }
 
     /// <summary>

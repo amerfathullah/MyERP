@@ -77,6 +77,14 @@ public class JournalEntryLine : CreationAuditedEntity<Guid>, IMultiTenant
 
     protected JournalEntryLine() { }
 
+    /// <summary>Records what the line is worth in its account's own currency.</summary>
+    public void SetAccountCurrencyAmount(string accountCurrency, decimal amountInAccountCurrency, decimal exchangeRate)
+    {
+        AccountCurrency = accountCurrency;
+        AmountInAccountCurrency = amountInAccountCurrency;
+        ExchangeRate = exchangeRate;
+    }
+
     public JournalEntryLine(Guid id, Guid journalEntryId, Guid accountId, decimal amount, bool isDebit, string? description = null)
         : base(id)
     {

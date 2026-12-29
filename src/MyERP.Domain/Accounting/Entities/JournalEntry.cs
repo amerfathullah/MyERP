@@ -295,6 +295,37 @@ public class JournalEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant
     }
 
     /// <summary>
+    /// Adds the party leg of a realized exchange gain/loss. It moves company currency only: the party owes
+    /// nothing more or less in its own currency, so the account-currency amount is zero (per ERPNext
+    /// create_gain_loss_journal). Posting it at full amount would corrupt the account's foreign balance.
+    /// </summary>
+    public void AddExchangeDifferencePartyLine(
+        Guid accountId, decimal amount, bool isDebit,
+        string? partyType, Guid? partyId, string? transactionCurrency,
+        string? againstVoucherType, Guid? againstVoucherId,
+        Guid? costCenterId, Guid? projectId, string? description)
+    {
+        AddLineWithDimensions(accountId, amount, isDebit, costCenterId, projectId, null, description);
+
+        var line = _lines[^1];
+        if (partyId.HasValue && !string.IsNullOrEmpty(partyType))
+        {
+            line.PartyType = partyType;
+            line.PartyId = partyId;
+        }
+        if (!string.IsNullOrEmpty(againstVoucherType) && againstVoucherId.HasValue)
+        {
+            line.AgainstVoucherType = againstVoucherType;
+            line.AgainstVoucherId = againstVoucherId;
+        }
+        if (!string.IsNullOrWhiteSpace(transactionCurrency))
+        {
+            line.AccountCurrency = transactionCurrency;
+            line.AmountInAccountCurrency = 0m;
+        }
+    }
+
+    /// <summary>
     /// Merges lines with identical account, debit/credit direction, party, currency, and dimensions
     /// when AccountsSettings.MergeSimilarAccountHeads is enabled (per ERPNext PR #51453 / commit 59f5ee7b63).
     /// </summary>

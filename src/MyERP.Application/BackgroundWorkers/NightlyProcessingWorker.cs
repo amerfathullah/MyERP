@@ -142,6 +142,18 @@ public class NightlyProcessingWorker : AsyncPeriodicBackgroundWorkerBase
                     MaxStaleDays = 1,
                 });
 
+                // Enqueue automatic exchange rate revaluation (after the rate refresh above)
+                var today = DateTime.UtcNow.Date;
+                if (Accounting.BackgroundJobs.ExchangeRateRevaluationJob.IsDue(company, today))
+                {
+                    await jobManager.EnqueueAsync(new Accounting.BackgroundJobs.ExchangeRateRevaluationJobArgs
+                    {
+                        CompanyId = company.Id,
+                        TenantId = company.TenantId,
+                        PostingDate = today,
+                    });
+                }
+
                 // Enqueue invoice status safety-net update (catches missed payment status updates)
                 // Per DO-NOT: "Skip daily invoice status recalculation"
                 await jobManager.EnqueueAsync(new Accounting.BackgroundJobs.InvoiceStatusUpdateJobArgs

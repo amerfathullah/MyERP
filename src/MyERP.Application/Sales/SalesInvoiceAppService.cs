@@ -967,9 +967,10 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
 
             invoice.DebitToAccountId = originalInvoice.DebitToAccountId;
         }
-        else if (companyForAcct.DefaultReceivableAccountId.HasValue)
+        else
         {
-            invoice.DebitToAccountId = companyForAcct.DefaultReceivableAccountId.Value;
+            invoice.DebitToAccountId = await LazyServiceProvider.LazyGetRequiredService<PartyAccountResolver>()
+                .ResolveReceivableAsync(companyForAcct, input.CustomerId, invoice.CurrencyCode) ?? Guid.Empty;
         }
 
         // Opening invoices: clear payment terms (accounting-only, no schedule needed)

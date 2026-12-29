@@ -752,8 +752,11 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
         };
 
         // CR Source Bank Account (funds outgoing), DR Destination Bank Account (funds incoming)
+        var posting = LazyServiceProvider?.LazyGetService<DocumentPostingOrchestrator>();
         transferJe.AddLineWithDimensions(pe.PaidFromAccountId, amount, false, pe.CostCenterId, pe.ProjectId, null, "Internal Transfer - Paid From");
+        if (posting != null) await posting.TagAccountCurrencyAsync(pe.CompanyId, transferJe.Lines[^1], pe.PaidAmount);
         transferJe.AddLineWithDimensions(pe.PaidToAccountId, received, true, pe.CostCenterId, pe.ProjectId, null, "Internal Transfer - Paid To");
+        if (posting != null) await posting.TagAccountCurrencyAsync(pe.CompanyId, transferJe.Lines[^1], pe.ReceivedAmount);
 
         transferJe.Post();
         await jeRepo.InsertAsync(transferJe);

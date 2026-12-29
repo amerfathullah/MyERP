@@ -63,6 +63,7 @@ public class CompanyDto : FullAuditedEntityDto<Guid>
     public Guid? AccumulatedDepreciationAccountId { get; set; }
     public Guid? DisposalAccountId { get; set; }
     public Guid? ExchangeGainLossAccountId { get; set; }
+    public Guid? UnrealizedExchangeGainLossAccountId { get; set; }
     public Guid? ExchangeGainAccountId { get; set; }
     public Guid? ExchangeLossAccountId { get; set; }
     public Guid? BankChargesAccountId { get; set; }
@@ -78,6 +79,8 @@ public class CompanyDto : FullAuditedEntityDto<Guid>
     public string? ExceptionBudgetApproverRole { get; set; }
 
     public bool EnableItemWiseInventoryAccount { get; set; }
+    public bool AutoExchangeRateRevaluation { get; set; }
+    public MyERP.Accounting.AutoErrFrequency AutoErrFrequency { get; set; }
     public bool SubmitErrJournals { get; set; }
     public bool EnableLhdnInvoice { get; set; }
     public bool AllowCreditNoteWithoutOriginalInvoice { get; set; }

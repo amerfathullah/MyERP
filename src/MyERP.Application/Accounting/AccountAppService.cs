@@ -348,6 +348,7 @@ public class AccountAppService :
         if (company.DefaultStockAdjustmentAccountId == accountId) labels.Add("Stock Adjustment Account");
         if (company.BankChargesAccountId == accountId) labels.Add("Bank Charges Account");
         if (company.ExchangeGainLossAccountId == accountId) labels.Add("Exchange Gain / Loss Account");
+        if (company.UnrealizedExchangeGainLossAccountId == accountId) labels.Add("Unrealized Exchange Gain / Loss Account");
         if (company.ExchangeGainAccountId == accountId) labels.Add("Exchange Gain Account");
         if (company.ExchangeLossAccountId == accountId) labels.Add("Exchange Loss Account");
         if (company.RoundOffAccountId == accountId) labels.Add("Round Off Account");
@@ -768,6 +769,7 @@ public class AccountAppService :
                 if (company.DepreciationExpenseAccountId == oldAccountId) { company.DepreciationExpenseAccountId = newAccountId; modified = true; }
                 if (company.AccumulatedDepreciationAccountId == oldAccountId) { company.AccumulatedDepreciationAccountId = newAccountId; modified = true; }
                 if (company.ExchangeGainLossAccountId == oldAccountId) { company.ExchangeGainLossAccountId = newAccountId; modified = true; }
+                if (company.UnrealizedExchangeGainLossAccountId == oldAccountId) { company.UnrealizedExchangeGainLossAccountId = newAccountId; modified = true; }
                 if (company.ExchangeGainAccountId == oldAccountId) { company.ExchangeGainAccountId = newAccountId; modified = true; }
                 if (company.ExchangeLossAccountId == oldAccountId) { company.ExchangeLossAccountId = newAccountId; modified = true; }
                 if (company.BankChargesAccountId == oldAccountId) { company.BankChargesAccountId = newAccountId; modified = true; }

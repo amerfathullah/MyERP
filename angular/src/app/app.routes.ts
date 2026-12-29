@@ -4042,9 +4042,22 @@ export const APP_ROUTES: Routes = [
   },
   {
     path: 'accounting/exchange-rate-revaluation',
-    loadComponent: () => import('./accounting/exchange-rate-revaluation/exchange-rate-revaluation.component').then(c => c.ExchangeRateRevaluationComponent),
+    loadComponent: () => import('./accounting/exchange-rate-revaluation/exchange-rate-revaluation-list.component').then(c => c.ExchangeRateRevaluationListComponent),
     canActivate: [authGuard, permissionGuard],
-    data: { requiredPolicy: 'MyERP.Accounts' },
+    data: { requiredPolicy: 'MyERP.JournalEntries' },
+  },
+  {
+    path: 'accounting/exchange-rate-revaluation/new',
+    loadComponent: () => import('./accounting/exchange-rate-revaluation/exchange-rate-revaluation-form.component').then(c => c.ExchangeRateRevaluationFormComponent),
+    canActivate: [authGuard, permissionGuard],
+    canDeactivate: [unsavedChangesGuard],
+    data: { requiredPolicy: 'MyERP.JournalEntries.Create' },
+  },
+  {
+    path: 'accounting/exchange-rate-revaluation/:id',
+    loadComponent: () => import('./accounting/exchange-rate-revaluation/exchange-rate-revaluation-detail.component').then(c => c.ExchangeRateRevaluationDetailComponent),
+    canActivate: [authGuard, permissionGuard],
+    data: { requiredPolicy: 'MyERP.JournalEntries' },
   },
   {
     path: 'accounting/invoice-discounting',

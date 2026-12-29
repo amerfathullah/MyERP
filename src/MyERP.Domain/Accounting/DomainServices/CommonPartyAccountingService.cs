@@ -29,6 +29,9 @@ namespace MyERP.Accounting.DomainServices;
 /// </summary>
 public class CommonPartyAccountingService : DomainService
 {
+    /// <summary>Opening words of every reconciliation journal's narration.</summary>
+    public const string JournalNarration = "Common Party Accounting auto-reconciliation";
+
     private readonly ISettingProvider _settingProvider;
     private readonly IRepository<PartyLink, Guid> _partyLinkRepository;
     private readonly IRepository<JournalEntry, Guid> _journalRepository;
@@ -116,7 +119,7 @@ public class CommonPartyAccountingService : DomainService
             ReferenceType = ctx.DocumentType,
             ReferenceId = ctx.DocumentId,
             ReferenceNumber = ctx.DocumentNumber,
-            Narration = $"Common Party Accounting auto-reconciliation for {ctx.DocumentType} {ctx.DocumentNumber}",
+            Narration = $"{JournalNarration} for {ctx.DocumentType} {ctx.DocumentNumber}",
             IsMultiCurrency = ctx.CurrencyCode != company.CurrencyCode,
         };
 

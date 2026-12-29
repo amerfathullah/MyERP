@@ -45,6 +45,10 @@ public class UpdateCompanySettingsDto
     public Guid? AccumulatedDepreciationAccountId { get; set; }
     public Guid? DisposalAccountId { get; set; }
     public Guid? ExchangeGainLossAccountId { get; set; }
+    public Guid? UnrealizedExchangeGainLossAccountId { get; set; }
+    public bool AutoExchangeRateRevaluation { get; set; }
+    public Accounting.AutoErrFrequency AutoErrFrequency { get; set; }
+    public bool SubmitErrJournals { get; set; }
     public Guid? ExchangeGainAccountId { get; set; }
     public Guid? ExchangeLossAccountId { get; set; }
     public Guid? BankChargesAccountId { get; set; }
@@ -212,6 +216,9 @@ public class CompanyAppService :
         entity.ExpensesAddedToStockAccountId = input.ExpensesAddedToStockAccountId;
         entity.ExpensesAddedToStockContraAccountId = input.ExpensesAddedToStockContraAccountId;
         entity.ExchangeGainLossAccountId = input.ExchangeGainLossAccountId;
+        entity.UnrealizedExchangeGainLossAccountId = input.UnrealizedExchangeGainLossAccountId;
+        entity.AutoExchangeRateRevaluation = input.AutoExchangeRateRevaluation;
+        entity.AutoErrFrequency = input.AutoErrFrequency;
         entity.ExchangeGainAccountId = input.ExchangeGainAccountId;
         entity.ExchangeLossAccountId = input.ExchangeLossAccountId;
         entity.BankChargesAccountId = input.BankChargesAccountId;
@@ -317,6 +324,10 @@ public class CompanyAppService :
         company.AccumulatedDepreciationAccountId = input.AccumulatedDepreciationAccountId;
         company.DisposalAccountId = input.DisposalAccountId;
         company.ExchangeGainLossAccountId = input.ExchangeGainLossAccountId;
+        company.UnrealizedExchangeGainLossAccountId = input.UnrealizedExchangeGainLossAccountId;
+        company.AutoExchangeRateRevaluation = input.AutoExchangeRateRevaluation;
+        company.AutoErrFrequency = input.AutoErrFrequency;
+        company.SubmitErrJournals = input.SubmitErrJournals;
         company.ExchangeGainAccountId = input.ExchangeGainAccountId;
         company.ExchangeLossAccountId = input.ExchangeLossAccountId;
         company.BankChargesAccountId = input.BankChargesAccountId;

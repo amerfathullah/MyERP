@@ -2679,6 +2679,12 @@ namespace MyERP.Migrations
                         .HasColumnType("text")
                         .HasColumnName("ExtraProperties");
 
+                    b.Property<decimal>("GainLossBooked")
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal>("GainLossUnbooked")
+                        .HasColumnType("decimal(18,4)");
+
                     b.Property<bool>("IsDeleted")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -2745,10 +2751,16 @@ namespace MyERP.Migrations
                     b.Property<decimal>("CurrentBalanceInCompanyCurrency")
                         .HasColumnType("decimal(18,4)");
 
+                    b.Property<decimal>("CurrentExchangeRate")
+                        .HasColumnType("decimal(18,9)");
+
                     b.Property<Guid>("ExchangeRateRevaluationId")
                         .HasColumnType("uuid");
 
                     b.Property<decimal>("GainLoss")
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<decimal>("NewBalanceInAccountCurrency")
                         .HasColumnType("decimal(18,4)");
 
                     b.Property<decimal>("NewBalanceInCompanyCurrency")
@@ -2763,6 +2775,9 @@ namespace MyERP.Migrations
                     b.Property<string>("PartyType")
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
+
+                    b.Property<bool>("ZeroBalance")
+                        .HasColumnType("boolean");
 
                     b.HasKey("Id");
 
@@ -10383,6 +10398,9 @@ namespace MyERP.Migrations
                     b.Property<bool>("AllowUomWithConversionRateDefinedInItem")
                         .HasColumnType("boolean");
 
+                    b.Property<int>("AutoErrFrequency")
+                        .HasColumnType("integer");
+
                     b.Property<bool>("AutoExchangeRateRevaluation")
                         .HasColumnType("boolean");
 
@@ -10657,6 +10675,9 @@ namespace MyERP.Migrations
                     b.Property<Guid?>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("TenantId");
+
+                    b.Property<Guid?>("UnrealizedExchangeGainLossAccountId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("Website")
                         .HasMaxLength(512)

@@ -4076,6 +4076,8 @@ public class MyERPDbContext :
             b.ToTable("Acc_ExchangeRateRevaluations", MyERPConsts.DbSchema);
             b.ConfigureByConvention();
             b.Property(x => x.TotalGainLoss).HasColumnType("decimal(18,4)");
+            b.Property(x => x.GainLossBooked).HasColumnType("decimal(18,4)");
+            b.Property(x => x.GainLossUnbooked).HasColumnType("decimal(18,4)");
             b.Property(x => x.RoundingLossAllowance).HasColumnType("decimal(5,4)");
             b.HasOne<Company>().WithMany().HasForeignKey(x => x.CompanyId).IsRequired();
             b.HasOne<Account>().WithMany().HasForeignKey(x => x.ExchangeGainLossAccountId).IsRequired();
@@ -4091,7 +4093,9 @@ public class MyERPDbContext :
             b.Property(x => x.AccountCurrency).IsRequired().HasMaxLength(10);
             b.Property(x => x.BalanceInAccountCurrency).HasColumnType("decimal(18,4)");
             b.Property(x => x.CurrentBalanceInCompanyCurrency).HasColumnType("decimal(18,4)");
+            b.Property(x => x.CurrentExchangeRate).HasColumnType("decimal(18,9)");
             b.Property(x => x.NewExchangeRate).HasColumnType("decimal(18,9)");
+            b.Property(x => x.NewBalanceInAccountCurrency).HasColumnType("decimal(18,4)");
             b.Property(x => x.NewBalanceInCompanyCurrency).HasColumnType("decimal(18,4)");
             b.Property(x => x.GainLoss).HasColumnType("decimal(18,4)");
             b.Property(x => x.PartyType).HasMaxLength(50);
