@@ -10,9 +10,13 @@ public class SalarySlipDto : EntityDto<Guid>
     public Guid CompanyId { get; set; }
     public Guid EmployeeId { get; set; }
     public string? EmployeeName { get; set; }
+    public Guid? PayrollEntryId { get; set; }
     public DateTime PostingDate { get; set; }
     public DateTime StartDate { get; set; }
     public DateTime EndDate { get; set; }
+    public int TotalWorkingDays { get; set; }
+    public int PaymentDays { get; set; }
+    public int LeavesWithoutPay { get; set; }
     public decimal GrossAmount { get; set; }
     public decimal TotalDeductions { get; set; }
     public decimal NetAmount { get; set; }

@@ -63,14 +63,14 @@ export class PayrollDetailComponent implements OnInit {
     this.service.get(id).subscribe({
       next: r => {
         this.entry = r;
-        this.refreshBankAccounts();
+        this.loadBankAccounts(r.companyId || this.companyContext?.currentCompanyId?.() || undefined);
       },
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
+  }
 
-    // Load bank accounts for the bank entry dialog
-    const cid = (this.entry as any)?.companyId || this.companyContext?.currentCompanyId?.() || undefined;
-    this.accountService.getList({ companyId: cid, skipCount: 0, maxResultCount: 100, sorting: '' } as any)
+  private loadBankAccounts(companyId: string | undefined): void {
+    this.accountService.getList({ companyId, skipCount: 0, maxResultCount: 500, sorting: '' } as any)
       .subscribe({
         next: res => {
           this.allBankAccounts = (res.items ?? []).filter((a: any) =>
@@ -103,7 +103,11 @@ export class PayrollDetailComponent implements OnInit {
       this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe((status) => {
         if (status !== Confirmation.Status.confirm) return;
         this.service.cancel(id).subscribe({
-          next: () => reload(),
+          next: () => {
+            this.bankEntryResult = null;
+            this.showBankEntryDialog = false;
+            reload();
+          },
           error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
         });
       });

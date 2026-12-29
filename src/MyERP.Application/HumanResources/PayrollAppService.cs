@@ -52,6 +52,13 @@ public class PayrollAppService : ApplicationService, IPayrollAppService
         var queryable = await _repository.WithDetailsAsync();
         if (input.CompanyId.HasValue)
             queryable = queryable.Where(e => e.CompanyId == input.CompanyId.Value);
+        if (!string.IsNullOrWhiteSpace(input.Status) && Enum.TryParse<Core.DocumentStatus>(input.Status, true, out var status))
+            queryable = queryable.Where(e => e.Status == status);
+        if (!string.IsNullOrWhiteSpace(input.Filter))
+        {
+            var filter = input.Filter.Trim().ToLower();
+            queryable = queryable.Where(e => e.PayrollNumber.ToLower().Contains(filter));
+        }
         var totalCount = await AsyncExecuter.CountAsync(queryable);
 
         var entries = await AsyncExecuter.ToListAsync(
@@ -170,14 +177,15 @@ public class PayrollAppService : ApplicationService, IPayrollAppService
             // Build the individual Salary Slip for this employee (payslip view, per ERPNext salary_slip).
             // Only the employee-side deductions are shown; employer contributions don't affect net pay.
             var payLine = entry.Lines.Last();
+            var roundedUnpaidDays = Math.Max(0, (int)Math.Round(unpaidDays, MidpointRounding.AwayFromZero));
             var slip = new SalarySlip(GuidGenerator.Create(), input.CompanyId, employee.Id,
                 periodStart, periodEnd, postingDate, CurrentTenant.Id)
             {
                 EmployeeName = employee.FullName,
                 PayrollEntryId = entry.Id,
                 TotalWorkingDays = totalWorkingDays,
-                PaymentDays = totalWorkingDays - (int)unpaidDays,
-                LeavesWithoutPay = (int)unpaidDays,
+                PaymentDays = Math.Max(0, totalWorkingDays - roundedUnpaidDays),
+                LeavesWithoutPay = roundedUnpaidDays,
             };
             slip.AddEarning(basicSalaryComponentId, "Basic Salary", payLine.GrossSalary);
             if (payLine.EpfEmployee > 0) slip.AddDeduction(epfComponentId, "EPF", payLine.EpfEmployee, isStatutory: true);
@@ -199,6 +207,13 @@ public class PayrollAppService : ApplicationService, IPayrollAppService
     public async Task<PayrollEntryDto> SubmitAsync(Guid id)
     {
         var entry = await _repository.GetAsync(id);
+
+        var postingOrchestrator = LazyServiceProvider.LazyGetService<Accounting.DomainServices.DocumentPostingOrchestrator>();
+        if (postingOrchestrator != null)
+        {
+            await postingOrchestrator.ValidatePostingPeriodAsync(entry.CompanyId, entry.PostingDate, "PayrollEntry");
+        }
+
         entry.Submit();
 
         // Create payroll accounting entries (DR Expense, CR Payable per category)
@@ -243,6 +258,29 @@ public class PayrollAppService : ApplicationService, IPayrollAppService
     {
         var entry = await _repository.GetAsync(id, includeDetails: true);
 
+        var postingOrchestrator = LazyServiceProvider.LazyGetService<Accounting.DomainServices.DocumentPostingOrchestrator>();
+        if (postingOrchestrator != null)
+        {
+            await postingOrchestrator.ValidatePostingPeriodAsync(entry.CompanyId, entry.PostingDate, "PayrollEntry");
+        }
+
+        // Per ERPNext payroll_entry.py: block cancellation while an active Bank Entry JE exists
+        var jeRepo = LazyServiceProvider.LazyGetService<IRepository<Accounting.Entities.JournalEntry, Guid>>();
+        if (jeRepo != null)
+        {
+            var jeQuery = await jeRepo.GetQueryableAsync();
+            var activeBankEntry = jeQuery.FirstOrDefault(j =>
+                j.ReferenceType == "PayrollEntry"
+                && j.ReferenceId == entry.Id
+                && j.VoucherType == Accounting.JournalEntryVoucherType.BankEntry
+                && j.Status != Core.DocumentStatus.Cancelled);
+            if (activeBankEntry != null)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Cannot cancel Payroll Entry {entry.PayrollNumber} while Bank Entry {activeBankEntry.EntryNumber ?? activeBankEntry.Id.ToString()} is still active. Cancel the Bank Entry first.");
+            }
+        }
+
         // Enforce state transition BEFORE mutating loans, ledgers, or salary slips
         entry.Cancel();
 
@@ -261,7 +299,7 @@ public class PayrollAppService : ApplicationService, IPayrollAppService
         }
 
         // Reverse GL entries by creating a cancellation JE (opposite of posting)
-        var postingOrchestrator = LazyServiceProvider
+        postingOrchestrator ??= LazyServiceProvider
             .LazyGetRequiredService<Accounting.DomainServices.DocumentPostingOrchestrator>();
         await postingOrchestrator.ReversePleForDocumentAsync("PayrollEntry", entry.Id);
         await postingOrchestrator.ReverseGlForDocumentAsync("PayrollEntry", entry.Id);
@@ -343,7 +381,28 @@ public class PayrollAppService : ApplicationService, IPayrollAppService
             throw new BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
                 .WithData("postingDate", paymentDate.ToString("yyyy-MM-dd"));
 
+        var postingOrchestrator = LazyServiceProvider.LazyGetService<Accounting.DomainServices.DocumentPostingOrchestrator>();
+        if (postingOrchestrator != null)
+        {
+            await postingOrchestrator.ValidatePostingPeriodAsync(entry.CompanyId, paymentDate, "JournalEntry");
+        }
+
+        // Prevent duplicate bank payment JEs for the same Payroll Entry
+        var jeRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Accounting.Entities.JournalEntry, Guid>>();
+        var existingJeQuery = await jeRepo.GetQueryableAsync();
+        var existingBankEntry = existingJeQuery.FirstOrDefault(j =>
+            j.ReferenceType == "PayrollEntry"
+            && j.ReferenceId == entry.Id
+            && j.VoucherType == Accounting.JournalEntryVoucherType.BankEntry
+            && j.Status != Core.DocumentStatus.Cancelled);
+        if (existingBankEntry != null)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Bank Entry {existingBankEntry.EntryNumber ?? existingBankEntry.Id.ToString()} already exists for Payroll Entry {entry.PayrollNumber}.");
+        }
+
         var jeNumber = await numberGen.GenerateAsync("JE", entry.CompanyId);
+        var trimmedRef = input.ReferenceNumber?.Trim();
         var je = new Accounting.Entities.JournalEntry(
             GuidGenerator.Create(), entry.CompanyId, fy.Id, paymentDate, CurrentTenant.Id)
         {
@@ -351,8 +410,10 @@ public class PayrollAppService : ApplicationService, IPayrollAppService
             VoucherType = Accounting.JournalEntryVoucherType.BankEntry,
             ReferenceType = "PayrollEntry",
             ReferenceId = entry.Id,
-            ReferenceNumber = entry.PayrollNumber,
-            Narration = $"Salary payment for {entry.PeriodLabel}",
+            ReferenceNumber = !string.IsNullOrWhiteSpace(trimmedRef) ? trimmedRef : entry.PayrollNumber,
+            Narration = !string.IsNullOrWhiteSpace(trimmedRef)
+                ? $"Salary payment for {entry.PeriodLabel} (Ref: {trimmedRef})"
+                : $"Salary payment for {entry.PeriodLabel}",
         };
 
         // Find Salary Payable account (non-group AccountSubType = AccountsPayable with "Salary" in name)
@@ -399,7 +460,6 @@ public class PayrollAppService : ApplicationService, IPayrollAppService
         // CR Bank (payment out)
         je.AddLine(input.BankAccountId, entry.TotalNetSalary, false, "Bank Payment - Salaries");
 
-        var jeRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Accounting.Entities.JournalEntry, Guid>>();
         await jeRepo.InsertAsync(je, autoSave: true);
 
         return new PayrollBankEntryResultDto

@@ -32,7 +32,12 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge/statu
               <i class="fa fa-paper-plane me-1"></i>{{ '::Submit' | abpLocalization }}
             </button>
           }
-          @if (s.status === 1) {
+          @if (s.payrollEntryId) {
+            <a class="btn btn-outline-secondary" [routerLink]="['/hr/payroll', s.payrollEntryId]">
+              <i class="fa fa-link me-1"></i>{{ '::ViewPayrollEntry' | abpLocalization }}
+            </a>
+          }
+          @if (s.status === 1 && !s.payrollEntryId) {
             <button class="btn btn-outline-danger" (click)="cancelSlip()">
               <i class="fa fa-ban me-1"></i>{{ '::Cancel' | abpLocalization }}
             </button>
@@ -56,6 +61,18 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge/statu
               <div class="col-md-3 mb-2">
                 <small class="text-muted d-block">{{ '::Status' | abpLocalization }}</small>
                 <app-status-badge [status]="s.status" />
+              </div>
+              <div class="col-md-3 mb-2">
+                <small class="text-muted d-block">{{ '::TotalWorkingDays' | abpLocalization }}</small>
+                <span>{{ s.totalWorkingDays ?? 0 }}</span>
+              </div>
+              <div class="col-md-3 mb-2">
+                <small class="text-muted d-block">{{ '::PaymentDays' | abpLocalization }}</small>
+                <span>{{ s.paymentDays ?? 0 }}</span>
+              </div>
+              <div class="col-md-3 mb-2">
+                <small class="text-muted d-block">{{ '::LeavesWithoutPay' | abpLocalization }}</small>
+                <span>{{ s.leavesWithoutPay ?? 0 }}</span>
               </div>
             </div>
           </div>
@@ -101,6 +118,8 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge/statu
             </div>
           </div>
         }
+      } @else if (loadFailed()) {
+        <div class="alert alert-danger">{{ '::FailedToLoad' | abpLocalization }}</div>
       } @else {
         <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
       }
@@ -115,6 +134,7 @@ export class SalarySlipDetailComponent implements OnInit {
   private toaster = inject(ToasterService);
 
   slip = signal<SalarySlipDto | null>(null);
+  loadFailed = signal(false);
 
   ngOnInit(): void {
     this.reload();
@@ -122,8 +142,15 @@ export class SalarySlipDetailComponent implements OnInit {
 
   private reload(): void {
     const id = this.route.snapshot.paramMap.get('id')!;
-    this.salarySlipService.get(id).subscribe(s => {
-      this.slip.set(s);
+    this.loadFailed.set(false);
+    this.salarySlipService.get(id).subscribe({
+      next: s => {
+        this.slip.set(s);
+      },
+      error: (err: any) => {
+        this.loadFailed.set(true);
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
+      },
     });
   }
 

@@ -511,6 +511,8 @@ export interface PayrollEntryLineDto {
   eisEmployee?: number;
   eisEmployer?: number;
   pcb?: number;
+  loanDeduction?: number;
+  loanId?: string | null;
   totalDeductions?: number;
   netSalary?: number;
 }
@@ -559,9 +561,13 @@ export interface SalarySlipDto extends EntityDto<string> {
   companyId?: string;
   employeeId?: string;
   employeeName?: string | null;
+  payrollEntryId?: string | null;
   postingDate?: string;
   startDate?: string;
   endDate?: string;
+  totalWorkingDays?: number;
+  paymentDays?: number;
+  leavesWithoutPay?: number;
   grossAmount?: number;
   totalDeductions?: number;
   netAmount?: number;

@@ -8278,6 +8278,9 @@
     "AmountsNotReflectedInSystem": "Amounts Not Reflected in System",
     "FailedToImportTransaction": "Failed to import bank transaction.",
     "AllowZeroValuationRate": "Allow Zero Valuation Rate",
-    "SelectCostCenter": "Select cost center..."
+    "SelectCostCenter": "Select cost center...",
+    "LoanDeduction": "Loan Deduction",
+    "PayrollEntry": "Payroll Entry",
+    "ViewPayrollEntry": "View Payroll Entry"
   }
 }

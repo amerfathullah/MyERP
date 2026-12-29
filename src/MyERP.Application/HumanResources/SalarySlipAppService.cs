@@ -68,6 +68,8 @@ public class SalarySlipAppService : ApplicationService, ISalarySlipAppService
                 .WithData("salarySlipCompany", input.CompanyId);
         }
 
+        await ValidateWorkingDaysComponentsAndOverlapAsync(input.CompanyId, input.EmployeeId, input, excludeSlipId: null);
+
         var slip = new SalarySlip(GuidGenerator.Create(), input.CompanyId, input.EmployeeId,
             input.StartDate, input.EndDate, input.PostingDate, CurrentTenant.Id)
         {
@@ -95,6 +97,8 @@ public class SalarySlipAppService : ApplicationService, ISalarySlipAppService
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
                 .WithData("detail", "Only Draft salary slips can be edited");
 
+        await ValidateWorkingDaysComponentsAndOverlapAsync(slip.CompanyId, slip.EmployeeId, input, excludeSlipId: slip.Id);
+
         slip.PostingDate = input.PostingDate;
         slip.StartDate = input.StartDate;
         slip.EndDate = input.EndDate;
@@ -107,6 +111,45 @@ public class SalarySlipAppService : ApplicationService, ISalarySlipAppService
 
         await _repository.UpdateAsync(slip, autoSave: true);
         return ObjectMapper.Map<SalarySlip, SalarySlipDto>(slip);
+    }
+
+    private async Task ValidateWorkingDaysComponentsAndOverlapAsync(
+        Guid companyId, Guid employeeId, CreateSalarySlipDto input, Guid? excludeSlipId)
+    {
+        if (input.TotalWorkingDays < 0 || input.PaymentDays < 0 || input.LeavesWithoutPay < 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Working days, payment days, and leaves without pay cannot be negative.");
+        }
+
+        if (input.TotalWorkingDays > 0 && input.PaymentDays > input.TotalWorkingDays)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Payment days cannot exceed total working days.");
+        }
+
+        if ((input.Earnings?.Any(e => e.Amount < 0) ?? false)
+            || (input.Deductions?.Any(d => d.Amount < 0) ?? false))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Salary slip earning and deduction amounts cannot be negative.");
+        }
+
+        var query = await _repository.GetQueryableAsync();
+        var startDay = input.StartDate.Date;
+        var endDay = input.EndDate.Date;
+        var hasOverlap = query
+            .Where(s => s.CompanyId == companyId
+                && s.EmployeeId == employeeId
+                && s.Status != DocumentStatus.Cancelled
+                && (!excludeSlipId.HasValue || s.Id != excludeSlipId.Value))
+            .ToList()
+            .Any(s => s.StartDate.Date <= endDay && s.EndDate.Date >= startDay);
+        if (hasOverlap)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Salary Slip already exists for this employee overlapping {startDay:yyyy-MM-dd} to {endDay:yyyy-MM-dd}.");
+        }
     }
 
     private static void ApplyComponents(SalarySlip slip, CreateSalarySlipDto input)
@@ -131,6 +174,13 @@ public class SalarySlipAppService : ApplicationService, ISalarySlipAppService
     public async Task<SalarySlipDto> SubmitAsync(Guid id)
     {
         var slip = await _repository.GetAsync(id);
+
+        var postingOrchestrator = LazyServiceProvider?.LazyGetService<Accounting.DomainServices.DocumentPostingOrchestrator>();
+        if (postingOrchestrator != null)
+        {
+            await postingOrchestrator.ValidatePostingPeriodAsync(slip.CompanyId, slip.PostingDate, "SalarySlip");
+        }
+
         slip.Submit();
         await _repository.UpdateAsync(slip, autoSave: true);
         return ObjectMapper.Map<SalarySlip, SalarySlipDto>(slip);
@@ -140,6 +190,12 @@ public class SalarySlipAppService : ApplicationService, ISalarySlipAppService
     public async Task<SalarySlipDto> CancelAsync(Guid id)
     {
         var slip = await _repository.GetAsync(id);
+
+        var postingOrchestrator = LazyServiceProvider?.LazyGetService<Accounting.DomainServices.DocumentPostingOrchestrator>();
+        if (postingOrchestrator != null)
+        {
+            await postingOrchestrator.ValidatePostingPeriodAsync(slip.CompanyId, slip.PostingDate, "SalarySlip");
+        }
 
         // Per ERPNext salary_slip.py: cannot independently cancel a slip linked to a submitted/posted Payroll Entry
         if (slip.PayrollEntryId.HasValue)

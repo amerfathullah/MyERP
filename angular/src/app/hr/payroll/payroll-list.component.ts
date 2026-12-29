@@ -11,6 +11,7 @@ import { PayrollStore } from '../store/payroll.store';
 import { PayrollService } from '../../proxy/human-resources/payroll.service';
 import { CompanyService } from '../../proxy/core/company.service';
 import type { CompanyDto } from '../../proxy/core/models';
+import { CompanyContextService } from '../../shared/services/company-context.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
@@ -31,6 +32,7 @@ export class PayrollListComponent implements OnInit {
   private companyService = inject(CompanyService);
   private payrollService = inject(PayrollService);
   private toaster = inject(ToasterService);
+  private companyContext = inject(CompanyContextService, { optional: true });
 
   companies = signal<CompanyDto[]>([]);
   showCreateForm = false;
@@ -57,6 +59,10 @@ export class PayrollListComponent implements OnInit {
   statusFilter = '';
 
   ngOnInit(): void {
+    const cid = this.companyContext?.currentCompanyId?.() || '';
+    if (cid && !this.createForm.controls.companyId.value) {
+      this.createForm.patchValue({ companyId: cid });
+    }
     this.loadData();
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' })
       .subscribe(r => this.companies.set(r.items ?? []));
@@ -64,6 +70,7 @@ export class PayrollListComponent implements OnInit {
 
   loadData(): void {
     this.store.load({
+      companyId: this.companyContext?.currentCompanyId?.() || undefined,
       skipCount: this.currentPage * this.pageSize,
       maxResultCount: this.pageSize,
       sorting: 'year DESC, month DESC',

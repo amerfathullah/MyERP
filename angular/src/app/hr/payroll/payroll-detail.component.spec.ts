@@ -103,7 +103,19 @@ describe('PayrollDetailComponent', () => {
     const comp = runInInjectionContext(injector, () => new PayrollDetailComponent());
     comp.ngOnInit();
 
-    expect(accountMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'co-1' }));
+    expect(accountMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'co-1', maxResultCount: 500 }));
     expect(comp.bankAccounts().map((a: any) => a.id)).toEqual(['bank-c1-leaf']);
+  });
+
+  it('clears bankEntryResult and closes bank entry dialog after cancelling payroll', () => {
+    const { comp, payrollServiceMock } = createComponent(Confirmation.Status.confirm);
+    comp.bankEntryResult = { journalEntryId: 'je-1', journalEntryNumber: 'JE-001', totalAmount: 4000 };
+    comp.showBankEntryDialog = true;
+
+    comp.onWorkflowAction('cancel');
+
+    expect(payrollServiceMock.cancel).toHaveBeenCalledWith('pay-1');
+    expect(comp.bankEntryResult).toBeNull();
+    expect(comp.showBankEntryDialog).toBe(false);
   });
 });

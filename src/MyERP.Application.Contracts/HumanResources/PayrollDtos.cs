@@ -34,6 +34,8 @@ public class PayrollEntryLineDto
     public decimal EisEmployee { get; set; }
     public decimal EisEmployer { get; set; }
     public decimal Pcb { get; set; }
+    public decimal LoanDeduction { get; set; }
+    public Guid? LoanId { get; set; }
     public decimal TotalDeductions { get; set; }
     public decimal NetSalary { get; set; }
 }
