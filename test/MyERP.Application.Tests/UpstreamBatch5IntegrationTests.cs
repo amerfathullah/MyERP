@@ -3020,6 +3020,11 @@ public abstract class UpstreamBatch5IntegrationTests<TStartupModule> : MyERPAppl
             pr.Submit();
             await prRepo.InsertAsync(pr, autoSave: true);
 
+            // Submitting through the service would have moved the stock the charge is added to.
+            await GetRequiredService<MyERP.Inventory.DomainServices.StockValuationService>().CreateLedgerEntryAsync(
+                company.Id, goodsItem.Id, wh.Id, DateTime.Today, 10m, 100m, "PurchaseReceipt", pr.Id);
+            await GetRequiredService<MyERP.Inventory.DomainServices.BinService>().ApplyStockMovementAsync(goodsItem.Id, wh.Id, 10m, 1000m);
+
             var lcv = await lcvService.CreateAsync(new MyERP.Dtos.CreateLandedCostVoucherDto
             {
                 CompanyId = company.Id,

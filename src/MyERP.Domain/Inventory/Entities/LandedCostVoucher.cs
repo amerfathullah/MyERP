@@ -26,7 +26,7 @@ public class LandedCostVoucher : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     public DocumentStatus Status { get; private set; } = DocumentStatus.Draft;
 
-    public decimal TotalCharges => _charges.Sum(c => c.Amount);
+    public decimal TotalCharges => _charges.Sum(c => c.BaseAmount);
     public decimal TotalDistributedAmount => _items.Sum(i => i.ApplicableCharges);
 
     private readonly List<LandedCostItem> _items = new();
@@ -45,31 +45,47 @@ public class LandedCostVoucher : FullAuditedAggregateRoot<Guid>, IMultiTenant
         TenantId = tenantId;
     }
 
-    public void AddItem(Guid receiptId, string receiptType, Guid itemId,
+    /// <summary>Empties a draft so its rows can be entered again.</summary>
+    public void ClearRows()
+    {
+        if (Status != DocumentStatus.Draft)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
+
+        _items.Clear();
+        _charges.Clear();
+    }
+
+    public LandedCostItem AddItem(Guid receiptId, string receiptType, Guid itemId,
         decimal quantity, decimal amount, string? description = null, decimal applicableCharges = 0m)
     {
         if (Status != DocumentStatus.Draft)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
 
-        _items.Add(new LandedCostItem(Guid.NewGuid(), Id, receiptId, receiptType,
+        var item = new LandedCostItem(Guid.NewGuid(), Id, receiptId, receiptType,
             itemId, quantity, amount, description)
         {
             ApplicableCharges = applicableCharges,
-        });
+        };
+        _items.Add(item);
+        return item;
     }
 
     public void AddCharge(string description, Guid expenseAccountId, decimal amount,
-        Guid? costCenterId = null, Guid? projectId = null)
+        Guid? costCenterId = null, Guid? projectId = null, string? currencyCode = null, decimal exchangeRate = 1m)
     {
         if (Status != DocumentStatus.Draft)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
         if (amount <= 0)
             throw new ArgumentException("Charge amount must be positive.", nameof(amount));
+        if (exchangeRate <= 0)
+            throw new ArgumentException("Exchange rate must be positive.", nameof(exchangeRate));
 
         _charges.Add(new LandedCostCharge(Guid.NewGuid(), Id, description, expenseAccountId, amount)
         {
             CostCenterId = costCenterId,
             ProjectId = projectId,
+            CurrencyCode = currencyCode,
+            ExchangeRate = exchangeRate,
         });
     }
 

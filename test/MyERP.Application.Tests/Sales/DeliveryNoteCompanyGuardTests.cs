@@ -489,7 +489,7 @@ public abstract class DeliveryNoteCompanyGuardTests<TStartupModule> : MyERPAppli
             var submittedDn = await dnRepo.GetAsync(returnDn.Id);
             // Per ERPNext PR #60614: standalone return uses current valuation rate (45), NOT selling price (150)
             submittedDn.Items[0].ValuationRate.ShouldBe(45m);
-            submittedDn.StockCostTotal.ShouldBe(90m); // 2 * 45m
+            submittedDn.StockCostTotal.ShouldBe(-90m); // 2 * 45m, negative so the entry posts DR Stock, CR COGS
 
             // Cancel return
             await dnAppService.CancelAsync(returnDn.Id);
@@ -561,7 +561,7 @@ public abstract class DeliveryNoteCompanyGuardTests<TStartupModule> : MyERPAppli
             var submittedReturn = await dnRepo.GetAsync(returnDn.Id);
             // Must use original delivery valuation rate (40), not current (60) or selling price (120)
             submittedReturn.Items[0].ValuationRate.ShouldBe(40m);
-            submittedReturn.StockCostTotal.ShouldBe(80m); // 2 * 40m
+            submittedReturn.StockCostTotal.ShouldBe(-80m); // 2 * 40m, negative so the entry posts DR Stock, CR COGS
         });
     }
 

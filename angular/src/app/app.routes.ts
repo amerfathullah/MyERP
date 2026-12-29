@@ -3908,6 +3908,13 @@ export const APP_ROUTES: Routes = [
     data: { requiredPolicy: 'MyERP.Employees' },
   },
   {
+    path: 'inventory/landed-costs/:id/edit',
+    loadComponent: () => import('./inventory/landed-costs/landed-cost-form.component').then(c => c.LandedCostFormComponent),
+    canActivate: [authGuard, permissionGuard],
+    canDeactivate: [unsavedChangesGuard],
+    data: { requiredPolicy: 'MyERP.LandedCostVouchers.Edit' },
+  },
+  {
     path: 'inventory/landed-costs/:id',
     loadComponent: () => import('./inventory/landed-costs/landed-cost-detail.component').then(c => c.LandedCostDetailComponent),
     canActivate: [authGuard, permissionGuard],

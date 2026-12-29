@@ -2,6 +2,7 @@ import { Injector, runInInjectionContext } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { LocalizationService } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
+import { CurrencyExchangeService } from '../../proxy/accounting/currency-exchange.service';
 import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { AccountSubType } from '../../proxy/accounting/account-sub-type.enum';
@@ -41,10 +42,11 @@ describe('LandedCostFormComponent Distribution Preview', () => {
       providers: [
         { provide: LandedCostVoucherService, useValue: lcvServiceMock },
         { provide: Router, useValue: { navigate: vi.fn() } },
-        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1', currentCurrency: () => 'MYR' } },
         { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: AccountService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: CostCenterService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CurrencyExchangeService, useValue: { getRate: vi.fn().mockReturnValue(of({ rate: 1 })) } },
         { provide: ProjectService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: ToasterService, useValue: toasterMock },
         { provide: LocalizationService, useValue: { instant: (k: string) => k } },
@@ -137,10 +139,11 @@ describe('LandedCostFormComponent Distribution Preview', () => {
       providers: [
         { provide: LandedCostVoucherService, useValue: { getEligibleReceipts: vi.fn().mockReturnValue(of([])) } },
         { provide: Router, useValue: { navigate: vi.fn() } },
-        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1', currentCurrency: () => 'MYR' } },
         { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: AccountService, useValue: accountMock },
         { provide: CostCenterService, useValue: costCenterMock },
+        { provide: CurrencyExchangeService, useValue: { getRate: vi.fn().mockReturnValue(of({ rate: 1 })) } },
         { provide: ProjectService, useValue: projectMock },
         { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn(), warn: vi.fn() } },
         { provide: LocalizationService, useValue: { instant: (k: string) => k } },
@@ -173,10 +176,11 @@ describe('LandedCostFormComponent Distribution Preview', () => {
         { provide: ActivatedRoute, useValue: { snapshot: { queryParams: { purchaseInvoiceId: 'pi-9' } } } },
         { provide: LandedCostVoucherService, useValue: lcvServiceMock },
         { provide: Router, useValue: { navigate: vi.fn() } },
-        { provide: CompanyContextService, useValue: { load: companyLoad, currentCompanyId: () => 'comp-1' } },
+        { provide: CompanyContextService, useValue: { load: companyLoad, currentCompanyId: () => 'comp-1', currentCurrency: () => 'MYR' } },
         { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: AccountService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: CostCenterService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CurrencyExchangeService, useValue: { getRate: vi.fn().mockReturnValue(of({ rate: 1 })) } },
         { provide: ProjectService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: ToasterService, useValue: toasterMock },
         { provide: LocalizationService, useValue: { instant: (k: string) => k } },
@@ -222,10 +226,11 @@ describe('LandedCostFormComponent Distribution Preview', () => {
       providers: [
         { provide: LandedCostVoucherService, useValue: lcvServiceMock },
         { provide: Router, useValue: { navigate: vi.fn() } },
-        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1', currentCurrency: () => 'MYR' } },
         { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: AccountService, useValue: accountMock },
         { provide: CostCenterService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CurrencyExchangeService, useValue: { getRate: vi.fn().mockReturnValue(of({ rate: 1 })) } },
         { provide: ProjectService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn(), warn: vi.fn() } },
         { provide: LocalizationService, useValue: { instant: (k: string) => k } },
@@ -258,5 +263,88 @@ describe('LandedCostFormComponent Distribution Preview', () => {
         ],
       })
     );
+  });
+
+  function setup(paramId: string | null, lcv: Record<string, unknown>, rate = of({ rate: 4.5 } as { rate?: number })) {
+    const navigate = vi.fn();
+    const toaster = { success: vi.fn(), error: vi.fn(), warn: vi.fn() };
+    const getRate = vi.fn().mockReturnValue(rate);
+    const empty = { getList: vi.fn().mockReturnValue(of({ items: [] })) };
+    const accounts = { getList: vi.fn().mockReturnValue(of({ items: [
+      { id: 'acc-usd', accountCode: '5101', accountName: 'Ocean freight', companyId: 'comp-1', isGroup: false, currency: 'USD' },
+      { id: 'acc-myr', accountCode: '5100', accountName: 'Freight', companyId: 'comp-1', isGroup: false, currency: 'MYR' },
+    ] })) };
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParams: {}, paramMap: { get: () => paramId } } } },
+        { provide: LandedCostVoucherService, useValue: { getEligibleReceipts: vi.fn().mockReturnValue(of([])), ...lcv } },
+        { provide: Router, useValue: { navigate } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1', currentCurrency: () => 'MYR' } },
+        { provide: ItemService, useValue: empty },
+        { provide: AccountService, useValue: accounts },
+        { provide: CostCenterService, useValue: empty },
+        { provide: CurrencyExchangeService, useValue: { getRate } },
+        { provide: ProjectService, useValue: empty },
+        { provide: ToasterService, useValue: toaster },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+      ],
+    });
+    const comp = runInInjectionContext(injector, () => new LandedCostFormComponent());
+    comp.ngOnInit();
+    return { comp, navigate, toaster, getRate };
+  }
+
+  it('converts a foreign charge with the rate on file and refuses to save without one', () => {
+    const create = vi.fn().mockReturnValue(of({ id: 'lcv-9' }));
+    const { comp, navigate, toaster, getRate } = setup(null, { create });
+    const charge = comp.form.charges[0];
+    charge.amount = 20;
+    charge.expenseAccountId = 'acc-usd';
+    comp.onChargeAccountChanged(charge);
+
+    expect(getRate).toHaveBeenCalledWith('USD', 'MYR', comp.form.postingDate);
+    expect(comp.getTotalCharges()).toBe(90);
+
+    charge.exchangeRate = null;
+    comp.save();
+    expect(create).not.toHaveBeenCalled();
+    expect(toaster.error).toHaveBeenCalledWith('::EnterExchangeRate');
+
+    charge.exchangeRate = 4;
+    comp.save();
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ charges: [expect.objectContaining({ amount: 20, exchangeRate: 4 })] }));
+    expect(navigate).toHaveBeenCalledWith(['/inventory/landed-costs', 'lcv-9']);
+  });
+
+  it('edits a draft in place and keeps the receipt row link', () => {
+    const update = vi.fn().mockReturnValue(of({ id: 'lcv-1' }));
+    const { comp } = setup('lcv-1', {
+      update,
+      get: vi.fn().mockReturnValue(of({
+        id: 'lcv-1', status: 0, postingDate: '2026-05-10T00:00:00', distributionMethod: 2,
+        items: [{ receiptId: 'pr-1', receiptType: 'PurchaseReceipt', receiptItemId: 'row-1', itemId: 'i-1', quantity: 8, amount: 80, applicableCharges: 50 }],
+        charges: [{ expenseAccountId: 'acc-myr', description: 'Freight', amount: 50, exchangeRate: 1 }],
+      })),
+    });
+    comp.save();
+
+    expect(update).toHaveBeenCalledWith('lcv-1', expect.objectContaining({
+      postingDate: '2026-05-10',
+      items: [expect.objectContaining({ receiptItemId: 'row-1', applicableCharges: 50 })],
+      charges: [expect.objectContaining({ amount: 50, exchangeRate: null })],
+    }));
+  });
+
+  it('does not open a submitted voucher for editing', () => {
+    const { navigate } = setup('lcv-2', { get: vi.fn().mockReturnValue(of({ id: 'lcv-2', status: 1 })) });
+    expect(navigate).toHaveBeenCalledWith(['/inventory/landed-costs', 'lcv-2']);
+  });
+
+  it('skips receipt rows that are already listed', () => {
+    const { comp } = setup(null, {
+      getReceiptItems: vi.fn().mockReturnValue(of([{ receiptId: 'pr-1', receiptItemId: 'row-1', receiptType: 'PurchaseReceipt', itemId: 'i-1' }])),
+    });
+    for (let n = 0; n < 2; n++) { comp.loadReceiptId = 'pr-1'; comp.loadItemsFromReceipt(); }
+    expect(comp.form.items.length).toBe(1);
   });
 });

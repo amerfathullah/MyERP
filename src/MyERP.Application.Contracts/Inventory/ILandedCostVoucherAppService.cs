@@ -12,6 +12,8 @@ public interface ILandedCostVoucherAppService : IApplicationService
     Task<PagedResultDto<LandedCostVoucherDto>> GetListAsync(GetLandedCostVoucherListDto input);
     Task<LandedCostVoucherDto> GetAsync(Guid id);
     Task<LandedCostVoucherDto> CreateAsync(CreateLandedCostVoucherDto input);
+    Task<LandedCostVoucherDto> UpdateAsync(Guid id, CreateLandedCostVoucherDto input);
+    Task DeleteAsync(Guid id);
     Task<LandedCostVoucherDto> SubmitAsync(Guid id);
     Task<LandedCostVoucherDto> CancelAsync(Guid id);
     Task<List<LandedCostItemDto>> GetReceiptItemsAsync(GetLandedCostReceiptItemsInput input);

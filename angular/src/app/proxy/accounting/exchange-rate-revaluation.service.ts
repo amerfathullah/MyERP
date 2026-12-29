@@ -33,7 +33,7 @@ export class ExchangeRateRevaluationService {
   
 
   
-  getEligibleAccounts = (companyId: string, companyCurrency?: string, postingDate?: string, roundingLossAllowance: number = 0, config?: Partial<Rest.Config>) =>
+  getEligibleAccounts = (companyId: string, companyCurrency: string, postingDate: string, roundingLossAllowance?: number, config?: Partial<Rest.Config>) =>
     this.restService.request<any, EligibleAccountDto[]>({
       method: 'GET',
       headers: { Accept: 'application/json' },

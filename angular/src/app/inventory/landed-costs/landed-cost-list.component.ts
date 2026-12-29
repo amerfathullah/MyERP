@@ -53,7 +53,7 @@ export class LandedCostListComponent implements OnInit {
   }
 
   getDistMethodLabel(method: number | undefined): string {
-    return ['By Quantity', 'By Amount', 'Manual'][method ?? 1] ?? 'By Amount';
+    return ['::ByQuantity', '::ByAmount', '::Manual'][method ?? 1] ?? '::ByAmount';
   }
 
   onPageChange(event: PageEvent): void { this.currentPage = event.pageIndex; this.load(); }

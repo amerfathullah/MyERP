@@ -531,7 +531,7 @@ public class StockPostingService : DomainService
                         voucherType: "StockEntry", voucherId: stockEntry.Id,
                         tenantId: stockEntry.TenantId, batchId: item.BatchId);
                     sle.VoucherDetailNo = item.Id;
-                    sle.IncomingRate = rate;
+                    sle.IncomingRate = incomingRateForSle;
                     if (isAbsorberRow)
                     {
                         sle.StockValue = absorberTotalValue;

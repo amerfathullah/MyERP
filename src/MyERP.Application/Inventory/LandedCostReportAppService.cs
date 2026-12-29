@@ -98,7 +98,7 @@ public class LandedCostReportAppService : ApplicationService, ILandedCostReportA
 
         foreach (var lcv in lcvList)
         {
-            var chargesSummary = string.Join("; ", lcv.Charges.Select(c => $"{c.Description}: {c.Amount:N2}"));
+            var chargesSummary = string.Join("; ", lcv.Charges.Select(c => $"{c.Description}: {c.BaseAmount:N2}"));
 
             // Group items by receipt
             var receiptGroups = lcv.Items.GroupBy(i => new { i.ReceiptType, i.ReceiptId });

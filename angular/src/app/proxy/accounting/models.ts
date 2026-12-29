@@ -1277,18 +1277,11 @@ export interface CreateRepostAccountingLedgerDto {
   vouchers?: RepostAccountingLedgerVoucherInputDto[];
 }
 
-export interface RevaluationRateOverrideDto {
-  accountId?: string;
-  partyType?: string | null;
-  partyId?: string | null;
-  newExchangeRate?: number;
-}
-
 export interface CreateRevaluationDto {
   companyId?: string;
   postingDate?: string;
   roundingLossAllowance?: number;
-  rateOverrides?: RevaluationRateOverrideDto[];
+  rateOverrides?: RevaluationRateOverrideDto[] | null;
 }
 
 export interface CreateUnreconcilePaymentDto {
@@ -3094,6 +3087,13 @@ export interface ResendPaymentEmailResultDto {
   success?: boolean;
   message?: string;
   sentTo?: string | null;
+}
+
+export interface RevaluationRateOverrideDto {
+  accountId?: string;
+  partyType?: string | null;
+  partyId?: string | null;
+  newExchangeRate?: number;
 }
 
 export interface RunLedgerHealthCheckDto {

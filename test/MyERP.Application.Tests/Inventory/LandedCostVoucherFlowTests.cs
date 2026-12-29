@@ -193,7 +193,8 @@ public abstract class LandedCostVoucherFlowTests<TStartupModule> : MyERPApplicat
             fifoLcvSle.BalanceQuantity.ShouldBe(10m);
             fifoLcvSle.BalanceValue.ShouldBe(1200m);
             fifoLcvSle.ValuationRate.ShouldBe(120m);
-            fifoLcvSle.StockValueDifference.ShouldBe(200m);
+            // The receipt's own entry carries the charge: 10 @ 120.
+            fifoLcvSle.StockValueDifference.ShouldBe(1200m);
 
             var fifoBin = (await BinRepo.GetQueryableAsync()).Single(b => b.ItemId == fifoItem.Id && b.WarehouseId == f.Warehouse.Id);
             fifoBin.StockValue.ShouldBe(1200m);
@@ -206,7 +207,7 @@ public abstract class LandedCostVoucherFlowTests<TStartupModule> : MyERPApplicat
             avgLcvSle.BalanceQuantity.ShouldBe(5m);
             avgLcvSle.BalanceValue.ShouldBe(1100m);
             avgLcvSle.ValuationRate.ShouldBe(220m);
-            avgLcvSle.StockValueDifference.ShouldBe(100m);
+            avgLcvSle.StockValueDifference.ShouldBe(1100m);
 
             // Downstream stock issue on FIFO item picks up the RM 120 landed-cost rate
             var issueSle = await ValuationService.CreateLedgerEntryAsync(

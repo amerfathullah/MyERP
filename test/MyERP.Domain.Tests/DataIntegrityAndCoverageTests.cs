@@ -2780,11 +2780,10 @@ public class DataIntegrityAndCoverageTests
     }
 
     [Fact]
-    public void PurchaseReceipt_PurchaseExpenseTotal_ProratesLandedCostVoucherInTransactionCurrency()
+    public void PurchaseReceipt_PurchaseExpenseTotal_LeavesLandedCostToItsOwnJournal()
     {
-        // Per ERPNext PR #58575 / commit 9cb736a271:
-        // When ExchangeRate is foreign (e.g. USD @ 4.0), LandedCostVoucherAmount (in company currency)
-        // must be prorated into transaction currency before deducting from PurchaseExpenseTotal.
+        // Row prices exclude landed cost and the Landed Cost Voucher posts its own journal, so a
+        // rebuilt receipt entry that deducted it would understate stock by the whole charge.
         var companyId = Guid.NewGuid();
         var supplierId = Guid.NewGuid();
         var warehouseId = Guid.NewGuid();
@@ -2799,9 +2798,8 @@ public class DataIntegrityAndCoverageTests
         // Net total in USD = 1000 USD
         Assert.Equal(1000m, receipt.NetTotal);
 
-        // Deducted in transaction currency = 1000 - (200 / 4.0) = 950 USD
         var accountable = (Accounting.DomainServices.IAccountableDocument)receipt;
-        Assert.Equal(950m, accountable.PurchaseExpenseTotal);
+        Assert.Equal(1000m, accountable.PurchaseExpenseTotal);
     }
 
     [Fact]

@@ -51,8 +51,7 @@ public class LandedCostDistributionTests
     public LandedCostDistributionTests()
     {
         _appService = new LandedCostVoucherAppService(
-            _lcvRepo, _serialRepo, _prRepo, _piRepo, _jeRepo, _fyRepo,
-            _valuationService, _binService, _warehouseAccountService, _numGen);
+            _lcvRepo, _serialRepo, _prRepo, _piRepo, null!, _numGen);
     }
 
     [Fact]

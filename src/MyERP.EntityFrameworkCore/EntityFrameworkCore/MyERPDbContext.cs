@@ -2573,6 +2573,8 @@ public class MyERPDbContext :
             b.Property(x => x.Amount).HasColumnType("decimal(18,2)");
             b.Property(x => x.ApplicableCharges).HasColumnType("decimal(18,2)");
             b.HasOne<Item>().WithMany().HasForeignKey(x => x.ItemId).IsRequired();
+            b.HasOne<Warehouse>().WithMany().HasForeignKey(x => x.WarehouseId).OnDelete(DeleteBehavior.Restrict);
+            b.HasIndex(x => x.ReceiptId);
         });
 
         builder.Entity<LandedCostCharge>(b =>
@@ -2581,6 +2583,8 @@ public class MyERPDbContext :
             b.ConfigureByConvention();
             b.Property(x => x.Description).IsRequired().HasMaxLength(200);
             b.Property(x => x.Amount).HasColumnType("decimal(18,2)");
+            b.Property(x => x.CurrencyCode).HasMaxLength(3);
+            b.Property(x => x.ExchangeRate).HasColumnType("decimal(18,8)").HasDefaultValue(1m);
             b.HasOne<Account>().WithMany().HasForeignKey(x => x.ExpenseAccountId).IsRequired();
         });
 

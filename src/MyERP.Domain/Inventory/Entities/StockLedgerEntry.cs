@@ -55,6 +55,17 @@ public class StockLedgerEntry : CreationAuditedEntity<Guid>, IMultiTenant
     /// </summary>
     public decimal LedgerValue => StockValueDifference != 0m ? StockValueDifference : StockValue;
 
+    /// <summary>
+    /// What one unit of a stock-in entry cost. <see cref="ValuationRate"/> is not it: under Moving
+    /// Average that field holds the warehouse's new average. Entries written before
+    /// <see cref="IncomingRate"/> was stored fall back to the value they moved, then to their rate.
+    /// </summary>
+    public decimal ReceivedRate =>
+        IncomingRate > 0m ? IncomingRate
+        : StockValueDifference > 0m && QuantityChange > 0m && BalanceQuantity > QuantityChange
+            ? StockValueDifference / QuantityChange
+            : ValuationRate;
+
     /// <summary>Running balance after this entry (denormalized for performance).</summary>
     public decimal BalanceQuantity { get; set; }
 

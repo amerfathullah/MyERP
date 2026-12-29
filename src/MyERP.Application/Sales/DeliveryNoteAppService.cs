@@ -951,8 +951,9 @@ public class DeliveryNoteAppService : ApplicationService, IDeliveryNoteAppServic
                 // No reserved qty release on returns — stock wasn't reserved for a return
             }
 
-            // Calculate StockCostTotal for reverse COGS GL posting
-            dn.StockCostTotal = dn.Items
+            // Negative on a return: the posting rules turn a negative amount around (DR Stock, CR COGS).
+            // A positive total would post the return as a second delivery and double the cost of sales.
+            dn.StockCostTotal = -dn.Items
                 .Where(i => i.ValuationRate > 0)
                 .Sum(i => Math.Abs(i.StockQty) * i.ValuationRate);
 

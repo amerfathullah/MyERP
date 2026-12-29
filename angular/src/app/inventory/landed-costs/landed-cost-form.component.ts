@@ -11,6 +11,8 @@ import { ItemService } from '../../proxy/inventory/item.service';
 import { AccountService } from '../../proxy/accounting/account.service';
 import { CostCenterService } from '../../proxy/accounting/cost-center.service';
 import { ProjectService } from '../../proxy/projects/project.service';
+import { CurrencyExchangeService } from '../../proxy/accounting/currency-exchange.service';
+import type { CreateLandedCostVoucherDto, LandedCostVoucherDto } from '../../proxy/dtos/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 import { AccountSubType } from '../../proxy/accounting/account-sub-type.enum';
@@ -20,7 +22,7 @@ import { AccountSubType } from '../../proxy/accounting/account-sub-type.enum';
   imports: [CommonModule, FormsModule, RouterModule, PageModule, LocalizationPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
-    <abp-page [title]="'::NewLandedCostVoucher' | abpLocalization">
+    <abp-page [title]="(voucherId ? '::EditLandedCostVoucher' : '::NewLandedCostVoucher') | abpLocalization">
       <div class="card"><div class="card-body">
         <div class="row mb-3">
           <div class="col-md-4">
@@ -35,15 +37,19 @@ import { AccountSubType } from '../../proxy/accounting/account-sub-type.enum';
               <option [ngValue]="2">{{ '::Manual' | abpLocalization }}</option>
             </select>
           </div>
+          <div class="col-md-4">
+            <label class="form-label">{{ '::Notes' | abpLocalization }}</label>
+            <input class="form-control" (ngModelChange)="isDirty=true" [(ngModel)]="form.notes" />
+          </div>
         </div>
 
-        <h6 class="mb-2">{{ '::Items' | abpLocalization }} (Receipt Items)</h6>
+        <h6 class="mb-2">{{ '::ReceiptItems' | abpLocalization }}</h6>
         <div class="row mb-2 align-items-end">
           <div class="col-md-3">
             <label class="form-label">{{ '::ReceiptType' | abpLocalization }}</label>
             <select class="form-select form-select-sm" [(ngModel)]="loadReceiptType" (ngModelChange)="onReceiptTypeChanged()" [ngModelOptions]="{standalone: true}">
-              <option value="PurchaseReceipt">PurchaseReceipt</option>
-              <option value="PurchaseInvoice">PurchaseInvoice</option>
+              <option value="PurchaseReceipt">{{ '::PurchaseReceipt' | abpLocalization }}</option>
+              <option value="PurchaseInvoice">{{ '::PurchaseInvoice' | abpLocalization }}</option>
               <option value="StockEntry">{{ '::StockEntry' | abpLocalization }}</option>
               <option value="SubcontractingReceipt">{{ '::SubcontractingReceipt' | abpLocalization }}</option>
             </select>
@@ -64,12 +70,13 @@ import { AccountSubType } from '../../proxy/accounting/account-sub-type.enum';
           </div>
         </div>
         <table class="table table-sm">
-          <thead><tr><th>{{ '::ReceiptType' | abpLocalization }}</th><th>{{ '::Item' | abpLocalization }}</th><th>{{ '::Quantity' | abpLocalization }}</th><th>{{ '::Amount' | abpLocalization }}</th><th>{{ '::ApplicableCharges' | abpLocalization }}</th><th></th></tr></thead>
+          <thead><tr><th>{{ '::ReceiptNumber' | abpLocalization }}</th><th>{{ '::Item' | abpLocalization }}</th><th>{{ '::Warehouse' | abpLocalization }}</th><th>{{ '::Quantity' | abpLocalization }}</th><th>{{ '::Amount' | abpLocalization }}</th><th>{{ '::ApplicableCharges' | abpLocalization }}</th><th></th></tr></thead>
           <tbody>
             @for (item of form.items; track $index) {
               <tr>
-                <td>{{ item.receiptType }}</td>
-                <td>{{ itemLabel(item.itemId) }}</td>
+                <td>{{ item.receiptNumber || '—' }}<div class="small text-muted">{{ '::' + item.receiptType | abpLocalization }}</div></td>
+                <td>{{ itemLabel(item) }}</td>
+                <td>{{ item.warehouseName || '—' }}</td>
                 <td><input type="number" class="form-control form-control-sm" min="0" (ngModelChange)="isDirty=true" [(ngModel)]="item.quantity" /></td>
                 <td><input type="number" class="form-control form-control-sm" min="0" step="0.01" (ngModelChange)="isDirty=true" [(ngModel)]="item.amount" /></td>
                 <td class="font-monospace text-end align-middle">
@@ -83,19 +90,19 @@ import { AccountSubType } from '../../proxy/accounting/account-sub-type.enum';
               </tr>
             }
             @empty {
-              <tr><td colspan="6" class="text-muted">{{ '::NoItemsLoaded' | abpLocalization }}</td></tr>
+              <tr><td colspan="7" class="text-muted">{{ '::NoItemsLoaded' | abpLocalization }}</td></tr>
             }
           </tbody>
         </table>
 
         <h6 class="mb-2">{{ '::Charges' | abpLocalization }}</h6>
         <table class="table table-sm">
-          <thead><tr><th>{{ '::Account' | abpLocalization }}</th><th>{{ '::Description' | abpLocalization }}</th><th>{{ '::Amount' | abpLocalization }}</th><th>{{ '::CostCenter' | abpLocalization }}</th><th>{{ '::Project' | abpLocalization }}</th><th></th></tr></thead>
+          <thead><tr><th>{{ '::Account' | abpLocalization }}</th><th>{{ '::Description' | abpLocalization }}</th><th>{{ '::Amount' | abpLocalization }}</th><th>{{ '::ExchangeRate' | abpLocalization }}</th><th>{{ '::CostCenter' | abpLocalization }}</th><th>{{ '::Project' | abpLocalization }}</th><th></th></tr></thead>
           <tbody>
             @for (ch of form.charges; track $index) {
               <tr>
                 <td>
-                  <select class="form-select form-select-sm" (ngModelChange)="isDirty=true" [(ngModel)]="ch.expenseAccountId">
+                  <select class="form-select form-select-sm" [(ngModel)]="ch.expenseAccountId" (ngModelChange)="onChargeAccountChanged(ch)">
                     <option value="">-- {{ '::SelectAccount' | abpLocalization }} --</option>
                     @for (a of accounts(); track a.id) {
                       <option [value]="a.id">{{ a.accountCode }} — {{ a.accountName }}</option>
@@ -104,6 +111,15 @@ import { AccountSubType } from '../../proxy/accounting/account-sub-type.enum';
                 </td>
                 <td><input class="form-control form-control-sm" (ngModelChange)="isDirty=true" [(ngModel)]="ch.description" /></td>
                 <td><input type="number" class="form-control form-control-sm" min="0" step="0.01" (ngModelChange)="isDirty=true" [(ngModel)]="ch.amount" /></td>
+                <td>
+                  @if (foreignCurrency(ch); as currency) {
+                    <div class="input-group input-group-sm">
+                      <span class="input-group-text">{{ currency }}</span>
+                      <input type="number" class="form-control" min="0" step="any" (ngModelChange)="isDirty=true" [(ngModel)]="ch.exchangeRate" />
+                    </div>
+                    <div class="small text-muted text-end">{{ baseAmount(ch) | number:'1.2-2' }} {{ companyContext.currentCurrency() }}</div>
+                  } @else { — }
+                </td>
                 <td>
                   <select class="form-select form-select-sm" (ngModelChange)="isDirty=true" [(ngModel)]="ch.costCenterId">
                     <option [ngValue]="null">--</option>
@@ -125,7 +141,7 @@ import { AccountSubType } from '../../proxy/accounting/account-sub-type.enum';
             }
           </tbody>
         </table>
-        <button class="btn btn-sm btn-outline-primary mb-3" (click)="addCharge()"><i class="fa fa-plus me-1"></i>{{ '::AddItem' | abpLocalization }}</button>
+        <button class="btn btn-sm btn-outline-primary mb-3" (click)="addCharge()"><i class="fa fa-plus me-1"></i>{{ '::AddCharge' | abpLocalization }}</button>
 
         <div class="d-flex justify-content-between align-items-center">
           <div class="d-flex gap-3 align-items-center">
@@ -141,7 +157,7 @@ import { AccountSubType } from '../../proxy/accounting/account-sub-type.enum';
               @if (calculatingDistribution()) { <span class="spinner-border spinner-border-sm me-1"></span> }
               <i class="fa fa-calculator me-1"></i>{{ '::PreviewDistribution' | abpLocalization }}
             </button>
-            <a class="btn btn-secondary" routerLink="/inventory/landed-costs">{{ '::Cancel' | abpLocalization }}</a>
+            <a class="btn btn-secondary" [routerLink]="voucherId ? ['/inventory/landed-costs', voucherId] : ['/inventory/landed-costs']">{{ '::Cancel' | abpLocalization }}</a>
             <button class="btn btn-primary" (click)="save()" [disabled]="saving"><i class="fa fa-save me-1"></i>{{ '::Save' | abpLocalization }}</button>
           </div>
         </div>
@@ -153,15 +169,17 @@ export class LandedCostFormComponent implements OnInit {
   private route = inject(ActivatedRoute, { optional: true });
   private landedCostVoucherService = inject(LandedCostVoucherService);
   private router = inject(Router);
-  private companyContext = inject(CompanyContextService);
+  readonly companyContext = inject(CompanyContextService);
   private itemService = inject(ItemService);
   private accountService = inject(AccountService);
   private costCenterService = inject(CostCenterService);
   private projectService = inject(ProjectService);
+  private currencyExchangeService = inject(CurrencyExchangeService);
   private toaster = inject(ToasterService);
   private l = inject(LocalizationService);
 
   readonly Math = Math;
+  voucherId = '';
   saving = false;
   isDirty = false;
   calculatingDistribution = signal(false);
@@ -170,7 +188,7 @@ export class LandedCostFormComponent implements OnInit {
   set loadReceiptType(value: string) { this.selectedReceiptType.set(value); }
   loadReceiptId = '';
   availableItems = signal<{ id: string; itemCode: string; itemName: string }[]>([]);
-  accounts = signal<{ id: string; accountCode: string; accountName: string }[]>([]);
+  accounts = signal<{ id: string; accountCode: string; accountName: string; currency?: string | null }[]>([]);
   receipts = signal<{ id: string; number: string }[]>([]);
   invoices = signal<{ id: string; number: string }[]>([]);
   stockEntries = signal<{ id: string; number: string }[]>([]);
@@ -187,7 +205,7 @@ export class LandedCostFormComponent implements OnInit {
   });
 
   form: any = {
-    postingDate: todayLocalDate(), distributionMethod: 1,
+    postingDate: todayLocalDate(), distributionMethod: 1, notes: '',
     items: [] as any[],
     charges: [{ expenseAccountId: '', description: '', amount: 0, costCenterId: null, projectId: null }]
   };
@@ -207,7 +225,7 @@ export class LandedCostFormComponent implements OnInit {
             && a.accountSubType !== AccountSubType.AccountsReceivable
             && a.accountSubType !== AccountSubType.AccountsPayable
             && (!cid || !a.companyId || a.companyId === cid))
-          .map((a: any) => ({ id: a.id, accountCode: a.accountCode, accountName: a.accountName }))
+          .map((a: any) => ({ id: a.id, accountCode: a.accountCode, accountName: a.accountName, currency: a.currency }))
       )
     );
     this.loadEligibleReceipts('PurchaseReceipt');
@@ -231,6 +249,15 @@ export class LandedCostFormComponent implements OnInit {
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
 
+    this.voucherId = this.route?.snapshot?.paramMap?.get('id') ?? '';
+    if (this.voucherId) {
+      this.landedCostVoucherService.get(this.voucherId).subscribe({
+        next: (voucher) => this.fillFrom(voucher),
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
+      });
+      return;
+    }
+
     const qp = this.route?.snapshot?.queryParams ?? {};
     const qPiId = this.route?.snapshot?.queryParamMap?.get('purchaseInvoiceId') ?? qp['purchaseInvoiceId'];
     const qPrId = this.route?.snapshot?.queryParamMap?.get('purchaseReceiptId') ?? qp['purchaseReceiptId'];
@@ -253,6 +280,52 @@ export class LandedCostFormComponent implements OnInit {
       this.loadReceiptId = qScrId;
       this.loadItemsFromReceipt();
     }
+  }
+
+  private fillFrom(voucher: LandedCostVoucherDto): void {
+    if (voucher.status !== 0) {
+      // Only drafts can change; a submitted voucher is already on the books.
+      this.router.navigate(['/inventory/landed-costs', this.voucherId]);
+      return;
+    }
+    this.form = {
+      postingDate: (voucher.postingDate ?? '').slice(0, 10),
+      distributionMethod: voucher.distributionMethod ?? 1,
+      notes: voucher.notes ?? '',
+      items: (voucher.items ?? []).map(i => ({ ...i })),
+      charges: (voucher.charges ?? []).map(c => ({
+        expenseAccountId: c.expenseAccountId, description: c.description ?? '', amount: c.amount ?? 0,
+        currencyCode: c.currencyCode, exchangeRate: c.currencyCode ? c.exchangeRate : null,
+        costCenterId: c.costCenterId ?? null, projectId: c.projectId ?? null,
+      })),
+    };
+  }
+
+  /** Currency of the charge's account when it differs from the company's; charges are entered in it. */
+  foreignCurrency(charge: any): string | null {
+    const account = this.accounts().find(a => a.id === charge.expenseAccountId);
+    const currency = account ? account.currency : charge.currencyCode;
+    return currency && currency !== this.companyContext.currentCurrency() ? currency : null;
+  }
+
+  baseAmount(charge: any): number {
+    const rate = this.foreignCurrency(charge) ? charge.exchangeRate || 0 : 1;
+    return Math.round((charge.amount || 0) * rate * 100) / 100;
+  }
+
+  onChargeAccountChanged(charge: any): void {
+    this.isDirty = true;
+    charge.exchangeRate = null;
+    const currency = this.foreignCurrency(charge);
+    if (!currency) return;
+    const accountId = charge.expenseAccountId;
+    this.currencyExchangeService.getRate(currency, this.companyContext.currentCurrency(), this.form.postingDate).subscribe({
+      next: (result) => {
+        // A rate typed meanwhile, or another account picked, wins over this answer.
+        if (charge.expenseAccountId === accountId && !charge.exchangeRate) charge.exchangeRate = result.rate || null;
+      },
+      error: () => this.toaster.warn('::EnterExchangeRate'),
+    });
   }
 
   onReceiptTypeChanged(): void {
@@ -282,9 +355,9 @@ export class LandedCostFormComponent implements OnInit {
     });
   }
 
-  itemLabel(itemId: string): string {
-    const i = this.availableItems().find(x => x.id === itemId);
-    return i ? `${i.itemCode} — ${i.itemName}` : itemId;
+  itemLabel(row: any): string {
+    const i = row.itemCode ? row : this.availableItems().find(x => x.id === row.itemId);
+    return i ? `${i.itemCode} — ${i.itemName}` : row.itemId;
   }
 
   loadItemsFromReceipt() {
@@ -294,8 +367,12 @@ export class LandedCostFormComponent implements OnInit {
       companyId, receiptType: this.loadReceiptType, receiptIds: [this.loadReceiptId]
     }).subscribe({
       next: (items) => {
+        const listed = new Set(this.form.items.map((i: any) => i.receiptItemId).filter(Boolean));
         for (const it of items ?? []) {
+          if (it.receiptItemId && listed.has(it.receiptItemId)) continue;
           this.form.items.push({
+            receiptItemId: it.receiptItemId, receiptNumber: it.receiptNumber, warehouseName: it.warehouseName,
+            itemCode: it.itemCode, itemName: it.itemName, description: it.description,
             receiptId: it.receiptId, receiptType: it.receiptType, itemId: it.itemId,
             quantity: it.quantity || 0, amount: it.amount || 0,
           });
@@ -308,7 +385,7 @@ export class LandedCostFormComponent implements OnInit {
   }
 
   addCharge() { this.form.charges.push({ expenseAccountId: '', description: '', amount: 0, costCenterId: null, projectId: null }); this.isDirty = true; }
-  getTotalCharges(): number { return this.form.charges.reduce((s: number, c: any) => s + (c.amount || 0), 0); }
+  getTotalCharges(): number { return this.form.charges.reduce((s: number, c: any) => s + this.baseAmount(c), 0); }
   getTotalDistributed(): number { return this.form.items.reduce((s: number, i: any) => s + (i.applicableCharges || 0), 0); }
 
   previewDistribution(): void {
@@ -324,7 +401,7 @@ export class LandedCostFormComponent implements OnInit {
         .map((c: any) => ({
           expenseAccountId: c.expenseAccountId,
           description: c.description || '',
-          amount: c.amount,
+          amount: this.baseAmount(c),
           costCenterId: c.costCenterId || null,
           projectId: c.projectId || null,
         })),
@@ -353,18 +430,25 @@ export class LandedCostFormComponent implements OnInit {
   }
 
   save() {
+    if (this.form.charges.some((c: any) => c.amount > 0 && this.foreignCurrency(c) && !(c.exchangeRate > 0))) {
+      this.toaster.error('::EnterExchangeRate');
+      return;
+    }
+
     this.saving = true;
-    const companyId = this.companyContext.currentCompanyId();
-    const dto = {
-      companyId,
+    const dto: CreateLandedCostVoucherDto = {
+      companyId: this.companyContext.currentCompanyId(),
       postingDate: this.form.postingDate,
       distributionMethod: this.form.distributionMethod,
+      notes: this.form.notes || null,
       items: this.form.items
         .filter((i: any) => i.itemId && i.receiptId)
         .map((i: any) => ({
           receiptId: i.receiptId,
           receiptType: i.receiptType,
+          receiptItemId: i.receiptItemId ?? null,
           itemId: i.itemId,
+          description: i.description ?? null,
           quantity: i.quantity || 0,
           amount: i.amount || 0,
           applicableCharges: i.applicableCharges || 0,
@@ -373,11 +457,15 @@ export class LandedCostFormComponent implements OnInit {
         .filter((c: any) => c.expenseAccountId && c.amount > 0)
         .map((c: any) => ({
           expenseAccountId: c.expenseAccountId, description: c.description || '', amount: c.amount,
+          exchangeRate: this.foreignCurrency(c) ? c.exchangeRate : null,
           costCenterId: c.costCenterId || null, projectId: c.projectId || null,
         }))
     };
-    this.landedCostVoucherService.create(dto).subscribe({
-      next: () => { this.isDirty = false; this.router.navigate(['/inventory/landed-costs']); },
+    const request = this.voucherId
+      ? this.landedCostVoucherService.update(this.voucherId, dto)
+      : this.landedCostVoucherService.create(dto);
+    request.subscribe({
+      next: (saved) => { this.isDirty = false; this.router.navigate(['/inventory/landed-costs', saved.id]); },
       error: (err: any) => {
         this.saving = false;
         this.toaster.error(extractAbpErrorMessage(err, '::SaveFailed'));

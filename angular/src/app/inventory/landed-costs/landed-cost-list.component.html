@@ -37,7 +37,7 @@
               <tr>
                 <td>{{ lcv.voucherNumber ?? '—' }}</td>
                 <td>{{ lcv.postingDate | date:'dd/MM/yyyy' }}</td>
-                <td>{{ getDistMethodLabel(lcv.distributionMethod) }}</td>
+                <td>{{ getDistMethodLabel(lcv.distributionMethod) | abpLocalization }}</td>
                 <td class="text-end fw-bold">{{ lcv.totalCharges | number:'1.2-2' }}</td>
                 <td>{{ (lcv.items ?? []).length }}</td>
                 <td><app-status-badge [status]="getStatusLabel(lcv.status)"></app-status-badge></td>

@@ -144,10 +144,6 @@ public class UpstreamBatch55ParityTests
             Substitute.For<IRepository<SerialNo, Guid>>(),
             Substitute.For<IRepository<PurchaseReceipt, Guid>>(),
             Substitute.For<IRepository<PurchaseInvoice, Guid>>(),
-            Substitute.For<IRepository<JournalEntry, Guid>>(),
-            Substitute.For<IRepository<FiscalYear, Guid>>(),
-            null!,
-            null!,
             null!,
             Substitute.For<IDocumentNumberGenerator>())
         {

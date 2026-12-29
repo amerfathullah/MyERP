@@ -206,9 +206,7 @@ public class UpstreamBatch187ParityTests
             Substitute.For<IRepository<SerialNo, Guid>>(),
             prRepo,
             Substitute.For<IRepository<PurchaseInvoice, Guid>>(),
-            Substitute.For<IRepository<JournalEntry, Guid>>(),
-            Substitute.For<IRepository<FiscalYear, Guid>>(),
-            null!, null!, null!,
+            null!,
             numberGen)
         {
             LazyServiceProvider = lazy,

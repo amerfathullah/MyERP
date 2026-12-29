@@ -841,11 +841,21 @@ public class StockValuationService : DomainService
                     g => g.Key,
                     g => g.Sum(o => Math.Abs(o.StockValueDifference != 0 ? o.StockValueDifference : o.StockValue)));
 
+            // A transfer row may carry its own share of the entry's additional costs, which the
+            // target warehouse received on top of what left the source.
+            var additionalCosts = await GetTransferAdditionalCostsAsync(outwardValueByDetail.Keys
+                .Select(k => k.VoucherDetailNo!.Value).ToList());
+
             foreach (var inward in inwardTransferEntries)
             {
                 if (outwardValueByDetail.TryGetValue((inward.VoucherId, inward.VoucherDetailNo), out var outwardVal) && outwardVal > 0)
                 {
-                    var updatedRate = inward.QuantityChange > 0 ? (outwardVal / inward.QuantityChange) : inward.ValuationRate;
+                    outwardVal += additionalCosts.GetValueOrDefault(inward.VoucherDetailNo!.Value);
+                    // One row can have several inward entries (one per batch): each takes its share.
+                    var inwardQty = inwardTransferEntries
+                        .Where(e => e.VoucherId == inward.VoucherId && e.VoucherDetailNo == inward.VoucherDetailNo)
+                        .Sum(e => e.QuantityChange);
+                    var updatedRate = Math.Round(outwardVal / inwardQty, 6);
                     inward.IncomingRate = updatedRate;
                     inward.ValuationRate = updatedRate;
                 }
@@ -880,6 +890,19 @@ public class StockValuationService : DomainService
         {
             await _ledgerRepository.UpdateManyAsync(activeEntries);
         }
+    }
+
+    private async Task<Dictionary<Guid, decimal>> GetTransferAdditionalCostsAsync(List<Guid> stockEntryItemIds)
+    {
+        var repository = LazyServiceProvider?.LazyGetService<IRepository<StockEntryItem, Guid>>();
+        if (repository == null || stockEntryItemIds.Count == 0) return new Dictionary<Guid, decimal>();
+
+        var query = await repository.GetQueryableAsync();
+        return query
+            .Where(i => stockEntryItemIds.Contains(i.Id) && i.AdditionalCost != 0m)
+            .Select(i => new { i.Id, i.AdditionalCost })
+            .ToList()
+            .ToDictionary(i => i.Id, i => i.AdditionalCost);
     }
 
     /// <summary>
@@ -1147,7 +1170,10 @@ public class StockValuationService : DomainService
 
             if (entry.QuantityChange > 0)
             {
-                queue.AddStock(entry.QuantityChange, entry.ValuationRate);
+                entry.IncomingRate = entry.ReceivedRate;
+                entry.ValuationRate = entry.IncomingRate;
+                entry.StockValue = entry.QuantityChange * entry.IncomingRate;
+                queue.AddStock(entry.QuantityChange, entry.IncomingRate);
             }
             else
             {
@@ -1173,9 +1199,12 @@ public class StockValuationService : DomainService
     {
         var runningQty = priorEntry?.BalanceQuantity ?? 0;
         var runningValue = priorEntry?.BalanceValue ?? 0;
+        var storedBalance = runningValue;
 
         foreach (var entry in entries)
         {
+            var storedBalanceBefore = storedBalance;
+            storedBalance = entry.BalanceValue;
             var valueBefore = runningValue;
             if ((entry.VoucherType == "LandedCostVoucher" || entry.ViaLandedCostVoucher) && entry.QuantityChange == 0m)
             {
@@ -1233,18 +1262,28 @@ public class StockValuationService : DomainService
 
             if (entry.QuantityChange > 0)
             {
-                entry.StockValue = entry.QuantityChange * entry.ValuationRate;
+                // Free goods on top of existing stock moved no value and stored no rate: their
+                // valuation rate is the average they diluted, not a price paid.
+                var receivedRate = entry.IncomingRate == 0m && entry.StockValueDifference == 0m
+                    && storedBalanceBefore > 0m && storedBalance == storedBalanceBefore
+                        ? 0m
+                        : entry.ReceivedRate;
+
+                entry.IncomingRate = receivedRate;
                 if (runningQty <= 0)
                 {
                     // Reset behavior
                     runningQty = entry.QuantityChange;
-                    runningValue = entry.QuantityChange * entry.ValuationRate;
+                    runningValue = entry.QuantityChange * receivedRate;
                 }
                 else
                 {
                     runningQty += entry.QuantityChange;
-                    runningValue += entry.QuantityChange * entry.ValuationRate;
+                    runningValue += entry.QuantityChange * receivedRate;
                 }
+
+                entry.ValuationRate = Math.Round(runningValue / runningQty, 4);
+                entry.StockValue = entry.QuantityChange * entry.ValuationRate;
             }
             else
             {

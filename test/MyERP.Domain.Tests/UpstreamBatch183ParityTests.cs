@@ -328,10 +328,6 @@ public class UpstreamBatch183ParityTests
             Substitute.For<IRepository<SerialNo, Guid>>(),
             prRepo,
             Substitute.For<IRepository<PurchaseInvoice, Guid>>(),
-            Substitute.For<IRepository<JournalEntry, Guid>>(),
-            Substitute.For<IRepository<FiscalYear, Guid>>(),
-            null!,
-            null!,
             null!,
             numberGen)
         {

@@ -24,7 +24,13 @@ public class LandedCostItemDto : EntityDto<Guid>
 {
     public Guid ReceiptId { get; set; }
     public string ReceiptType { get; set; } = null!;
+    public string? ReceiptNumber { get; set; }
+    public Guid? ReceiptItemId { get; set; }
+    public Guid? WarehouseId { get; set; }
+    public string? WarehouseName { get; set; }
     public Guid ItemId { get; set; }
+    public string? ItemCode { get; set; }
+    public string? ItemName { get; set; }
     public string? Description { get; set; }
     public decimal Quantity { get; set; }
     public decimal Amount { get; set; }
@@ -35,7 +41,11 @@ public class LandedCostChargeDto : EntityDto<Guid>
 {
     public string Description { get; set; } = null!;
     public Guid ExpenseAccountId { get; set; }
+    public string? ExpenseAccountName { get; set; }
     public decimal Amount { get; set; }
+    public string? CurrencyCode { get; set; }
+    public decimal ExchangeRate { get; set; }
+    public decimal BaseAmount { get; set; }
     public Guid? CostCenterId { get; set; }
     public Guid? ProjectId { get; set; }
 }
@@ -54,10 +64,13 @@ public class CreateLandedCostItemDto
 {
     public Guid ReceiptId { get; set; }
     public string ReceiptType { get; set; } = null!;
+    /// <summary>Row of the receipt. Leave empty to spread the charge over every row of the item.</summary>
+    public Guid? ReceiptItemId { get; set; }
     public Guid ItemId { get; set; }
     public string? Description { get; set; }
     public decimal Quantity { get; set; }
     public decimal Amount { get; set; }
+    /// <summary>Read only when charges are distributed manually.</summary>
     public decimal ApplicableCharges { get; set; }
 }
 
@@ -65,7 +78,10 @@ public class CreateLandedCostChargeDto
 {
     public string Description { get; set; } = null!;
     public Guid ExpenseAccountId { get; set; }
+    /// <summary>Amount in the charge account's currency.</summary>
     public decimal Amount { get; set; }
+    /// <summary>Rate to company currency. Leave empty to use the rate on file for the posting date.</summary>
+    public decimal? ExchangeRate { get; set; }
     public Guid? CostCenterId { get; set; }
     public Guid? ProjectId { get; set; }
 }
@@ -79,7 +95,7 @@ public class GetLandedCostVoucherListDto : PagedAndSortedResultRequestDto
 public class GetLandedCostReceiptItemsInput
 {
     public Guid CompanyId { get; set; }
-    public string ReceiptType { get; set; } = "PurchaseReceipt"; // PurchaseReceipt, PurchaseInvoice, StockEntry
+    public string ReceiptType { get; set; } = "PurchaseReceipt"; // PurchaseReceipt, PurchaseInvoice, StockEntry, SubcontractingReceipt
     public System.Collections.Generic.List<Guid> ReceiptIds { get; set; } = new();
 }
 

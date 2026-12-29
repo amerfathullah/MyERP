@@ -36,9 +36,11 @@ public class PurchaseReceipt : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAc
     public string? SupplierDeliveryNote { get; set; }
 
     /// <summary>
-    /// Total purchase expense after deducting LCV amounts (for SRBNB/Purchase Expense GL entries).
+    /// Goods value for the stock / SRBNB entries, before landed cost: row prices never include it and
+    /// a Landed Cost Voucher posts its own journal, so rebuilding this receipt's entries must not
+    /// take it off.
     /// </summary>
-    public decimal PurchaseExpenseTotal => _items.Sum(i => i.GetPurchaseExpenseGlAmount(ExchangeRate));
+    public decimal PurchaseExpenseTotal => _items.Sum(i => i.Quantity * i.UnitPrice);
 
     public string CurrencyCode { get; set; } = "MYR";
     public decimal NetTotal { get; set; }

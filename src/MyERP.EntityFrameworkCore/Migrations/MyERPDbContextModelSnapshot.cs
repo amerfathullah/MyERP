@@ -16051,6 +16051,10 @@ namespace MyERP.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("CreatorId");
 
+                    b.Property<string>("CurrencyCode")
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
                     b.Property<Guid?>("DeleterId")
                         .HasColumnType("uuid")
                         .HasColumnName("DeleterId");
@@ -16063,6 +16067,11 @@ namespace MyERP.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<decimal>("ExchangeRate")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(18,8)")
+                        .HasDefaultValue(1m);
 
                     b.Property<Guid>("ExpenseAccountId")
                         .HasColumnType("uuid");
@@ -16153,16 +16162,26 @@ namespace MyERP.Migrations
                     b.Property<Guid>("ReceiptId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("ReceiptItemId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("ReceiptType")
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
+
+                    b.Property<Guid?>("WarehouseId")
+                        .HasColumnType("uuid");
 
                     b.HasKey("Id");
 
                     b.HasIndex("ItemId");
 
                     b.HasIndex("LandedCostVoucherId");
+
+                    b.HasIndex("ReceiptId");
+
+                    b.HasIndex("WarehouseId");
 
                     b.ToTable("Inv_LandedCostItems", (string)null);
                 });
@@ -37424,6 +37443,11 @@ namespace MyERP.Migrations
                         .HasForeignKey("LandedCostVoucherId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("MyERP.Inventory.Entities.Warehouse", null)
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("MyERP.Inventory.Entities.LandedCostVoucher", b =>

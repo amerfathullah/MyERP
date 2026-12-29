@@ -137,14 +137,9 @@ public class StockValuationCorrectionJob : AsyncBackgroundJob<StockValuationCorr
                         runningQty += sle.QuantityChange;
                         if (sle.QuantityChange > 0)
                         {
-                            // Inward: add inward value at the rate this entry was originally posted
-                            // at. Per StockValuationService.CreateLedgerEntryAsync (the only place
-                            // that ever constructs a StockLedgerEntry), IncomingRate and
-                            // StockValueDifference are never populated — they stay 0 on every real
-                            // SLE — so falling back to them here silently zeroed out the recomputed
-                            // value on every repost. ValuationRate is the one field that's always
-                            // set to the entry's real posting rate.
-                            var inwardRate = sle.ValuationRate;
+                            // Inward: add inward value at what the entry's units cost, never at its
+                            // valuation rate, which under Moving Average is the average it left behind.
+                            var inwardRate = sle.ReceivedRate;
 
                             // Per ERPNext PR #62314 (commit 27303023b9): value a transfer's inward leg
                             // at what left the source warehouse on repost
@@ -167,6 +162,8 @@ public class StockValuationCorrectionJob : AsyncBackgroundJob<StockValuationCorr
                                     sle.ValuationRate = inwardRate;
                                 }
                             }
+
+                            sle.IncomingRate = inwardRate;
 
                             runningValue += sle.QuantityChange * inwardRate;
                         }

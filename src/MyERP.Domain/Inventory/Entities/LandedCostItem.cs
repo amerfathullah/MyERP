@@ -13,6 +13,16 @@ public class LandedCostItem : FullAuditedEntity<Guid>
 
     /// <summary>Source document type: PurchaseReceipt, PurchaseInvoice, StockEntry, SubcontractingReceipt.</summary>
     public string ReceiptType { get; set; } = null!;
+
+    /// <summary>
+    /// Row of the source document. Empty when one voucher row stands for every receipt row of the
+    /// item; its charge is then spread over them by quantity.
+    /// </summary>
+    public Guid? ReceiptItemId { get; set; }
+
+    /// <summary>Warehouse the receipt row put the goods in.</summary>
+    public Guid? WarehouseId { get; set; }
+
     public Guid ItemId { get; set; }
     public string? Description { get; set; }
 

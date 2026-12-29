@@ -592,7 +592,12 @@ public partial class LandedCostVoucherMapper : MapperBase<Inventory.Entities.Lan
 {
     public override partial Dtos.LandedCostVoucherDto Map(Inventory.Entities.LandedCostVoucher source);
     public override partial void Map(Inventory.Entities.LandedCostVoucher source, Dtos.LandedCostVoucherDto destination);
+    [MapperIgnoreTarget(nameof(Dtos.LandedCostItemDto.ReceiptNumber))]
+    [MapperIgnoreTarget(nameof(Dtos.LandedCostItemDto.WarehouseName))]
+    [MapperIgnoreTarget(nameof(Dtos.LandedCostItemDto.ItemCode))]
+    [MapperIgnoreTarget(nameof(Dtos.LandedCostItemDto.ItemName))]
     private partial Dtos.LandedCostItemDto MapItem(Inventory.Entities.LandedCostItem source);
+    [MapperIgnoreTarget(nameof(Dtos.LandedCostChargeDto.ExpenseAccountName))]
     private partial Dtos.LandedCostChargeDto MapCharge(Inventory.Entities.LandedCostCharge source);
 }
 

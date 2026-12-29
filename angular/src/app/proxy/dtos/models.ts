@@ -68,6 +68,7 @@ export interface CreateLandedCostChargeDto {
   description?: string;
   expenseAccountId?: string;
   amount?: number;
+  exchangeRate?: number | null;
   costCenterId?: string | null;
   projectId?: string | null;
 }
@@ -75,6 +76,7 @@ export interface CreateLandedCostChargeDto {
 export interface CreateLandedCostItemDto {
   receiptId?: string;
   receiptType?: string;
+  receiptItemId?: string | null;
   itemId?: string;
   description?: string | null;
   quantity?: number;
@@ -196,7 +198,11 @@ export interface GetStockReconciliationListDto extends PagedAndSortedResultReque
 export interface LandedCostChargeDto extends EntityDto<string> {
   description?: string;
   expenseAccountId?: string;
+  expenseAccountName?: string | null;
   amount?: number;
+  currencyCode?: string | null;
+  exchangeRate?: number;
+  baseAmount?: number;
   costCenterId?: string | null;
   projectId?: string | null;
 }
@@ -210,7 +216,13 @@ export interface LandedCostDistributionResultDto {
 export interface LandedCostItemDto extends EntityDto<string> {
   receiptId?: string;
   receiptType?: string;
+  receiptNumber?: string | null;
+  receiptItemId?: string | null;
+  warehouseId?: string | null;
+  warehouseName?: string | null;
   itemId?: string;
+  itemCode?: string | null;
+  itemName?: string | null;
   description?: string | null;
   quantity?: number;
   amount?: number;

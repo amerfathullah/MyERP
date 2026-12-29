@@ -44,6 +44,15 @@ export class LandedCostVoucherService {
   
 
   
+  delete = (id: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, void>({
+      method: 'DELETE',
+      url: `/api/app/landed-cost-voucher/${id}`,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
   get = (id: string, config?: Partial<Rest.Config>) =>
     this.restService.request<any, LandedCostVoucherDto>({
       method: 'GET',
@@ -92,6 +101,17 @@ export class LandedCostVoucherService {
       method: 'POST',
       headers: { Accept: 'application/json' },
       url: `/api/app/landed-cost-voucher/${id}/submit`,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  update = (id: string, input: CreateLandedCostVoucherDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, LandedCostVoucherDto>({
+      method: 'PUT',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/landed-cost-voucher/${id}`,
+      body: input,
     },
       { apiName: this.apiName,...config });
 }

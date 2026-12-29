@@ -53,6 +53,13 @@
     "FailedToLoadData": "Gagal memuatkan data",
     "LoadFailed": "Gagal dimuatkan",
     "InvalidDateRange": "Tarikh mula tidak boleh melebihi tarikh tamat",
-    "Projects": "Projek"
+    "Projects": "Projek",
+    "LandedCostVoucher": "Baucar Kos Mendarat",
+    "LandedCostVouchers": "Baucar Kos Mendarat",
+    "NewLandedCostVoucher": "Baucar Kos Mendarat Baharu",
+    "EditLandedCostVoucher": "Sunting Baucar Kos Mendarat",
+    "ReceiptItems": "Item Penerimaan",
+    "AddCharge": "Tambah Caj",
+    "EnterExchangeRate": "Masukkan kadar pertukaran bagi setiap caj dalam mata wang asing."
   }
 }

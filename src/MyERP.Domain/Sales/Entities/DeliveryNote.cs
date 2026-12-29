@@ -85,7 +85,7 @@ public class DeliveryNote : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
     /// <summary>
     /// Total stock cost at valuation rate (for COGS GL posting).
     /// Calculated during submit as SUM(item.StockQty × item.ValuationRate).
-    /// Per ERPNext: GL entry uses actual stock cost, NOT selling price.
+    /// Per ERPNext: GL entry uses actual stock cost, NOT selling price. Negative on a return.
     /// </summary>
     public decimal StockCostTotal { get; set; }
     decimal IAccountableDocument.StockCostTotal => StockCostTotal;

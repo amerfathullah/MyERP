@@ -816,18 +816,7 @@ public class UpstreamParityBatch20261026Part4Tests
             Substitute.For<IRepository<SerialNo, Guid>>(),
             Substitute.For<IRepository<MyERP.Purchasing.Entities.PurchaseReceipt, Guid>>(),
             Substitute.For<IRepository<MyERP.Purchasing.Entities.PurchaseInvoice, Guid>>(),
-            Substitute.For<IRepository<JournalEntry, Guid>>(),
-            Substitute.For<IRepository<FiscalYear, Guid>>(),
-            Substitute.For<StockValuationService>(
-                Substitute.For<IRepository<StockLedgerEntry, Guid>>(),
-                Substitute.For<IRepository<Item, Guid>>(),
-                Substitute.For<Volo.Abp.Settings.ISettingProvider>()),
-            Substitute.For<BinService>(Substitute.For<IRepository<Bin, Guid>>()),
-            Substitute.For<WarehouseAccountService>(
-                Substitute.For<IRepository<WarehouseAccount, Guid>>(),
-                Substitute.For<IRepository<Warehouse, Guid>>(),
-                Substitute.For<IRepository<Company, Guid>>(),
-                Substitute.For<IRepository<Account, Guid>>()),
+            null!,
             Substitute.For<MyERP.Core.DomainServices.IDocumentNumberGenerator>())
         {
             LazyServiceProvider = lazyProvider
@@ -874,18 +863,7 @@ public class UpstreamParityBatch20261026Part4Tests
             Substitute.For<IRepository<SerialNo, Guid>>(),
             Substitute.For<IRepository<MyERP.Purchasing.Entities.PurchaseReceipt, Guid>>(),
             Substitute.For<IRepository<MyERP.Purchasing.Entities.PurchaseInvoice, Guid>>(),
-            Substitute.For<IRepository<JournalEntry, Guid>>(),
-            Substitute.For<IRepository<FiscalYear, Guid>>(),
-            Substitute.For<StockValuationService>(
-                Substitute.For<IRepository<StockLedgerEntry, Guid>>(),
-                Substitute.For<IRepository<Item, Guid>>(),
-                Substitute.For<Volo.Abp.Settings.ISettingProvider>()),
-            Substitute.For<BinService>(Substitute.For<IRepository<Bin, Guid>>()),
-            Substitute.For<WarehouseAccountService>(
-                Substitute.For<IRepository<WarehouseAccount, Guid>>(),
-                Substitute.For<IRepository<Warehouse, Guid>>(),
-                Substitute.For<IRepository<Company, Guid>>(),
-                Substitute.For<IRepository<Account, Guid>>()),
+            null!,
             Substitute.For<MyERP.Core.DomainServices.IDocumentNumberGenerator>())
         {
             LazyServiceProvider = lazyProvider
