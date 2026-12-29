@@ -193,7 +193,9 @@ export class EInvoiceBatchSubmitComponent {
   }
 
   isSkippedResult(r: any): boolean {
-    return !r?.success && !!r?.status;
+    if (r?.success || !r?.status) return false;
+    const status = String(r.status).toLowerCase();
+    return status !== 'rejected' && status !== 'invalid' && status !== 'failed';
   }
 
   loadInvoices(): void {

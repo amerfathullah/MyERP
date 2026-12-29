@@ -235,6 +235,7 @@ public class CompanyLhdnSubmissionGuardTests
     [Theory]
     [InlineData(MyERP.Sales.EInvoiceStatus.Invalid)]
     [InlineData(MyERP.Sales.EInvoiceStatus.Rejected)]
+    [InlineData(MyERP.Sales.EInvoiceStatus.Cancelled)]
     public async Task BatchSubmitAsync_CreditNoteAndInvalidOrRejected_AreNotSkippedAsAlreadySubmitted(MyERP.Sales.EInvoiceStatus status)
     {
         var company = new Company(_companyId, "Active LHDN Co") { EnableLhdnInvoice = true };

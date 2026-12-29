@@ -174,10 +174,13 @@ public class EInvoiceConsolidationService : DomainService
 
         var singleInvoicesToCreate = new List<(SalesInvoice singleInvoice, Guid originalInvoiceId)>();
         var invoicesIncludedInConsolidated = new HashSet<Guid>();
+        var consolidatedDiscountTotal = 0m;
 
         foreach (var inv in invoices)
         {
             var invRate = inv.ExchangeRate > 0 ? inv.ExchangeRate : 1m;
+            var invItemsTotal = inv.Items.Sum(i => Math.Abs(i.LineTotal));
+            var invIncludedTotal = 0m;
             foreach (var item in inv.Items)
             {
                 var itemBaseTotal = item.Quantity * item.UnitPrice * invRate;
@@ -205,6 +208,16 @@ public class EInvoiceConsolidationService : DomainService
                     };
 
                     AddCopiedItem(singleInvoice, item, item.ClassificationCode);
+                    if (inv.DiscountAmount > 0m && invItemsTotal > 0m)
+                    {
+                        var share = Math.Round(inv.DiscountAmount * (Math.Abs(item.LineTotal) / invItemsTotal), 2, MidpointRounding.AwayFromZero);
+                        if (share > 0m)
+                        {
+                            singleInvoice.DiscountAmount = share;
+                            singleInvoice.ApplyDiscountOn = inv.ApplyDiscountOn ?? "Grand Total";
+                            singleInvoice.RecalculateTotals();
+                        }
+                    }
                     singleInvoicesToCreate.Add((singleInvoice, inv.Id));
                     continue;
                 }
@@ -212,6 +225,15 @@ public class EInvoiceConsolidationService : DomainService
                 // Consolidated B2C lines always carry LHDN classification code "004" (consolidate_invoice.py line 837)
                 AddCopiedItem(consolidatedInvoice, item, EInvoiceConsts.ConsolidatedClassificationCode);
                 invoicesIncludedInConsolidated.Add(inv.Id);
+                invIncludedTotal += Math.Abs(item.LineTotal);
+            }
+
+            if (inv.DiscountAmount > 0m && invIncludedTotal > 0m && invItemsTotal > 0m)
+            {
+                var discountShare = invIncludedTotal >= invItemsTotal
+                    ? inv.DiscountAmount
+                    : Math.Round(inv.DiscountAmount * (invIncludedTotal / invItemsTotal), 2, MidpointRounding.AwayFromZero);
+                consolidatedDiscountTotal += discountShare;
             }
         }
 
@@ -221,6 +243,13 @@ public class EInvoiceConsolidationService : DomainService
             throw new BusinessException(
                 MyERPDomainErrorCodes.EInvoiceAllItemsExceedConsolidationThreshold,
                 "All items were excluded because their amount exceeded 10,000. Consolidated invoice not created.");
+        }
+
+        if (consolidatedDiscountTotal > 0m)
+        {
+            consolidatedInvoice.DiscountAmount = Math.Round(consolidatedDiscountTotal, 2, MidpointRounding.AwayFromZero);
+            consolidatedInvoice.ApplyDiscountOn = "Grand Total";
+            consolidatedInvoice.RecalculateTotals();
         }
 
         // Calculate totals for consolidated invoice (done automatically in AddItem)

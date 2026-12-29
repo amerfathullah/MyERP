@@ -170,11 +170,13 @@ export class PurchaseInvoiceDetailComponent implements OnInit, OnDestroy {
         || this.invoice.eInvoiceStatus === 'NotSubmitted'
         || this.invoice.eInvoiceStatus === 'Invalid'
         || this.invoice.eInvoiceStatus === 'Rejected'
-        || this.invoice.eInvoiceStatus === 'Failed';
+        || this.invoice.eInvoiceStatus === 'Failed'
+        || this.invoice.eInvoiceStatus === 'Cancelled';
       if (canSubmitLhdn) {
         const isResubmit = this.invoice.eInvoiceStatus === 'Invalid'
           || this.invoice.eInvoiceStatus === 'Rejected'
-          || this.invoice.eInvoiceStatus === 'Failed';
+          || this.invoice.eInvoiceStatus === 'Failed'
+          || this.invoice.eInvoiceStatus === 'Cancelled';
         actions.push({ name: 'submitLhdn', label: isResubmit ? '::ResubmitToLhdn' : '::SubmitToLhdn', icon: 'cloud-arrow-up', color: 'primary' });
       }
       // Per MyInvois public/js/puchase.js (custom_check_supplier_tin): allow on-demand LHDN Supplier TIN lookup

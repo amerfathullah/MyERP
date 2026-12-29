@@ -89,4 +89,38 @@ describe('DunningDetailComponent Unpaid Overdue Payments', () => {
     confirmed.comp.deleteDraft();
     expect(confirmed.dunningServiceMock.delete).toHaveBeenCalledWith('dun-1');
   });
+
+  it('reloads dunning when route paramMap id changes so actions target the displayed dunning', async () => {
+    const { BehaviorSubject } = await import('rxjs');
+    const paramMap$ = new BehaviorSubject<{ get: (k: string) => string | null }>({ get: (k: string) => (k === 'id' ? 'dun-old' : null) });
+    const dunningServiceMock = {
+      get: vi.fn((id: string) => of({ id, status: 1, customerName: `Customer ${id}` })),
+      getUnpaidOverduePayments: vi.fn().mockReturnValue(of([])),
+      resolve: vi.fn().mockReturnValue(of({})),
+    };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { paramMap: paramMap$.asObservable() } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: DunningService, useValue: dunningServiceMock },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: ConfirmationService, useValue: { warn: vi.fn().mockReturnValue(of(Confirmation.Status.confirm)) } },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+        { provide: PermissionService, useValue: { getGrantedPolicy: () => true } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new DunningDetailComponent());
+    comp.ngOnInit();
+    expect(comp.d?.id).toBe('dun-old');
+
+    paramMap$.next({ get: (k: string) => (k === 'id' ? 'dun-new' : null) });
+    expect(comp.d?.id).toBe('dun-new');
+    expect(dunningServiceMock.get).toHaveBeenCalledWith('dun-new');
+
+    comp.action('resolve');
+    expect(dunningServiceMock.resolve).toHaveBeenCalledWith('dun-new');
+    comp.ngOnDestroy();
+  });
 });

@@ -72,7 +72,7 @@ import { extractAbpErrorMessage, extractAbpErrorOrNull } from '../../shared/util
                   @for (bom of boms(); track bom.id) {
                     <tr>
                       <td class="fw-semibold">
-                        <a [routerLink]="['/manufacturing/bom', bom.id]" class="text-primary text-decoration-none">{{ bom.bomNumber ?? '—' }}</a>
+                        <a [routerLink]="['/manufacturing/bom/detail', bom.id]" class="text-primary text-decoration-none">{{ bom.bomNumber ?? '—' }}</a>
                       </td>
                       <td>
                         <a [routerLink]="['/inventory/items', bom.itemId]" class="text-decoration-none">{{ bom.itemName ?? bom.itemId }}</a>
@@ -85,7 +85,7 @@ import { extractAbpErrorMessage, extractAbpErrorOrNull } from '../../shared/util
                         @else { <span class="badge bg-secondary">{{ '::Inactive' | abpLocalization }}</span> }
                       </td>
                       <td class="text-end">
-                        <a [routerLink]="['/manufacturing/bom', bom.id]" class="btn btn-sm btn-outline-primary"><i class="fa fa-eye"></i></a>
+                        <a [routerLink]="['/manufacturing/bom/detail', bom.id]" class="btn btn-sm btn-outline-primary"><i class="fa fa-eye"></i></a>
                         @if (!bom.isDefault) {
                           <button class="btn btn-sm btn-outline-danger ms-1" (click)="deleteBom(bom)"><i class="fa fa-trash"></i></button>
                         }

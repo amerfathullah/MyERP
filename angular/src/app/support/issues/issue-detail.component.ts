@@ -1,7 +1,8 @@
-import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, OnDestroy, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterModule } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
@@ -122,13 +123,15 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
     </abp-page>
   `,
 })
-export class IssueDetailComponent implements OnInit {
+export class IssueDetailComponent implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
   private service = inject(IssueDetailService);
   private toaster = inject(ToasterService);
   private confirmation = inject(ConfirmationService, { optional: true });
   private customerService = inject(CustomerService, { optional: true });
   private employeeService = inject(EmployeeService, { optional: true });
+  private routeSub?: Subscription;
+  private currentId: string | null = null;
 
   d: IssueDto | null = null;
   customerName = signal('');
@@ -143,7 +146,25 @@ export class IssueDetailComponent implements OnInit {
   resetSlaNewPriority = '';
 
   ngOnInit() {
-    const id = this.route.snapshot.paramMap.get('id')!;
+    if (this.route.paramMap) {
+      this.routeSub = this.route.paramMap.subscribe(params => {
+        const id = params.get('id');
+        if (id) this.loadIssue(id);
+      });
+    } else {
+      const id = this.route.snapshot?.paramMap?.get('id');
+      if (id) this.loadIssue(id);
+    }
+  }
+
+  ngOnDestroy() {
+    this.routeSub?.unsubscribe();
+  }
+
+  private loadIssue(id: string) {
+    this.currentId = id;
+    this.customerName.set('');
+    this.assigneeName.set('');
     this.service.get(id).subscribe({
       next: (r) => {
         this.d = r;
@@ -177,7 +198,8 @@ export class IssueDetailComponent implements OnInit {
   }
 
   action(type: string) {
-    const id = this.route.snapshot.paramMap.get('id')!;
+    const id = this.d?.id ?? this.currentId ?? this.route.snapshot?.paramMap?.get('id');
+    if (!id) return;
     this.busy = true;
     const onSuccess = () => {
       this.busy = false;
@@ -189,7 +211,7 @@ export class IssueDetailComponent implements OnInit {
       this.resetSlaReason = '';
       this.resetSlaNewPriority = '';
       this.toaster.success('::SuccessfullyUpdated');
-      this.ngOnInit();
+      this.loadIssue(id);
     };
     const onError = (err: any) => {
       this.busy = false;

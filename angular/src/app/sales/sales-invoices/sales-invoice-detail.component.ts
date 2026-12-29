@@ -227,8 +227,8 @@ export class SalesInvoiceDetailComponent implements OnInit, OnDestroy {
   private addLhdnActions(actions: DetailWorkflowAction[]): void {
     const invoice = this.invoice!;
     const status = invoice.eInvoiceStatus;
-    // Per MyInvois commit 0e3fc83 & 37d716d: allow submit/resubmit for NotSubmitted, Invalid, Rejected, or Failed (unless already consolidated)
-    const isResubmit = status === 'Invalid' || status === 'Rejected' || status === 'Failed';
+    // Per MyInvois commit 0e3fc83 & 37d716d: allow submit/resubmit for NotSubmitted, Invalid, Rejected, Failed, or Cancelled (unless already consolidated)
+    const isResubmit = status === 'Invalid' || status === 'Rejected' || status === 'Failed' || status === 'Cancelled';
     if ((!status || status === 'NotSubmitted' || isResubmit) && !invoice.consolidatedSalesInvoiceId) {
       actions.push({ name: 'submitLhdn', label: isResubmit ? '::ResubmitToLhdn' : '::SubmitToLhdn', icon: 'fa fa-cloud-arrow-up', btnClass: 'btn-outline-primary' });
     }

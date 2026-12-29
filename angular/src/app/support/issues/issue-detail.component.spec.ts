@@ -77,4 +77,33 @@ describe('IssueDetailComponent', () => {
     comp.confirmCancel();
     expect(serviceMock.cancel).toHaveBeenCalledWith('iss-1');
   });
+
+  it('reloads issue when route paramMap id changes so actions target the displayed issue', async () => {
+    const { BehaviorSubject } = await import('rxjs');
+    const paramMap$ = new BehaviorSubject<{ get: (k: string) => string | null }>({ get: (k: string) => (k === 'id' ? 'iss-child' : null) });
+    const serviceMock = {
+      get: vi.fn((id: string) => of({ id, subject: `Issue ${id}`, status: 0 })),
+      hold: vi.fn().mockReturnValue(of({})),
+    };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { paramMap: paramMap$.asObservable() } },
+        { provide: IssueDetailService, useValue: serviceMock },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new IssueDetailComponent());
+    comp.ngOnInit();
+    expect(comp.d?.id).toBe('iss-child');
+
+    paramMap$.next({ get: (k: string) => (k === 'id' ? 'iss-parent' : null) });
+    expect(comp.d?.id).toBe('iss-parent');
+    expect(serviceMock.get).toHaveBeenCalledWith('iss-parent');
+
+    comp.action('hold');
+    expect(serviceMock.hold).toHaveBeenCalledWith('iss-parent');
+    comp.ngOnDestroy();
+  });
 });

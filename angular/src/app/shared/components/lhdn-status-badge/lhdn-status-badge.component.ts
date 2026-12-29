@@ -39,6 +39,7 @@ export class LhdnStatusBadgeComponent {
     if (this.isConsolidated) {
       return LHDN_STATUS_MAP['Consolidated'];
     }
-    return LHDN_STATUS_MAP[this.status as LhdnStatus] ?? LHDN_STATUS_MAP['NotSubmitted'];
+    const normalized = this.status === 'In Progress' ? 'InProgress' : this.status;
+    return LHDN_STATUS_MAP[normalized as LhdnStatus] ?? LHDN_STATUS_MAP['NotSubmitted'];
   }
 }

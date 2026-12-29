@@ -396,7 +396,7 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
                 <tbody>
                   @for (b of whereUsed(); track b.bomId) {
                     <tr>
-                      <td><a [routerLink]="['/manufacturing/bom', b.bomId]" class="text-primary">{{ b.bomNumber }}</a></td>
+                      <td><a [routerLink]="['/manufacturing/bom/detail', b.bomId]" class="text-primary">{{ b.bomNumber }}</a></td>
                       <td>{{ b.fgItemCode }} — {{ b.fgItemName }}</td>
                       <td class="text-end">{{ b.quantityPerUnit | number:'1.0-4' }}</td>
                     </tr>

@@ -1,7 +1,8 @@
-import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, OnDestroy, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe, LocalizationService, PermissionService } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
@@ -174,7 +175,7 @@ import { ActivityLogComponent } from '../../shared/components/activity-log/activ
     </abp-page>
   `,
 })
-export class DunningDetailComponent implements OnInit {
+export class DunningDetailComponent implements OnInit, OnDestroy {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private service = inject(DunningService);
@@ -182,6 +183,8 @@ export class DunningDetailComponent implements OnInit {
   private confirmation = inject(ConfirmationService);
   private l = inject(LocalizationService);
   private permissions = inject(PermissionService);
+  private routeSub?: Subscription;
+  private currentId: string | null = null;
   d: DunningDto | null = null;
   overduePayments = signal<DunningOverduePaymentDto[]>([]);
   inAccountCurrency = signal(false);
@@ -191,10 +194,26 @@ export class DunningDetailComponent implements OnInit {
   emailRecipient = '';
   emailCc = '';
 
-  ngOnInit() { this.load(); }
+  ngOnInit() {
+    if (this.route.paramMap) {
+      this.routeSub = this.route.paramMap.subscribe(params => {
+        const id = params.get('id');
+        if (id) this.load(id);
+      });
+    } else {
+      const id = this.route.snapshot?.paramMap?.get('id');
+      if (id) this.load(id);
+    }
+  }
 
-  load() {
-    const id = this.route.snapshot.paramMap.get('id')!;
+  ngOnDestroy() {
+    this.routeSub?.unsubscribe();
+  }
+
+  load(idOverride?: string) {
+    const id = idOverride ?? this.currentId ?? this.route.snapshot?.paramMap?.get('id');
+    if (!id) return;
+    this.currentId = id;
     this.service.get(id).subscribe({
       next: (r) => {
         this.d = r;
@@ -265,7 +284,8 @@ export class DunningDetailComponent implements OnInit {
   }
 
   action(type: string) {
-    const id = this.route.snapshot.paramMap.get('id')!;
+    const id = this.d?.id ?? this.currentId ?? this.route.snapshot?.paramMap?.get('id');
+    if (!id) return;
     const execute = () => {
       this.actionLoading.set(true);
       let call$;

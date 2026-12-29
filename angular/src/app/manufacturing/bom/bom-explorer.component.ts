@@ -61,7 +61,7 @@ interface BomTreeNode {
               <button type="button" class="btn btn-sm btn-outline-secondary" (click)="clearSelection()" [title]="'::Clear' | abpLocalization">
                 <i class="fas fa-times"></i>
               </button>
-              <a class="btn btn-sm btn-outline-primary" [routerLink]="['/manufacturing/bom', selectedBomId]">
+              <a class="btn btn-sm btn-outline-primary" [routerLink]="['/manufacturing/bom/detail', selectedBomId]">
                 <i class="fas fa-external-link-alt me-1"></i>{{ '::OpenBOM' | abpLocalization }}
               </a>
             }

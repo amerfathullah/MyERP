@@ -68,5 +68,7 @@ describe('LhdnStatusBadgeComponent', () => {
     expect(createComponent('Pending').config.labelKey).toBe('::Pending');
     expect(createComponent('Rejected').config.badgeClass).toBe('bg-danger');
     expect(createComponent('Rejected').config.labelKey).toBe('::Rejected');
+    expect(createComponent('In Progress').config.badgeClass).toBe('bg-info');
+    expect(createComponent('In Progress').config.labelKey).toBe('::InProgress');
   });
 });

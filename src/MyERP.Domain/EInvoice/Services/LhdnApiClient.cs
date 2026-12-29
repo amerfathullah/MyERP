@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -279,6 +280,8 @@ public class LhdnApiClient : ILhdnApiClient, ITransientDependency
             if (first.TryGetProperty("longId", out var l)) lid = l.GetString();
             if (first.TryGetProperty("statusReason", out var sr) && sr.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(sr.GetString()))
                 errorMessage = sr.GetString();
+            else if (first.TryGetProperty("documentStatusReason", out var dsr) && dsr.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(dsr.GetString()))
+                errorMessage = dsr.GetString();
             else if (first.TryGetProperty("cancelReason", out var cr) && cr.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(cr.GetString()))
                 errorMessage = cr.GetString();
         }
@@ -287,6 +290,15 @@ public class LhdnApiClient : ILhdnApiClient, ITransientDependency
             // Per myinvois original.py:665-672 — when documentSummary is empty right after submission,
             // fall back to overallStatus if present, otherwise "Submitted" (never "Unknown").
             status = overall.GetString()!;
+        }
+
+        // When async validation returns Invalid without a summary reason, fetch /documents/{uuid}/details
+        // to surface LHDN validationSteps[].error messages.
+        if (string.Equals(status, "Invalid", StringComparison.OrdinalIgnoreCase)
+            && string.IsNullOrWhiteSpace(errorMessage)
+            && !string.IsNullOrWhiteSpace(uuid))
+        {
+            errorMessage = await TryFetchInvalidDocumentDetailsReasonAsync(client, accessToken, uuid!, environment);
         }
 
         return new LhdnStatusResponse
@@ -300,6 +312,64 @@ public class LhdnApiClient : ILhdnApiClient, ITransientDependency
             ErrorMessage = errorMessage,
             RawJson = rawJson
         };
+    }
+
+    private async Task<string?> TryFetchInvalidDocumentDetailsReasonAsync(
+        HttpClient client,
+        string accessToken,
+        string documentUuid,
+        LhdnEnvironment environment)
+    {
+        try
+        {
+            var detailsUrl = $"{GetBaseUrl(environment)}/api/v1.0/documents/{documentUuid}/details";
+            var detailsReq = new HttpRequestMessage(HttpMethod.Get, detailsUrl);
+            detailsReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+            var detailsResp = await client.SendAsync(detailsReq);
+            if (!detailsResp.IsSuccessStatusCode)
+                return null;
+
+            var detailsJson = await detailsResp.Content.ReadAsStringAsync();
+            if (string.IsNullOrWhiteSpace(detailsJson))
+                return null;
+
+            using var detailsDoc = JsonDocument.Parse(detailsJson);
+            var root = detailsDoc.RootElement;
+            if (!root.TryGetProperty("validationResults", out var vr)
+                || !vr.TryGetProperty("validationSteps", out var steps)
+                || steps.ValueKind != JsonValueKind.Array)
+            {
+                return null;
+            }
+
+            var messages = new List<string>();
+            foreach (var step in steps.EnumerateArray())
+            {
+                if (!step.TryGetProperty("error", out var err) || err.ValueKind != JsonValueKind.Object)
+                    continue;
+
+                if (err.TryGetProperty("innerError", out var inner) && inner.ValueKind == JsonValueKind.Array && inner.GetArrayLength() > 0)
+                {
+                    foreach (var ie in inner.EnumerateArray())
+                    {
+                        var msg = ie.TryGetProperty("message", out var im) ? im.GetString() : null;
+                        if (!string.IsNullOrWhiteSpace(msg))
+                            messages.Add(msg!);
+                    }
+                }
+                else if (err.TryGetProperty("message", out var m) && !string.IsNullOrWhiteSpace(m.GetString()))
+                {
+                    messages.Add(m.GetString()!);
+                }
+            }
+
+            return messages.Count > 0 ? string.Join("; ", messages.Distinct()) : null;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Could not fetch LHDN validation details for invalid document {Uuid}", documentUuid);
+            return null;
+        }
     }
 
     public async Task<LhdnCancelResponse> CancelDocumentAsync(string accessToken, string documentUuid, string reason, LhdnEnvironment environment)

@@ -775,7 +775,8 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         }
         else if (status is not (Sales.EInvoiceStatus.NotSubmitted
             or Sales.EInvoiceStatus.Invalid
-            or Sales.EInvoiceStatus.Rejected))
+            or Sales.EInvoiceStatus.Rejected
+            or Sales.EInvoiceStatus.Cancelled))
         {
             skipReason = "Already submitted to LHDN";
         }

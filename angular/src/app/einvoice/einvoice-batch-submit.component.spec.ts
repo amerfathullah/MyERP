@@ -144,6 +144,10 @@ describe('EInvoiceBatchSubmitComponent', () => {
     expect(comp.isSelectable({ eInvoiceStatus: 'NotSubmitted', isSubmitToLhdn: false })).toBe(false);
     expect(comp.isSelectable({ eInvoiceStatus: 'NotSubmitted', isSubmitToLhdn: true })).toBe(true);
     expect(comp.isSkippedResult({ success: false, status: 'NotSubmitted' })).toBe(true);
+    expect(comp.isSkippedResult({ success: false, status: 'Valid' })).toBe(true);
+    expect(comp.isSkippedResult({ success: false, status: 'Rejected' })).toBe(false);
+    expect(comp.isSkippedResult({ success: false, status: 'Invalid' })).toBe(false);
+    expect(comp.isSkippedResult({ success: false, status: 'Failed' })).toBe(false);
     expect(comp.isSkippedResult({ success: false, status: null })).toBe(false);
     expect(comp.isSkippedResult({ success: true, status: 'Valid' })).toBe(false);
 
