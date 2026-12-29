@@ -277,6 +277,49 @@ public class TaxpayerValidationTokenRefreshTests
         ex.Code.ShouldBe(MyERPDomainErrorCodes.LhdnCancellationWindowExpired);
     }
 
+    [Fact]
+    public async Task LhdnApiClient_GetRecentDocumentsAsync_ParsesInboundPortalDocumentsAndBuildsQrUrl()
+    {
+        var payload = """
+            {
+              "result": [
+                {
+                  "uuid": "UUID-REC-1",
+                  "submissionUID": "SUB-REC-1",
+                  "longId": "LONG-REC-1",
+                  "internalId": "SUP-INV-2026-01",
+                  "typeName": "invoice",
+                  "issuerTin": "C1111111100",
+                  "issuerName": "Supplier Sdn Bhd",
+                  "receiverId": "C2222222200",
+                  "receiverName": "My Company Sdn Bhd",
+                  "totalExcludingTax": 500.00,
+                  "totalPayableAmount": 530.00,
+                  "status": "Valid",
+                  "direction": "Received"
+                }
+              ],
+              "metadata": { "totalCount": 1 }
+            }
+            """;
+        var handler = new StubHttpMessageHandler(System.Net.HttpStatusCode.OK, payload);
+        var factory = Substitute.For<System.Net.Http.IHttpClientFactory>();
+        factory.CreateClient("LhdnApi").Returns(new System.Net.Http.HttpClient(handler));
+        var client = new LhdnApiClient(factory, Substitute.For<Microsoft.Extensions.Logging.ILogger<LhdnApiClient>>());
+
+        var res = await client.GetRecentDocumentsAsync("tok", LhdnEnvironment.Sandbox, pageNo: 1, pageSize: 20, direction: "Received", status: "Valid");
+
+        res.IsSuccess.ShouldBeTrue();
+        res.TotalCount.ShouldBe(1);
+        res.Documents.Count.ShouldBe(1);
+        res.Documents[0].Uuid.ShouldBe("UUID-REC-1");
+        res.Documents[0].InternalId.ShouldBe("SUP-INV-2026-01");
+        res.Documents[0].Direction.ShouldBe("Received");
+        res.Documents[0].TotalPayableAmount.ShouldBe(530m);
+        res.Documents[0].QrCodeUrl.ShouldBe("https://preprod.myinvois.hasil.gov.my/UUID-REC-1/share/LONG-REC-1");
+        handler.LastRequestUri.ShouldContain("/api/v1.0/documents/recent?pageNo=1&pageSize=20&direction=Received&status=Valid");
+    }
+
     private sealed class StubHttpMessageHandler : System.Net.Http.HttpMessageHandler
     {
         private readonly System.Net.HttpStatusCode _status;

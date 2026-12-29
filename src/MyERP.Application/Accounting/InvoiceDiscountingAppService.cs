@@ -72,6 +72,53 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
     /// Enforces ERPNext PR #69090: reading or pledging Sales Invoices for Invoice Discounting
     /// requires read permission on Sales Invoices in addition to Invoice Discounting permissions.
     /// </summary>
+    private static decimal ResolveAccountCurrencyAmount(SalesInvoice? si, decimal baseAmount)
+    {
+        var fx = si != null && si.ExchangeRate > 0m ? si.ExchangeRate : 1m;
+        return Math.Round(baseAmount / fx, 2, MidpointRounding.AwayFromZero);
+    }
+
+    private async Task ReclassifyReceivablePleAsync(
+        Guid companyId,
+        DateTime postingDate,
+        Guid journalEntryId,
+        SalesInvoice si,
+        Guid fromAccountId,
+        Guid toAccountId,
+        decimal baseAmount,
+        Guid? tenantId)
+    {
+        var pleService = LazyServiceProvider?.LazyGetService<PaymentLedgerService>();
+        if (pleService == null || baseAmount <= 0m)
+            return;
+
+        var currency = string.IsNullOrWhiteSpace(si.CurrencyCode) ? "MYR" : si.CurrencyCode;
+        var acctAmount = ResolveAccountCurrencyAmount(si, baseAmount);
+
+        await pleService.CreateEntryAsync(
+            companyId, postingDate, toAccountId, "Customer", si.CustomerId,
+            "JournalEntry", journalEntryId, "SalesInvoice", si.Id,
+            baseAmount, acctAmount, currency, si.DueDate, tenantId);
+
+        await pleService.CreateEntryAsync(
+            companyId, postingDate, fromAccountId, "Customer", si.CustomerId,
+            "JournalEntry", journalEntryId, "SalesInvoice", si.Id,
+            -baseAmount, -acctAmount, currency, si.DueDate, tenantId);
+    }
+
+    private async Task ReverseDiscountingPleAsync(Guid journalEntryId, Guid? tenantId)
+    {
+        var pleService = LazyServiceProvider?.LazyGetService<PaymentLedgerService>();
+        if (pleService == null)
+            return;
+
+        var entries = await pleService.GetVoucherPaymentLedgerEntriesAsync("JournalEntry", journalEntryId);
+        foreach (var entry in entries.Where(e => !e.Delinked))
+        {
+            await pleService.CreateReversalAsync(entry, tenantId);
+        }
+    }
+
     private async Task ValidateSalesInvoiceReadPermissionAsync()
     {
         var abpAuth = LazyServiceProvider?.LazyGetService<IAuthorizationService>() as Volo.Abp.Authorization.IAbpAuthorizationService;
@@ -293,12 +340,16 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
             je.Lines[^1].CostCenterId = cc;
             je.Lines[^1].AgainstVoucherType = "SalesInvoice";
             je.Lines[^1].AgainstVoucherId = si.Id;
+            if (_postingOrchestrator != null)
+                await _postingOrchestrator.TagAccountCurrencyAsync(doc.CompanyId, je.Lines[^1], ResolveAccountCurrencyAmount(si, line.OutstandingAmount));
 
             je.AddLineWithParty(si.DebitToAccountId, line.OutstandingAmount, false,
                 line.CustomerId, "Customer", null, $"Pledged: {si.InvoiceNumber}");
             je.Lines[^1].CostCenterId = cc;
             je.Lines[^1].AgainstVoucherType = "SalesInvoice";
             je.Lines[^1].AgainstVoucherId = si.Id;
+            if (_postingOrchestrator != null)
+                await _postingOrchestrator.TagAccountCurrencyAsync(doc.CompanyId, je.Lines[^1], ResolveAccountCurrencyAmount(si, line.OutstandingAmount));
 
             if (!si.IsDiscounted)
             {
@@ -310,6 +361,18 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
         await ValidateDimensionsIfAvailableAsync(doc.CompanyId, je.Lines);
         je.Post();
         await _journalEntryRepository.InsertAsync(je, autoSave: true);
+
+        foreach (var line in doc.Invoices)
+        {
+            var si = salesInvoices[line.SalesInvoiceId];
+            await ReclassifyReceivablePleAsync(
+                doc.CompanyId, doc.PostingDate, je.Id, si,
+                fromAccountId: si.DebitToAccountId,
+                toAccountId: doc.AccountsReceivableCreditAccountId,
+                baseAmount: line.OutstandingAmount,
+                tenantId: doc.TenantId);
+        }
+
         doc.MarkSanctionPosted(je.Id);
 
         await _repository.UpdateAsync(doc, autoSave: true);
@@ -362,17 +425,34 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
             je.Lines[^1].CostCenterId = cc;
             je.Lines[^1].AgainstVoucherType = "SalesInvoice";
             je.Lines[^1].AgainstVoucherId = line.SalesInvoiceId;
+            if (_postingOrchestrator != null)
+                await _postingOrchestrator.TagAccountCurrencyAsync(doc.CompanyId, je.Lines[^1], ResolveAccountCurrencyAmount(si, line.OutstandingAmount));
 
             je.AddLineWithParty(doc.AccountsReceivableCreditAccountId, line.OutstandingAmount, false,
                 line.CustomerId, "Customer", null, label);
             je.Lines[^1].CostCenterId = cc;
             je.Lines[^1].AgainstVoucherType = "SalesInvoice";
             je.Lines[^1].AgainstVoucherId = line.SalesInvoiceId;
+            if (_postingOrchestrator != null)
+                await _postingOrchestrator.TagAccountCurrencyAsync(doc.CompanyId, je.Lines[^1], ResolveAccountCurrencyAmount(si, line.OutstandingAmount));
         }
 
         await ValidateDimensionsIfAvailableAsync(doc.CompanyId, je.Lines);
         je.Post();
         await _journalEntryRepository.InsertAsync(je, autoSave: true);
+
+        foreach (var line in doc.Invoices)
+        {
+            if (salesInvoices.TryGetValue(line.SalesInvoiceId, out var si))
+            {
+                await ReclassifyReceivablePleAsync(
+                    doc.CompanyId, disburseDate, je.Id, si,
+                    fromAccountId: doc.AccountsReceivableCreditAccountId,
+                    toAccountId: doc.AccountsReceivableDiscountedAccountId,
+                    baseAmount: line.OutstandingAmount,
+                    tenantId: doc.TenantId);
+            }
+        }
 
         doc.MarkDisbursed(je.Id, input.BankCharges);
         await _repository.UpdateAsync(doc, autoSave: true);
@@ -406,6 +486,7 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
 
         // Per ERPNext invoice_discounting.py (close_loan): reclassify any remaining unpaid balance
         // on pledged invoices from AR Discounted into AR Unpaid so later customer collections settle AR Unpaid.
+        var settledUnpaidLines = new List<(SalesInvoice Invoice, decimal BaseAmount)>();
         foreach (var line in doc.Invoices)
         {
             if (!salesInvoices.TryGetValue(line.SalesInvoiceId, out var si))
@@ -417,23 +498,39 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
             if (unpaidReclass <= 0m)
                 continue;
 
+            settledUnpaidLines.Add((si, unpaidReclass));
+
             var cc = si.CostCenterId ?? defaultCostCenterId;
             je.AddLineWithParty(doc.AccountsReceivableUnpaidAccountId, unpaidReclass, true,
                 line.CustomerId, "Customer", null, $"Unpaid at settlement: {si.InvoiceNumber}");
             je.Lines[^1].CostCenterId = cc;
             je.Lines[^1].AgainstVoucherType = "SalesInvoice";
             je.Lines[^1].AgainstVoucherId = si.Id;
+            if (_postingOrchestrator != null)
+                await _postingOrchestrator.TagAccountCurrencyAsync(doc.CompanyId, je.Lines[^1], ResolveAccountCurrencyAmount(si, unpaidReclass));
 
             je.AddLineWithParty(doc.AccountsReceivableDiscountedAccountId, unpaidReclass, false,
                 line.CustomerId, "Customer", null, $"Unpaid at settlement: {si.InvoiceNumber}");
             je.Lines[^1].CostCenterId = cc;
             je.Lines[^1].AgainstVoucherType = "SalesInvoice";
             je.Lines[^1].AgainstVoucherId = si.Id;
+            if (_postingOrchestrator != null)
+                await _postingOrchestrator.TagAccountCurrencyAsync(doc.CompanyId, je.Lines[^1], ResolveAccountCurrencyAmount(si, unpaidReclass));
         }
 
         await ValidateDimensionsIfAvailableAsync(doc.CompanyId, je.Lines);
         je.Post();
         await _journalEntryRepository.InsertAsync(je, autoSave: true);
+
+        foreach (var (si, unpaidReclass) in settledUnpaidLines)
+        {
+            await ReclassifyReceivablePleAsync(
+                doc.CompanyId, settleDate, je.Id, si,
+                fromAccountId: doc.AccountsReceivableDiscountedAccountId,
+                toAccountId: doc.AccountsReceivableUnpaidAccountId,
+                baseAmount: unpaidReclass,
+                tenantId: doc.TenantId);
+        }
 
         doc.MarkSettled(je.Id);
         await _repository.UpdateAsync(doc, autoSave: true);
@@ -451,9 +548,15 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
         doc.Cancel();
 
         if (disbursementJeId.HasValue)
+        {
             await _postingOrchestrator.ReverseGlForJournalEntryAsync(disbursementJeId.Value);
+            await ReverseDiscountingPleAsync(disbursementJeId.Value, doc.TenantId);
+        }
         if (sanctionJeId.HasValue)
+        {
             await _postingOrchestrator.ReverseGlForJournalEntryAsync(sanctionJeId.Value);
+            await ReverseDiscountingPleAsync(sanctionJeId.Value, doc.TenantId);
+        }
 
         await _repository.UpdateAsync(doc, autoSave: true);
 

@@ -1,4 +1,4 @@
-import type { BatchSubmitEInvoiceDto, BatchSubmitResultDto, CancelEInvoiceDto, ConsolidateInvoicesDto, ConsolidationCandidateDto, EInvoiceConsolidationDto, EInvoiceSubmissionDto, GetConsolidationCandidatesInputDto, GetConsolidationsInputDto, GetEInvoiceSubmissionListDto, GetLhdnSuccessLogsInputDto, LhdnDashboardStatsDto, LhdnMonthlyTrendDto, LhdnStatusReportItemDto, LhdnStatusReportRequestDto, LhdnSuccessLogDto, LhdnVatReportDto, LhdnVatReportRequestDto, RejectEInvoiceDto, SearchTaxpayerDto, SubmitEInvoiceDto, TaxpayerSearchResultDto, TaxpayerTinValidationResultDto, ValidateTaxpayerTinDto } from './models';
+import type { BatchSubmitEInvoiceDto, BatchSubmitResultDto, CancelEInvoiceDto, ConsolidateInvoicesDto, ConsolidationCandidateDto, EInvoiceConsolidationDto, EInvoiceSubmissionDto, GetConsolidationCandidatesInputDto, GetConsolidationsInputDto, GetEInvoiceSubmissionListDto, GetLhdnSuccessLogsInputDto, GetRecentLhdnDocumentsDto, LhdnDashboardStatsDto, LhdnMonthlyTrendDto, LhdnRecentDocumentDto, LhdnRecentDocumentsResultDto, LhdnStatusReportItemDto, LhdnStatusReportRequestDto, LhdnSuccessLogDto, LhdnVatReportDto, LhdnVatReportRequestDto, RejectEInvoiceDto, RejectLhdnDocumentByUuidDto, SearchTaxpayerDto, SubmitEInvoiceDto, TaxpayerSearchResultDto, TaxpayerTinValidationResultDto, ValidateTaxpayerTinDto } from './models';
 import { RestService, Rest } from '@abp/ng.core';
 import type { PagedResultDto } from '@abp/ng.core';
 import { Injectable, inject } from '@angular/core';
@@ -160,11 +160,29 @@ export class EInvoiceService {
     },
       { apiName: this.apiName,...config });
 
+  getRecentDocuments = (input: GetRecentLhdnDocumentsDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, LhdnRecentDocumentsResultDto>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: '/api/app/e-invoice/recent-documents',
+      params: { pageNo: input.pageNo, pageSize: input.pageSize, direction: input.direction, status: input.status },
+    },
+      { apiName: this.apiName,...config });
+
   reject = (input: RejectEInvoiceDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, EInvoiceSubmissionDto>({
       method: 'POST',
       headers: { Accept: 'application/json' },
       url: '/api/app/e-invoice/reject',
+      body: input,
+    },
+      { apiName: this.apiName,...config });
+
+  rejectDocumentByUuid = (input: RejectLhdnDocumentByUuidDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, LhdnRecentDocumentDto>({
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      url: '/api/app/e-invoice/reject-document-by-uuid',
       body: input,
     },
       { apiName: this.apiName,...config });

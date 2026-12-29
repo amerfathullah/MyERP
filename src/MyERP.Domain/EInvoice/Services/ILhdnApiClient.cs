@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 
 namespace MyERP.EInvoice.Services;
@@ -29,6 +31,15 @@ public interface ILhdnApiClient
 
     /// <summary>Validate an existing taxpayer TIN + ID type/value pair against LHDN.</summary>
     Task<LhdnTinValidationResponse> ValidateTaxpayerTinAsync(string accessToken, string tin, string idType, string idValue, LhdnEnvironment environment);
+
+    /// <summary>Retrieve recent sent and received documents from LHDN MyInvois portal.</summary>
+    Task<LhdnRecentDocumentsResponse> GetRecentDocumentsAsync(
+        string accessToken,
+        LhdnEnvironment environment,
+        int pageNo = 1,
+        int pageSize = 20,
+        string? direction = null,
+        string? status = null);
 }
 
 public class LhdnSubmissionResponse
@@ -83,4 +94,39 @@ public class LhdnTinValidationResponse
     public string? IdValue { get; set; }
     public string? RawJson { get; set; }
     public string? ErrorMessage { get; set; }
+}
+
+public class LhdnRecentDocumentsResponse
+{
+    public bool IsSuccess { get; set; }
+    public int StatusCode { get; set; }
+    public int TotalCount { get; set; }
+    public List<LhdnRecentDocumentItem> Documents { get; set; } = new();
+    public string? RawJson { get; set; }
+    public string? ErrorMessage { get; set; }
+}
+
+public class LhdnRecentDocumentItem
+{
+    public string? Uuid { get; set; }
+    public string? SubmissionUid { get; set; }
+    public string? LongId { get; set; }
+    public string? InternalId { get; set; }
+    public string? TypeName { get; set; }
+    public string? TypeVersionName { get; set; }
+    public string? IssuerTin { get; set; }
+    public string? IssuerName { get; set; }
+    public string? ReceiverId { get; set; }
+    public string? ReceiverName { get; set; }
+    public DateTime? DateTimeIssued { get; set; }
+    public DateTime? DateTimeReceived { get; set; }
+    public DateTime? DateTimeValidated { get; set; }
+    public decimal? TotalExcludingTax { get; set; }
+    public decimal? TotalDiscount { get; set; }
+    public decimal? TotalNetAmount { get; set; }
+    public decimal? TotalPayableAmount { get; set; }
+    public string? Status { get; set; }
+    public string? Direction { get; set; }
+    public string? DocumentStatusReason { get; set; }
+    public string? QrCodeUrl { get; set; }
 }

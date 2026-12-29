@@ -8384,6 +8384,12 @@
     "SelfBilledDebitNote": "Self-Billed Debit Note",
     "SelfBilledRefundNote": "Self-Billed Refund Note",
     "TaxpayerName": "Taxpayer Name",
-    "LhdnDocType": "LHDN Type"
+    "LhdnDocType": "LHDN Type",
+    "LhdnPortalDocuments": "LHDN Portal Documents",
+    "LocalSubmissions": "Local Submissions",
+    "Issuer": "Issuer",
+    "Receiver": "Receiver",
+    "FetchFromLhdn": "Fetch from LHDN",
+    "NoRecentLhdnDocuments": "No recent LHDN portal documents found."
   }
 }

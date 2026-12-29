@@ -250,4 +250,44 @@ describe('EInvoiceListComponent', () => {
     expect(comp.items()[0].status).toBe('Rejected');
     expect(toasterMock.success).toHaveBeenCalledWith('::LhdnRejectedSuccessfully');
   });
+
+  it('loads LHDN portal recent documents and rejects inbound document by UUID', () => {
+    const portalDoc = {
+      uuid: 'UUID-INBOUND-1',
+      internalId: 'SUP-INV-1',
+      direction: 'Received',
+      status: 'Valid',
+      issuerName: 'Vendor Sdn Bhd',
+      totalPayableAmount: 530,
+    };
+    const serviceMock = {
+      getList: vi.fn().mockReturnValue(of({ items: [], totalCount: 0 })),
+      getRecentDocuments: vi.fn().mockReturnValue(of({ isSuccess: true, totalCount: 1, documents: [portalDoc] })),
+      rejectDocumentByUuid: vi.fn().mockReturnValue(of({ uuid: 'UUID-INBOUND-1', status: 'Rejected' })),
+    };
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: EInvoiceService, useValue: serviceMock },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+        { provide: ToasterService, useValue: toasterMock },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new EInvoiceListComponent());
+    comp.switchTab('portal');
+    expect(serviceMock.getRecentDocuments).toHaveBeenCalledWith(expect.objectContaining({ direction: 'Received' }));
+    expect(comp.portalDocs()).toHaveLength(1);
+
+    comp.openPortalRejectModal(portalDoc as any);
+    comp.rejectReason.set('Duplicate supplier billing');
+    comp.confirmReject();
+
+    expect(serviceMock.rejectDocumentByUuid).toHaveBeenCalledWith({
+      documentUuid: 'UUID-INBOUND-1',
+      reason: 'Duplicate supplier billing',
+    });
+    expect(comp.portalDocs()[0].status).toBe('Rejected');
+    expect(toasterMock.success).toHaveBeenCalledWith('::LhdnRejectedSuccessfully');
+  });
 });

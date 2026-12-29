@@ -116,6 +116,15 @@ public abstract class InvoiceDiscountingWorkflowTests<TStartupModule> : MyERPApp
             s => s.GetPaymentEntryTemplateAsync("SalesInvoice", si.Id));
         peTemplateDisbursed.PaidFromAccountId.ShouldBe(setup.ArDiscountedId);
 
+        // PLE outstanding must follow GL reclassification to AR Discounted so payment reconciliation works
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var pleService = GetRequiredService<MyERP.Accounting.DomainServices.PaymentLedgerService>();
+            (await pleService.GetOutstandingAsync("SalesInvoice", si.Id, setup.ReceivableId)).ShouldBe(0m);
+            (await pleService.GetOutstandingAsync("SalesInvoice", si.Id, setup.ArCreditId)).ShouldBe(0m);
+            (await pleService.GetOutstandingAsync("SalesInvoice", si.Id, setup.ArDiscountedId)).ShouldBe(1000m);
+        });
+
         // 3. Settle (Disbursed -> Settled) while SI still unpaid:
         // DR ShortTermLoan 1000 / CR Bank 1000
         // AND DR AR Unpaid 1000 / CR AR Discounted 1000
@@ -128,6 +137,14 @@ public abstract class InvoiceDiscountingWorkflowTests<TStartupModule> : MyERPApp
         (await NetDebitAsync(setup.CompanyId, setup.BankId)).ShouldBe(-50m); // +950 disbursed - 1000 repaid
         (await NetDebitAsync(setup.CompanyId, setup.ArDiscountedId)).ShouldBe(0m);
         (await NetDebitAsync(setup.CompanyId, setup.ArUnpaidId)).ShouldBe(1000m);
+
+        // PLE outstanding must now sit on AR Unpaid
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var pleService = GetRequiredService<MyERP.Accounting.DomainServices.PaymentLedgerService>();
+            (await pleService.GetOutstandingAsync("SalesInvoice", si.Id, setup.ArDiscountedId)).ShouldBe(0m);
+            (await pleService.GetOutstandingAsync("SalesInvoice", si.Id, setup.ArUnpaidId)).ShouldBe(1000m);
+        });
 
         // Payment Entry template after settlement routes PaidFrom to AR Unpaid
         var peTemplateSettled = await InUow<IPaymentEntryAppService, CreatePaymentEntryDto>(

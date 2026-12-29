@@ -996,6 +996,127 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         return ObjectMapper.Map<EInvoiceSubmission, EInvoiceSubmissionDto>(submission);
     }
 
+    [Authorize(MyERPPermissions.EInvoice.Default)]
+    public async Task<LhdnRecentDocumentsResultDto> GetRecentDocumentsAsync(GetRecentLhdnDocumentsDto input)
+    {
+        var lhdnApiClient = LazyServiceProvider?.LazyGetService<ILhdnApiClient>();
+        if (lhdnApiClient == null)
+        {
+            return new LhdnRecentDocumentsResultDto
+            {
+                IsSuccess = false,
+                ErrorMessage = "LHDN API client is not configured."
+            };
+        }
+
+        var environment = TaxpayerValidationService.ParseEnvironment(await _settingProvider.GetOrNullAsync("EInvoice.Environment"));
+        var accessToken = await ResolveAccessTokenAsync(environment);
+
+        var response = await lhdnApiClient.GetRecentDocumentsAsync(
+            accessToken, environment, input.PageNo, input.PageSize, input.Direction, input.Status);
+
+        if (!response.IsSuccess && response.StatusCode is 401 or 500)
+        {
+            var refreshedToken = await ForceRefreshAccessTokenAsync(environment);
+            if (!string.IsNullOrWhiteSpace(refreshedToken))
+            {
+                response = await lhdnApiClient.GetRecentDocumentsAsync(
+                    refreshedToken, environment, input.PageNo, input.PageSize, input.Direction, input.Status);
+            }
+        }
+
+        return new LhdnRecentDocumentsResultDto
+        {
+            IsSuccess = response.IsSuccess,
+            TotalCount = response.TotalCount,
+            ErrorMessage = response.ErrorMessage,
+            Documents = response.Documents.Select(d => new LhdnRecentDocumentDto
+            {
+                Uuid = d.Uuid,
+                SubmissionUid = d.SubmissionUid,
+                LongId = d.LongId,
+                InternalId = d.InternalId,
+                TypeName = d.TypeName,
+                IssuerTin = d.IssuerTin,
+                IssuerName = d.IssuerName,
+                ReceiverId = d.ReceiverId,
+                ReceiverName = d.ReceiverName,
+                DateTimeIssued = d.DateTimeIssued,
+                DateTimeReceived = d.DateTimeReceived,
+                DateTimeValidated = d.DateTimeValidated,
+                TotalExcludingTax = d.TotalExcludingTax,
+                TotalPayableAmount = d.TotalPayableAmount,
+                Status = d.Status,
+                Direction = d.Direction,
+                DocumentStatusReason = d.DocumentStatusReason,
+                QrCodeUrl = d.QrCodeUrl,
+            }).ToList()
+        };
+    }
+
+    [Authorize(MyERPPermissions.EInvoice.Cancel)]
+    public async Task<LhdnRecentDocumentDto> RejectDocumentByUuidAsync(RejectLhdnDocumentByUuidDto input)
+    {
+        if (string.IsNullOrWhiteSpace(input.DocumentUuid))
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
+                .WithData("reason", "LHDN document UUID is required.");
+        }
+        if (string.IsNullOrWhiteSpace(input.Reason))
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
+                .WithData("reason", "Rejection reason is required by LHDN.");
+        }
+
+        var trimmedUuid = input.DocumentUuid.Trim();
+        var trimmedReason = input.Reason.Trim();
+        if (trimmedReason.Length > 300)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
+                .WithData("reason", "LHDN rejection reason must be 300 characters or fewer.");
+        }
+
+        var lhdnApiClient = LazyServiceProvider?.LazyGetService<ILhdnApiClient>()
+            ?? throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
+                .WithData("reason", "LHDN API client is not configured.");
+
+        var environment = TaxpayerValidationService.ParseEnvironment(await _settingProvider.GetOrNullAsync("EInvoice.Environment"));
+        var accessToken = await ResolveAccessTokenAsync(environment);
+
+        var response = await lhdnApiClient.RejectDocumentAsync(accessToken, trimmedUuid, trimmedReason, environment);
+        if (!response.IsSuccess && response.StatusCode is 401 or 500)
+        {
+            var refreshedToken = await ForceRefreshAccessTokenAsync(environment);
+            if (!string.IsNullOrWhiteSpace(refreshedToken))
+            {
+                response = await lhdnApiClient.RejectDocumentAsync(refreshedToken, trimmedUuid, trimmedReason, environment);
+            }
+        }
+
+        if (!response.IsSuccess)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
+                .WithData("reason", response.ErrorMessage ?? "LHDN document rejection failed.");
+        }
+
+        // Sync any matching local submission record if one exists
+        var localSubmission = (await _submissionRepository.GetQueryableAsync())
+            .FirstOrDefault(s => s.DocumentUuid == trimmedUuid);
+        if (localSubmission != null)
+        {
+            localSubmission.MarkBuyerRejected(trimmedReason, response.RawJson);
+            await _submissionRepository.UpdateAsync(localSubmission);
+            await PropagateStatusToSourceAsync(localSubmission);
+        }
+
+        return new LhdnRecentDocumentDto
+        {
+            Uuid = trimmedUuid,
+            Status = "Rejected",
+            DocumentStatusReason = trimmedReason,
+        };
+    }
+
     public async Task<PagedResultDto<EInvoiceSubmissionDto>> GetListAsync(GetEInvoiceSubmissionListDto input)
     {
         var query = await _submissionRepository.GetQueryableAsync();

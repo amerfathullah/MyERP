@@ -309,6 +309,23 @@ public class TaxWithholdingServiceTests
     }
 
     [Fact]
+    public void CalculateWithholding_ZeroThresholdsDisabled_StillDeductsTax()
+    {
+        var result = _service.CalculateWithholding(
+            currentInvoiceNetTotal: 4000m,
+            cumulativeInvoicedInFY: 0m,
+            standardRate: 10m,
+            singleThreshold: 0m,
+            cumulativeThreshold: 0m,
+            taxOnExcessAmount: false,
+            previouslyDeductedTDS: 0m);
+
+        result.ThresholdCrossed.ShouldBeTrue();
+        result.TaxableAmount.ShouldBe(4000m);
+        result.WithheldAmount.ShouldBe(400m);
+    }
+
+    [Fact]
     public void CalculateWithholding_WithLDC_UsesReducedRate()
     {
         var ldc = new LdcDetails { CertificateNumber = "LDC-001", LdcRate = 5m, UnutilizedAmount = 50000m };

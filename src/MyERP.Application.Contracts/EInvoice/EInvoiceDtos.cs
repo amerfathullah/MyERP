@@ -75,6 +75,50 @@ public class TaxpayerTinValidationResultDto
     public string? ErrorMessage { get; set; }
 }
 
+public class GetRecentLhdnDocumentsDto
+{
+    public int PageNo { get; set; } = 1;
+    public int PageSize { get; set; } = 20;
+    public string? Direction { get; set; }
+    public string? Status { get; set; }
+}
+
+public class LhdnRecentDocumentsResultDto
+{
+    public bool IsSuccess { get; set; }
+    public int TotalCount { get; set; }
+    public List<LhdnRecentDocumentDto> Documents { get; set; } = new();
+    public string? ErrorMessage { get; set; }
+}
+
+public class LhdnRecentDocumentDto
+{
+    public string? Uuid { get; set; }
+    public string? SubmissionUid { get; set; }
+    public string? LongId { get; set; }
+    public string? InternalId { get; set; }
+    public string? TypeName { get; set; }
+    public string? IssuerTin { get; set; }
+    public string? IssuerName { get; set; }
+    public string? ReceiverId { get; set; }
+    public string? ReceiverName { get; set; }
+    public DateTime? DateTimeIssued { get; set; }
+    public DateTime? DateTimeReceived { get; set; }
+    public DateTime? DateTimeValidated { get; set; }
+    public decimal? TotalExcludingTax { get; set; }
+    public decimal? TotalPayableAmount { get; set; }
+    public string? Status { get; set; }
+    public string? Direction { get; set; }
+    public string? DocumentStatusReason { get; set; }
+    public string? QrCodeUrl { get; set; }
+}
+
+public class RejectLhdnDocumentByUuidDto
+{
+    [Required][StringLength(100)] public string DocumentUuid { get; set; } = null!;
+    [Required][StringLength(300)] public string Reason { get; set; } = null!;
+}
+
 public class BatchSubmitEInvoiceDto
 {
     [Required] public Guid CompanyId { get; set; }

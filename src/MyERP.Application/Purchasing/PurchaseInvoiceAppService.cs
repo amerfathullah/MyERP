@@ -1625,9 +1625,11 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
                     // is a free-text label matched against TaxWithholdingCategory.CategoryName.
                     var categoryRepo = LazyServiceProvider
                         .LazyGetRequiredService<IRepository<Tax.Entities.TaxWithholdingCategory, Guid>>();
-                    var categoryQuery = await categoryRepo.GetQueryableAsync();
-                    var category = categoryQuery
-                        .FirstOrDefault(c => c.CategoryName == supplier.TaxWithholdingCategory);
+                    var categoryWithDetails = await categoryRepo.WithDetailsAsync();
+                    var category = categoryWithDetails
+                        .FirstOrDefault(c => c.CategoryName == supplier.TaxWithholdingCategory)
+                        ?? (await categoryRepo.GetQueryableAsync())
+                            .FirstOrDefault(c => c.CategoryName == supplier.TaxWithholdingCategory);
                     if (category == null)
                         throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.TaxWithholdingCategoryNotFound)
                             .WithData("category", supplier.TaxWithholdingCategory!);
@@ -1657,7 +1659,9 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
                         previouslyDeductedTDS: previouslyDeducted,
                         ldc: ldc);
 
-                    // "Once deducted, always deducted" — force threshold crossed if historical exists
+                    // "Once deducted, always deducted" — force threshold crossed on this invoice when historical exists.
+                    // Because cumulativeInvoicedInFY is 0 (taxing this invoice only), previouslyDeductedTDS must also be 0
+                    // so prior invoices' withheld tax does not wipe out TDS on the current invoice.
                     if (!result.ThresholdCrossed && historicalExists)
                     {
                         result = _taxWithholdingService.CalculateWithholding(
@@ -1666,8 +1670,8 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
                             standardRate: applicableRate.Rate,
                             singleThreshold: 0m,
                             cumulativeThreshold: 0m,
-                            taxOnExcessAmount: category.TaxOnExcessAmount,
-                            previouslyDeductedTDS: previouslyDeducted,
+                            taxOnExcessAmount: false,
+                            previouslyDeductedTDS: 0m,
                             ldc: ldc);
                     }
 

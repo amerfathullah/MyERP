@@ -10,7 +10,7 @@ import { EInvoiceService } from '../proxy/einvoice/einvoice.service';
 import { PaginationComponent, type PageEvent } from '../shared/components/pagination/pagination.component';
 import { CompanyContextService } from '../shared/services/company-context.service';
 import { LhdnStatusBadgeComponent } from '../shared/components/lhdn-status-badge/lhdn-status-badge.component';
-import type { EInvoiceSubmissionDto } from '../proxy/einvoice/models';
+import type { EInvoiceSubmissionDto, LhdnRecentDocumentDto } from '../proxy/einvoice/models';
 import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
 
 @Component({
@@ -56,7 +56,18 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
 
       <div class="card">
         <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
-          <h5 class="mb-0">{{ '::EInvoiceSubmissions' | abpLocalization }}</h5>
+          <ul class="nav nav-tabs card-header-tabs">
+            <li class="nav-item">
+              <button type="button" class="nav-link" [class.active]="activeTab() === 'local'" (click)="switchTab('local')">
+                {{ '::LocalSubmissions' | abpLocalization }}
+              </button>
+            </li>
+            <li class="nav-item">
+              <button type="button" class="nav-link" [class.active]="activeTab() === 'portal'" (click)="switchTab('portal')">
+                <i class="fa fa-cloud-download-alt me-1"></i>{{ '::LhdnPortalDocuments' | abpLocalization }}
+              </button>
+            </li>
+          </ul>
           <div class="d-flex gap-2">
             <a class="btn btn-outline-secondary btn-sm" routerLink="/einvoice/settings">
               <i class="fa fa-cog me-1"></i>{{ '::Settings' | abpLocalization }}
@@ -67,6 +78,84 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
           </div>
         </div>
 
+        @if (activeTab() === 'portal') {
+          <div class="card-body border-bottom py-2">
+            <div class="d-flex gap-2 flex-wrap align-items-center justify-content-between">
+              <div class="d-flex gap-2 align-items-center">
+                <label class="small text-muted mb-0">{{ '::Direction' | abpLocalization }}:</label>
+                <select class="form-select form-select-sm" style="width: auto"
+                  [ngModel]="portalDirection()" (ngModelChange)="portalDirection.set($event); loadPortalDocuments()">
+                  <option value="">{{ '::All' | abpLocalization }}</option>
+                  <option value="Received">{{ '::Received' | abpLocalization }}</option>
+                  <option value="Sent">{{ '::Sent' | abpLocalization }}</option>
+                </select>
+              </div>
+              <button type="button" class="btn btn-outline-primary btn-sm" (click)="loadPortalDocuments()" [disabled]="portalLoading()">
+                <i class="fa fa-refresh me-1" [class.fa-spin]="portalLoading()"></i>{{ '::FetchFromLhdn' | abpLocalization }}
+              </button>
+            </div>
+          </div>
+          <div class="card-body p-0">
+            @if (portalLoading()) {
+              <div class="text-center py-5"><i class="fa fa-spinner fa-spin fa-2x text-muted"></i></div>
+            } @else if (portalDocs().length === 0) {
+              <div class="text-center py-5">
+                <i class="fa fa-cloud fa-3x text-muted mb-3 d-block"></i>
+                <p class="text-muted">{{ '::NoRecentLhdnDocuments' | abpLocalization }}</p>
+              </div>
+            } @else {
+              <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                  <thead class="table-light"><tr>
+                    <th>{{ '::Document' | abpLocalization }}</th>
+                    <th>{{ '::Direction' | abpLocalization }}</th>
+                    <th>{{ '::Issuer' | abpLocalization }}</th>
+                    <th>{{ '::Receiver' | abpLocalization }}</th>
+                    <th class="text-end">{{ '::Total' | abpLocalization }}</th>
+                    <th>{{ '::Status' | abpLocalization }}</th>
+                    <th>{{ '::Qr' | abpLocalization }}</th>
+                    <th></th>
+                  </tr></thead>
+                  <tbody>
+                    @for (doc of portalDocs(); track doc.uuid) {
+                      <tr>
+                        <td class="small">
+                          <div class="fw-semibold">{{ doc.internalId || '—' }}</div>
+                          <div class="font-monospace text-muted">{{ (doc.uuid ?? '') | slice:0:16 }}{{ doc.uuid ? '…' : '' }}</div>
+                        </td>
+                        <td>
+                          <span class="badge" [class]="doc.direction === 'Received' ? 'bg-info text-dark' : 'bg-secondary'">
+                            {{ doc.direction || '—' }}
+                          </span>
+                        </td>
+                        <td class="small">{{ doc.issuerName || '—' }}<br><span class="text-muted">{{ doc.issuerTin || '' }}</span></td>
+                        <td class="small">{{ doc.receiverName || '—' }}<br><span class="text-muted">{{ doc.receiverId || '' }}</span></td>
+                        <td class="text-end small font-monospace">{{ (doc.totalPayableAmount ?? 0) | number:'1.2-2' }}</td>
+                        <td><app-lhdn-status-badge [status]="doc.status || 'Unknown'" /></td>
+                        <td>
+                          @if (doc.qrCodeUrl) {
+                            <a [href]="doc.qrCodeUrl" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary btn-sm">
+                              <i class="fa fa-qrcode"></i>
+                            </a>
+                          } @else { <span class="text-muted">—</span> }
+                        </td>
+                        <td>
+                          @if (canCancelEInvoice() && doc.direction === 'Received' && doc.status === 'Valid' && doc.uuid) {
+                            <button type="button" class="btn btn-outline-warning btn-sm"
+                              [title]="'::RejectEInvoice' | abpLocalization"
+                              (click)="openPortalRejectModal(doc)">
+                              <i class="fa fa-ban"></i>
+                            </button>
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </div>
+        } @else {
         <!-- Filter bar -->
         <div class="card-body border-bottom py-2">
           <div class="d-flex gap-2 flex-wrap align-items-center justify-content-between">
@@ -177,9 +266,12 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
             </table>
           }
         </div>
+        }
       </div>
-      <app-pagination [totalCount]="totalCount()" [pageSize]="pageSize"
-        [currentPage]="currentPage" (pageChange)="onPageChange($event)" />
+      @if (activeTab() === 'local') {
+        <app-pagination [totalCount]="totalCount()" [pageSize]="pageSize"
+          [currentPage]="currentPage" (pageChange)="onPageChange($event)" />
+      }
 
       @if (cancelTarget(); as target) {
         <div class="modal d-block" tabindex="-1" style="background: rgba(0,0,0,0.45)">
@@ -325,6 +417,11 @@ export class EInvoiceListComponent implements OnInit {
   items = signal<EInvoiceSubmissionDto[]>([]);
   totalCount = signal(0);
   isLoading = signal(false);
+  activeTab = signal<'local' | 'portal'>('local');
+  portalDocs = signal<LhdnRecentDocumentDto[]>([]);
+  portalLoading = signal(false);
+  portalDirection = signal<string>('Received');
+  rejectPortalUuid = signal<string | null>(null);
   filterStatus = signal('');
   searchTerm = signal('');
   cancelTarget = signal<EInvoiceSubmissionDto | null>(null);
@@ -429,14 +526,59 @@ export class EInvoiceListComponent implements OnInit {
     }
   }
 
+  switchTab(tab: 'local' | 'portal'): void {
+    this.activeTab.set(tab);
+    if (tab === 'portal' && this.portalDocs().length === 0) {
+      this.loadPortalDocuments();
+    }
+  }
+
+  loadPortalDocuments(): void {
+    this.portalLoading.set(true);
+    this.service.getRecentDocuments({
+      pageNo: 1,
+      pageSize: 50,
+      direction: this.portalDirection() || undefined,
+    }).subscribe({
+      next: res => {
+        this.portalLoading.set(false);
+        if (res.isSuccess === false) {
+          this.toaster.error(res.errorMessage || this.l.instant('::FailedToLoadEInvoices'));
+          this.portalDocs.set([]);
+          return;
+        }
+        this.portalDocs.set(res.documents ?? []);
+      },
+      error: (err: any) => {
+        this.portalLoading.set(false);
+        this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::FailedToLoadEInvoices')));
+      },
+    });
+  }
+
+  openPortalRejectModal(doc: LhdnRecentDocumentDto): void {
+    if (!doc.uuid) return;
+    this.rejectPortalUuid.set(doc.uuid);
+    this.rejectTarget.set({
+      id: doc.uuid,
+      sourceDocumentType: doc.typeName || 'LhdnDocument',
+      sourceDocumentNumber: doc.internalId ?? doc.uuid,
+      documentUuid: doc.uuid,
+      status: doc.status,
+    } as EInvoiceSubmissionDto);
+    this.rejectReason.set('');
+  }
+
   openRejectModal(inv: EInvoiceSubmissionDto): void {
     if (this.isCancellationWindowExpired(inv)) return;
+    this.rejectPortalUuid.set(null);
     this.rejectTarget.set(inv);
     this.rejectReason.set('');
   }
 
   closeRejectModal(): void {
     if (this.isRejecting()) return;
+    this.rejectPortalUuid.set(null);
     this.rejectTarget.set(null);
     this.rejectReason.set('');
   }
@@ -444,9 +586,32 @@ export class EInvoiceListComponent implements OnInit {
   confirmReject(): void {
     const target = this.rejectTarget();
     const reason = this.rejectReason().trim();
-    if (!target?.id || !reason || this.isRejecting()) return;
+    if (!target || !reason || this.isRejecting()) return;
 
     this.isRejecting.set(true);
+    const portalUuid = this.rejectPortalUuid();
+    if (portalUuid) {
+      this.service.rejectDocumentByUuid({ documentUuid: portalUuid, reason }).subscribe({
+        next: () => {
+          this.isRejecting.set(false);
+          this.rejectPortalUuid.set(null);
+          this.rejectTarget.set(null);
+          this.rejectReason.set('');
+          this.portalDocs.update(list => list.map(d => d.uuid === portalUuid ? { ...d, status: 'Rejected', documentStatusReason: reason } : d));
+          this.toaster.success(this.l.instant('::LhdnRejectedSuccessfully'));
+        },
+        error: (err: any) => {
+          this.isRejecting.set(false);
+          this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::OperationFailed')));
+        },
+      });
+      return;
+    }
+
+    if (!target.id) {
+      this.isRejecting.set(false);
+      return;
+    }
     this.service.reject({ submissionId: target.id, reason }).subscribe({
       next: updated => {
         this.isRejecting.set(false);

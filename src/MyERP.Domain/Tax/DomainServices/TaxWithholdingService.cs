@@ -59,11 +59,26 @@ public class TaxWithholdingService : DomainService
     {
         var totalAmount = cumulativeInvoicedInFY + currentInvoiceNetTotal;
 
-        // Determine if threshold is crossed
+        // Determine if threshold is crossed.
+        // When both single and cumulative thresholds are disabled (<= 0) — including the
+        // "once deducted, always deducted" path — every positive invoice crosses threshold.
+        var noThresholdConfigured = singleThreshold <= 0 && cumulativeThreshold <= 0;
         var singleExceeded = singleThreshold > 0 && currentInvoiceNetTotal > singleThreshold;
         var cumulativeExceeded = cumulativeThreshold > 0 && totalAmount > cumulativeThreshold;
 
-        if (!singleExceeded && !cumulativeExceeded)
+        if (!noThresholdConfigured && !singleExceeded && !cumulativeExceeded)
+        {
+            return new TaxWithholdingResult
+            {
+                ThresholdCrossed = false,
+                TaxableAmount = 0,
+                WithheldAmount = 0,
+                EffectiveRate = 0,
+                Status = "Under Withheld",
+            };
+        }
+
+        if (currentInvoiceNetTotal <= 0)
         {
             return new TaxWithholdingResult
             {

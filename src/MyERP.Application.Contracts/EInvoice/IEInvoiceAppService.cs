@@ -13,6 +13,8 @@ public interface IEInvoiceAppService : IApplicationService
     Task<EInvoiceSubmissionDto> GetStatusAsync(Guid submissionId);
     Task<EInvoiceSubmissionDto> CancelAsync(CancelEInvoiceDto input);
     Task<EInvoiceSubmissionDto> RejectAsync(RejectEInvoiceDto input);
+    Task<LhdnRecentDocumentDto> RejectDocumentByUuidAsync(RejectLhdnDocumentByUuidDto input);
+    Task<LhdnRecentDocumentsResultDto> GetRecentDocumentsAsync(GetRecentLhdnDocumentsDto input);
     Task<PagedResultDto<EInvoiceSubmissionDto>> GetListAsync(GetEInvoiceSubmissionListDto input);
     Task<EInvoiceSubmissionDto> SubmitConsolidatedAsync(SubmitEInvoiceDto input);
     Task<List<Guid>> ConsolidateInvoicesAsync(ConsolidateInvoicesDto input);

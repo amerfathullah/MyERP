@@ -758,6 +758,29 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
         transferJe.AddLineWithDimensions(pe.PaidToAccountId, received, true, pe.CostCenterId, pe.ProjectId, null, "Internal Transfer - Paid To");
         if (posting != null) await posting.TagAccountCurrencyAsync(pe.CompanyId, transferJe.Lines[^1], pe.ReceivedAmount);
 
+        var fxDiff = Math.Round(received - amount, 2, MidpointRounding.AwayFromZero);
+        if (fxDiff != 0m)
+        {
+            var companyRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.Company, Guid>>();
+            var company = companyRepo != null ? await companyRepo.FindAsync(pe.CompanyId) : null;
+            var fxAccountId = company?.GetExchangeGainLossAccountId(isGain: fxDiff > 0m);
+            if (!fxAccountId.HasValue)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.DefaultAccountNotConfigured)
+                    .WithData("reason", "Exchange Gain/Loss account is required for cross-currency internal transfers with exchange rate differences.");
+            }
+
+            transferJe.AddLineWithDimensions(
+                fxAccountId.Value,
+                Math.Abs(fxDiff),
+                isDebit: fxDiff < 0m,
+                pe.CostCenterId,
+                pe.ProjectId,
+                null,
+                "Internal Transfer - Exchange Gain/Loss");
+            if (posting != null) await posting.TagAccountCurrencyAsync(pe.CompanyId, transferJe.Lines[^1], Math.Abs(fxDiff));
+        }
+
         transferJe.Post();
         await jeRepo.InsertAsync(transferJe);
     }
@@ -793,7 +816,7 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
                 {
                     VoucherType = pe.AgainstInvoiceType ?? (pe.PartyType == "Customer" ? "SalesInvoice" : "PurchaseInvoice"),
                     VoucherId = pe.AgainstInvoiceId.Value,
-                    AllocatedAmount = pe.PaymentType == PaymentType.Receive ? partySideAmount : pe.PaidAmount,
+                    AllocatedAmount = partySideAmount,
                 }
             }
             : Array.Empty<PaymentAllocation>();
@@ -977,6 +1000,35 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
         je.Post();
         je.SetClearanceDate(tx.TransactionDate);
         await _journalEntryRepository.InsertAsync(je);
+
+        // Keep Payment Ledger synced when bank reconciliation posts a JE directly to an AR/AP account
+        if (secondAccount != null
+            && (secondAccount.AccountSubType == AccountSubType.AccountsReceivable
+                || secondAccount.AccountSubType == AccountSubType.AccountsPayable)
+            && !string.IsNullOrWhiteSpace(input.PartyType)
+            && input.PartyId.HasValue)
+        {
+            var pleService = LazyServiceProvider.LazyGetService<PaymentLedgerService>();
+            if (pleService != null)
+            {
+                var pleAmount = !isDeposit ? amount : -amount;
+                await pleService.CreateEntryAsync(
+                    input.CompanyId,
+                    tx.TransactionDate,
+                    input.SecondAccountId,
+                    input.PartyType,
+                    input.PartyId.Value,
+                    "JournalEntry",
+                    je.Id,
+                    "JournalEntry",
+                    je.Id,
+                    pleAmount,
+                    pleAmount,
+                    tx.CurrencyCode ?? "MYR",
+                    null,
+                    CurrentTenant.Id);
+            }
+        }
 
         // Auto-reconcile: link bank transaction to the newly created JE
         tx.ReconcileWithJournalEntry(je.Id, je.EntryNumber);

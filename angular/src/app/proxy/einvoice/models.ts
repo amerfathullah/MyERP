@@ -55,6 +55,46 @@ export interface TaxpayerTinValidationResultDto {
   errorMessage?: string | null;
 }
 
+export interface GetRecentLhdnDocumentsDto {
+  pageNo?: number;
+  pageSize?: number;
+  direction?: string | null;
+  status?: string | null;
+}
+
+export interface LhdnRecentDocumentDto {
+  uuid?: string | null;
+  submissionUid?: string | null;
+  longId?: string | null;
+  internalId?: string | null;
+  typeName?: string | null;
+  issuerTin?: string | null;
+  issuerName?: string | null;
+  receiverId?: string | null;
+  receiverName?: string | null;
+  dateTimeIssued?: string | null;
+  dateTimeReceived?: string | null;
+  dateTimeValidated?: string | null;
+  totalExcludingTax?: number | null;
+  totalPayableAmount?: number | null;
+  status?: string | null;
+  direction?: string | null;
+  documentStatusReason?: string | null;
+  qrCodeUrl?: string | null;
+}
+
+export interface LhdnRecentDocumentsResultDto {
+  isSuccess?: boolean;
+  totalCount?: number;
+  documents?: LhdnRecentDocumentDto[];
+  errorMessage?: string | null;
+}
+
+export interface RejectLhdnDocumentByUuidDto {
+  documentUuid: string;
+  reason: string;
+}
+
 export interface ConsolidateInvoicesDto {
   companyId: string;
   invoiceIds: string[];

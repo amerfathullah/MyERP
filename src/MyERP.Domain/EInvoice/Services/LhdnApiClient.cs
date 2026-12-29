@@ -588,4 +588,132 @@ public class LhdnApiClient : ILhdnApiClient, ITransientDependency
             };
         }
     }
+
+    public async Task<LhdnRecentDocumentsResponse> GetRecentDocumentsAsync(
+        string accessToken,
+        LhdnEnvironment environment,
+        int pageNo = 1,
+        int pageSize = 20,
+        string? direction = null,
+        string? status = null)
+    {
+        var safePageNo = Math.Max(1, pageNo);
+        var safePageSize = Math.Clamp(pageSize, 1, 100);
+        var queryParts = new List<string>
+        {
+            $"pageNo={safePageNo}",
+            $"pageSize={safePageSize}"
+        };
+        if (!string.IsNullOrWhiteSpace(direction))
+            queryParts.Add($"direction={Uri.EscapeDataString(direction.Trim())}");
+        if (!string.IsNullOrWhiteSpace(status))
+            queryParts.Add($"status={Uri.EscapeDataString(status.Trim())}");
+
+        var url = $"{GetBaseUrl(environment)}/api/v1.0/documents/recent?{string.Join("&", queryParts)}";
+        var client = _httpClientFactory.CreateClient(LhdnApiOptions.HttpClientName);
+        var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+
+        try
+        {
+            var response = await client.SendAsync(request);
+            var rawJson = await response.Content.ReadAsStringAsync();
+
+            if (!response.IsSuccessStatusCode)
+            {
+                return new LhdnRecentDocumentsResponse
+                {
+                    IsSuccess = false,
+                    StatusCode = (int)response.StatusCode,
+                    RawJson = rawJson,
+                    ErrorMessage = string.IsNullOrWhiteSpace(rawJson)
+                        ? $"LHDN recent documents request failed ({(int)response.StatusCode})."
+                        : rawJson.Trim()
+                };
+            }
+
+            var items = new List<LhdnRecentDocumentItem>();
+            var totalCount = 0;
+
+            using var doc = JsonDocument.Parse(rawJson);
+            var root = doc.RootElement;
+
+            if (root.TryGetProperty("metadata", out var meta)
+                && meta.ValueKind == JsonValueKind.Object
+                && meta.TryGetProperty("totalCount", out var tc)
+                && tc.TryGetInt32(out var parsedTotal))
+            {
+                totalCount = parsedTotal;
+            }
+
+            if (root.TryGetProperty("result", out var resultArr) && resultArr.ValueKind == JsonValueKind.Array)
+            {
+                var shareBase = environment == LhdnEnvironment.Production
+                    ? "https://myinvois.hasil.gov.my"
+                    : "https://preprod.myinvois.hasil.gov.my";
+
+                foreach (var el in resultArr.EnumerateArray())
+                {
+                    var uuid = GetJsonString(el, "uuid");
+                    var longId = GetJsonString(el, "longId");
+                    items.Add(new LhdnRecentDocumentItem
+                    {
+                        Uuid = uuid,
+                        SubmissionUid = GetJsonString(el, "submissionUID") ?? GetJsonString(el, "submissionUid"),
+                        LongId = longId,
+                        InternalId = GetJsonString(el, "internalId"),
+                        TypeName = GetJsonString(el, "typeName"),
+                        TypeVersionName = GetJsonString(el, "typeVersionName"),
+                        IssuerTin = GetJsonString(el, "issuerTin"),
+                        IssuerName = GetJsonString(el, "issuerName"),
+                        ReceiverId = GetJsonString(el, "receiverId"),
+                        ReceiverName = GetJsonString(el, "receiverName"),
+                        DateTimeIssued = GetJsonDateTime(el, "dateTimeIssued"),
+                        DateTimeReceived = GetJsonDateTime(el, "dateTimeReceived"),
+                        DateTimeValidated = GetJsonDateTime(el, "dateTimeValidated"),
+                        TotalExcludingTax = GetJsonDecimal(el, "totalExcludingTax"),
+                        TotalDiscount = GetJsonDecimal(el, "totalDiscount"),
+                        TotalNetAmount = GetJsonDecimal(el, "totalNetAmount"),
+                        TotalPayableAmount = GetJsonDecimal(el, "totalPayableAmount") ?? GetJsonDecimal(el, "total"),
+                        Status = GetJsonString(el, "status"),
+                        Direction = GetJsonString(el, "direction"),
+                        DocumentStatusReason = GetJsonString(el, "documentStatusReason"),
+                        QrCodeUrl = !string.IsNullOrWhiteSpace(uuid) && !string.IsNullOrWhiteSpace(longId)
+                            ? $"{shareBase}/{uuid}/share/{longId}"
+                            : null
+                    });
+                }
+            }
+
+            if (totalCount == 0) totalCount = items.Count;
+
+            return new LhdnRecentDocumentsResponse
+            {
+                IsSuccess = true,
+                StatusCode = (int)response.StatusCode,
+                TotalCount = totalCount,
+                Documents = items,
+                RawJson = rawJson
+            };
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "LHDN GetRecentDocuments exception");
+            return new LhdnRecentDocumentsResponse
+            {
+                IsSuccess = false,
+                StatusCode = 500,
+                ErrorMessage = $"API request failed: {ex.Message}"
+            };
+        }
+    }
+
+    private static string? GetJsonString(JsonElement el, string propName) =>
+        el.TryGetProperty(propName, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
+
+    private static DateTime? GetJsonDateTime(JsonElement el, string propName) =>
+        el.TryGetProperty(propName, out var p) && p.ValueKind == JsonValueKind.String && DateTime.TryParse(p.GetString(), out var dt) ? dt : null;
+
+    private static decimal? GetJsonDecimal(JsonElement el, string propName) =>
+        el.TryGetProperty(propName, out var p) && p.ValueKind == JsonValueKind.Number && p.TryGetDecimal(out var d) ? d : null;
 }
