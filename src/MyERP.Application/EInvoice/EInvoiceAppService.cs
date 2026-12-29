@@ -1204,6 +1204,57 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         };
     }
 
+    [Authorize(MyERPPermissions.EInvoice.Default)]
+    public async Task<LhdnDocumentDetailsDto> GetDocumentDetailsAsync(string documentUuid)
+    {
+        if (string.IsNullOrWhiteSpace(documentUuid))
+        {
+            return new LhdnDocumentDetailsDto { IsSuccess = false, ErrorMessage = "LHDN document UUID is required." };
+        }
+
+        var lhdnApiClient = LazyServiceProvider?.LazyGetService<ILhdnApiClient>();
+        if (lhdnApiClient == null)
+        {
+            return new LhdnDocumentDetailsDto { IsSuccess = false, ErrorMessage = "LHDN API client is not configured." };
+        }
+
+        var environment = TaxpayerValidationService.ParseEnvironment(await _settingProvider.GetOrNullAsync("EInvoice.Environment"));
+        var accessToken = await ResolveAccessTokenAsync(environment);
+        var trimmedUuid = documentUuid.Trim();
+
+        var response = await lhdnApiClient.GetDocumentDetailsAsync(accessToken, trimmedUuid, environment);
+        if (!response.IsSuccess && response.StatusCode is 401 or 500)
+        {
+            var refreshedToken = await ForceRefreshAccessTokenAsync(environment);
+            if (!string.IsNullOrWhiteSpace(refreshedToken))
+            {
+                response = await lhdnApiClient.GetDocumentDetailsAsync(refreshedToken, trimmedUuid, environment);
+            }
+        }
+
+        return new LhdnDocumentDetailsDto
+        {
+            IsSuccess = response.IsSuccess,
+            Uuid = response.Uuid,
+            SubmissionUid = response.SubmissionUid,
+            LongId = response.LongId,
+            InternalId = response.InternalId,
+            Status = response.Status,
+            DocumentStatusReason = response.DocumentStatusReason,
+            DateTimeIssued = response.DateTimeIssued,
+            DateTimeValidated = response.DateTimeValidated,
+            QrCodeUrl = response.QrCodeUrl,
+            ValidationSteps = response.ValidationSteps.Select(s => new LhdnValidationStepDto
+            {
+                Name = s.Name,
+                Status = s.Status,
+                ErrorMessage = s.ErrorMessage,
+            }).ToList(),
+            RawJson = response.RawJson,
+            ErrorMessage = response.ErrorMessage,
+        };
+    }
+
     public async Task<PagedResultDto<EInvoiceSubmissionDto>> GetListAsync(GetEInvoiceSubmissionListDto input)
     {
         var query = await _submissionRepository.GetQueryableAsync();

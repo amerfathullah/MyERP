@@ -8399,6 +8399,8 @@
     "SelectAdvance": "Select Advance",
     "NetReimbursable": "Net Reimbursable",
     "LogPartialRun": "Log Partial Run",
-    "LhdnConsolidationSevenDayNotice": "LHDN requires consolidated B2C e-Invoices (classification 004, buyer TIN EI00000000010) to be submitted within the first 7 calendar days of the following month. Items above RM 10,000 are automatically split for individual submission."
+    "LhdnConsolidationSevenDayNotice": "LHDN requires consolidated B2C e-Invoices (classification 004, buyer TIN EI00000000010) to be submitted within the first 7 calendar days of the following month. Items above RM 10,000 are automatically split for individual submission.",
+    "ValidationSteps": "LHDN Validation Steps",
+    "FetchValidationSteps": "Fetch Validation Steps"
   }
 }

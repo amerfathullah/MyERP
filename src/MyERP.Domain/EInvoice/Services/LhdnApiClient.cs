@@ -825,4 +825,113 @@ public class LhdnApiClient : ILhdnApiClient, ITransientDependency
             };
         }
     }
+
+    public async Task<LhdnDocumentDetailsResponse> GetDocumentDetailsAsync(
+        string accessToken,
+        string documentUuid,
+        LhdnEnvironment environment)
+    {
+        if (string.IsNullOrWhiteSpace(documentUuid))
+        {
+            return new LhdnDocumentDetailsResponse
+            {
+                IsSuccess = false,
+                StatusCode = 400,
+                ErrorMessage = "Document UUID is required."
+            };
+        }
+
+        var url = $"{GetBaseUrl(environment)}/api/v1.0/documents/{Uri.EscapeDataString(documentUuid.Trim())}/details";
+        var client = _httpClientFactory.CreateClient(LhdnApiOptions.HttpClientName);
+        var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+
+        try
+        {
+            var response = await client.SendAsync(request);
+            var rawJson = await response.Content.ReadAsStringAsync();
+
+            if (!response.IsSuccessStatusCode)
+            {
+                return new LhdnDocumentDetailsResponse
+                {
+                    IsSuccess = false,
+                    StatusCode = (int)response.StatusCode,
+                    RawJson = rawJson,
+                    ErrorMessage = string.IsNullOrWhiteSpace(rawJson)
+                        ? $"LHDN document details request failed ({(int)response.StatusCode})."
+                        : rawJson.Trim()
+                };
+            }
+
+            using var doc = JsonDocument.Parse(rawJson);
+            var root = doc.RootElement;
+            var uuid = GetJsonString(root, "uuid") ?? documentUuid.Trim();
+            var longId = GetJsonString(root, "longId");
+            var steps = new List<LhdnValidationStepItem>();
+
+            if (root.TryGetProperty("validationResults", out var vr)
+                && vr.ValueKind == JsonValueKind.Object
+                && vr.TryGetProperty("validationSteps", out var stepsArr)
+                && stepsArr.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var step in stepsArr.EnumerateArray())
+                {
+                    string? errMsg = null;
+                    if (step.TryGetProperty("error", out var err) && err.ValueKind == JsonValueKind.Object)
+                    {
+                        var msgs = new List<string>();
+                        if (err.TryGetProperty("innerError", out var inner) && inner.ValueKind == JsonValueKind.Array)
+                        {
+                            foreach (var ie in inner.EnumerateArray())
+                            {
+                                var im = GetJsonString(ie, "message");
+                                if (!string.IsNullOrWhiteSpace(im)) msgs.Add(im!);
+                            }
+                        }
+                        if (msgs.Count == 0)
+                        {
+                            var m = GetJsonString(err, "message");
+                            if (!string.IsNullOrWhiteSpace(m)) msgs.Add(m!);
+                        }
+                        if (msgs.Count > 0) errMsg = string.Join("; ", msgs.Distinct());
+                    }
+
+                    steps.Add(new LhdnValidationStepItem
+                    {
+                        Name = GetJsonString(step, "name"),
+                        Status = GetJsonString(step, "status"),
+                        ErrorMessage = errMsg,
+                    });
+                }
+            }
+
+            return new LhdnDocumentDetailsResponse
+            {
+                IsSuccess = true,
+                StatusCode = (int)response.StatusCode,
+                Uuid = uuid,
+                SubmissionUid = GetJsonString(root, "submissionUID") ?? GetJsonString(root, "submissionUid"),
+                LongId = longId,
+                InternalId = GetJsonString(root, "internalId"),
+                Status = GetJsonString(root, "status"),
+                DocumentStatusReason = GetJsonString(root, "documentStatusReason"),
+                DateTimeIssued = GetJsonDateTime(root, "dateTimeIssued"),
+                DateTimeValidated = GetJsonDateTime(root, "dateTimeValidated"),
+                QrCodeUrl = BuildQrVerificationUrl(environment, uuid, longId),
+                ValidationSteps = steps,
+                RawJson = rawJson,
+            };
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "LHDN GetDocumentDetails exception for {Uuid}", documentUuid);
+            return new LhdnDocumentDetailsResponse
+            {
+                IsSuccess = false,
+                StatusCode = 500,
+                ErrorMessage = $"API request failed: {ex.Message}"
+            };
+        }
+    }
 }

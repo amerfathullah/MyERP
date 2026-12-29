@@ -49,6 +49,9 @@ public interface ILhdnApiClient
 
     /// <summary>Fetch the raw LHDN-validated document (UBL XML/JSON) by UUID.</summary>
     Task<LhdnDocumentRawResponse> GetDocumentRawAsync(string accessToken, string documentUuid, LhdnEnvironment environment);
+
+    /// <summary>Fetch LHDN document metadata and per-step validation results by UUID.</summary>
+    Task<LhdnDocumentDetailsResponse> GetDocumentDetailsAsync(string accessToken, string documentUuid, LhdnEnvironment environment);
 }
 
 public class LhdnSubmissionResponse
@@ -165,5 +168,30 @@ public class LhdnDocumentRawResponse
     public string? Status { get; set; }
     public string? Document { get; set; }
     public string? RawJson { get; set; }
+    public string? ErrorMessage { get; set; }
+}
+
+public class LhdnDocumentDetailsResponse
+{
+    public bool IsSuccess { get; set; }
+    public int StatusCode { get; set; }
+    public string? Uuid { get; set; }
+    public string? SubmissionUid { get; set; }
+    public string? LongId { get; set; }
+    public string? InternalId { get; set; }
+    public string? Status { get; set; }
+    public string? DocumentStatusReason { get; set; }
+    public DateTime? DateTimeIssued { get; set; }
+    public DateTime? DateTimeValidated { get; set; }
+    public string? QrCodeUrl { get; set; }
+    public List<LhdnValidationStepItem> ValidationSteps { get; set; } = new();
+    public string? RawJson { get; set; }
+    public string? ErrorMessage { get; set; }
+}
+
+public class LhdnValidationStepItem
+{
+    public string? Name { get; set; }
+    public string? Status { get; set; }
     public string? ErrorMessage { get; set; }
 }

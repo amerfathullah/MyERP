@@ -12,6 +12,7 @@ using MyERP.Permissions;
 using MyERP.Sales;
 using MyERP.Sales.Entities;
 using MyERP.Settings;
+using MyERP.Shared;
 using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Application.Services;
@@ -53,9 +54,34 @@ public class ProformaInvoiceAppService : ApplicationService, IProformaInvoiceApp
         return await MapToDtoAsync(entity);
     }
 
-    public async Task<PagedResultDto<ProformaInvoiceDto>> GetListAsync(PagedAndSortedResultRequestDto input)
+    public async Task<PagedResultDto<ProformaInvoiceDto>> GetListAsync(CompanyFilteredPagedRequestDto input)
     {
         var queryable = await _repository.GetQueryableAsync();
+
+        if (input.CompanyId.HasValue)
+            queryable = queryable.Where(x => x.CompanyId == input.CompanyId.Value);
+
+        if (!string.IsNullOrWhiteSpace(input.Status) && Enum.TryParse<ProformaInvoiceStatus>(input.Status, ignoreCase: true, out var status))
+            queryable = queryable.Where(x => x.Status == status);
+
+        if (input.FromDate.HasValue)
+            queryable = queryable.Where(x => x.ProformaDate >= input.FromDate.Value.Date);
+
+        if (input.ToDate.HasValue)
+            queryable = queryable.Where(x => x.ProformaDate < input.ToDate.Value.Date.AddDays(1));
+
+        if (!string.IsNullOrWhiteSpace(input.Filter))
+        {
+            var term = input.Filter.Trim().ToLower();
+            var matchingCustomerIds = (await _customerRepository.GetQueryableAsync())
+                .Where(c => c.Name.ToLower().Contains(term))
+                .Select(c => c.Id)
+                .ToList();
+            queryable = queryable.Where(x =>
+                x.ProformaNumber.ToLower().Contains(term)
+                || matchingCustomerIds.Contains(x.CustomerId));
+        }
+
         var totalCount = queryable.Count();
         var items = queryable
             .OrderByDescending(x => x.ProformaDate)

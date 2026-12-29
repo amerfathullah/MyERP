@@ -316,6 +316,28 @@ export interface SearchLhdnDocumentsDto {
   pageSize?: number;
 }
 
+export interface LhdnValidationStepDto {
+  name?: string | null;
+  status?: string | null;
+  errorMessage?: string | null;
+}
+
+export interface LhdnDocumentDetailsDto {
+  isSuccess?: boolean;
+  uuid?: string | null;
+  submissionUid?: string | null;
+  longId?: string | null;
+  internalId?: string | null;
+  status?: string | null;
+  documentStatusReason?: string | null;
+  dateTimeIssued?: string | null;
+  dateTimeValidated?: string | null;
+  qrCodeUrl?: string | null;
+  validationSteps?: LhdnValidationStepDto[];
+  rawJson?: string | null;
+  errorMessage?: string | null;
+}
+
 export interface SubmitEInvoiceDto {
   companyId: string;
   sourceDocumentType: string;

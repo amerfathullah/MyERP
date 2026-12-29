@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using MyERP.Assets.Entities;
 using MyERP.Core;
 using MyERP.Permissions;
+using MyERP.Shared;
 using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Application.Services;
@@ -47,9 +48,31 @@ public class AssetMovementAppService : ApplicationService, IAssetMovementAppServ
         return location?.LocationName ?? fallback;
     }
 
-    public async Task<PagedResultDto<AssetMovementDto>> GetListAsync(PagedAndSortedResultRequestDto input)
+    public async Task<PagedResultDto<AssetMovementDto>> GetListAsync(CompanyFilteredPagedRequestDto input)
     {
         var query = await _repository.WithDetailsAsync(m => m.Items);
+
+        if (input.CompanyId.HasValue)
+            query = query.Where(m => m.CompanyId == input.CompanyId.Value);
+
+        if (!string.IsNullOrWhiteSpace(input.Status) && Enum.TryParse<Core.DocumentStatus>(input.Status, ignoreCase: true, out var status))
+            query = query.Where(m => m.Status == status);
+
+        if (input.FromDate.HasValue)
+            query = query.Where(m => m.TransactionDate >= input.FromDate.Value.Date);
+
+        if (input.ToDate.HasValue)
+            query = query.Where(m => m.TransactionDate < input.ToDate.Value.Date.AddDays(1));
+
+        if (!string.IsNullOrWhiteSpace(input.Filter))
+        {
+            var term = input.Filter.Trim().ToLower();
+            query = query.Where(m =>
+                m.MovementNumber.ToLower().Contains(term)
+                || (m.SourceLocation != null && m.SourceLocation.ToLower().Contains(term))
+                || (m.TargetLocation != null && m.TargetLocation.ToLower().Contains(term)));
+        }
+
         var totalCount = await AsyncExecuter.CountAsync(query);
         var items = await AsyncExecuter.ToListAsync(
             query.OrderByDescending(m => m.TransactionDate)

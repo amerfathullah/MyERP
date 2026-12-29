@@ -361,4 +361,37 @@ describe('EInvoiceListComponent', () => {
     expect(serviceMock.getRecentDocuments).not.toHaveBeenCalled();
     expect(comp.portalDocs().map(d => d.uuid)).toEqual(['UUID-HIST-1']);
   });
+
+  it('fetches LHDN per-step validation details inside submission detail modal', () => {
+    const serviceMock = {
+      getList: vi.fn().mockReturnValue(of({ items: [], totalCount: 0 })),
+      getDocumentDetails: vi.fn().mockReturnValue(of({
+        isSuccess: true,
+        uuid: 'UUID-ERR-1',
+        status: 'Invalid',
+        documentStatusReason: 'Taxpayer check failed',
+        validationSteps: [
+          { name: 'Structure Validator', status: 'Valid', errorMessage: null },
+          { name: 'Taxpayer Validator', status: 'Invalid', errorMessage: 'Invalid TIN' },
+        ],
+      })),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: EInvoiceService, useValue: serviceMock },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new EInvoiceListComponent());
+    comp.openDetailModal({ id: 'sub-1', documentUuid: 'UUID-ERR-1', status: 'Invalid' } as any);
+    comp.loadValidationDetails('UUID-ERR-1');
+
+    expect(serviceMock.getDocumentDetails).toHaveBeenCalledWith('UUID-ERR-1');
+    expect(comp.detailValidationSteps()).toHaveLength(2);
+    expect(comp.detailValidationSteps()[1].errorMessage).toBe('Invalid TIN');
+    expect(comp.detailTarget()?.reason).toBe('Taxpayer check failed');
+    expect(comp.loadingDetails()).toBe(false);
+  });
 });

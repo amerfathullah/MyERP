@@ -342,3 +342,27 @@ public class SearchLhdnDocumentsDto
     public int PageNo { get; set; } = 1;
     public int PageSize { get; set; } = 20;
 }
+
+public class LhdnValidationStepDto
+{
+    public string? Name { get; set; }
+    public string? Status { get; set; }
+    public string? ErrorMessage { get; set; }
+}
+
+public class LhdnDocumentDetailsDto
+{
+    public bool IsSuccess { get; set; }
+    public string? Uuid { get; set; }
+    public string? SubmissionUid { get; set; }
+    public string? LongId { get; set; }
+    public string? InternalId { get; set; }
+    public string? Status { get; set; }
+    public string? DocumentStatusReason { get; set; }
+    public DateTime? DateTimeIssued { get; set; }
+    public DateTime? DateTimeValidated { get; set; }
+    public string? QrCodeUrl { get; set; }
+    public List<LhdnValidationStepDto> ValidationSteps { get; set; } = new();
+    public string? RawJson { get; set; }
+    public string? ErrorMessage { get; set; }
+}

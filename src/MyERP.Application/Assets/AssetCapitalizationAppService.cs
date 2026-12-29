@@ -6,6 +6,7 @@ using MyERP.Accounting.DomainServices;
 using MyERP.Assets.DomainServices;
 using MyERP.Assets.Entities;
 using MyERP.Permissions;
+using MyERP.Shared;
 using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Application.Services;
@@ -39,9 +40,30 @@ public class AssetCapitalizationAppService : ApplicationService, IAssetCapitaliz
         _postingOrchestrator = postingOrchestrator;
     }
 
-    public async Task<PagedResultDto<AssetCapitalizationDto>> GetListAsync(PagedAndSortedResultRequestDto input)
+    public async Task<PagedResultDto<AssetCapitalizationDto>> GetListAsync(CompanyFilteredPagedRequestDto input)
     {
         var query = await _repository.GetQueryableAsync();
+
+        if (input.CompanyId.HasValue)
+            query = query.Where(x => x.CompanyId == input.CompanyId.Value);
+
+        if (!string.IsNullOrWhiteSpace(input.Status) && Enum.TryParse<AssetCapitalizationStatus>(input.Status, ignoreCase: true, out var status))
+            query = query.Where(x => x.Status == status);
+
+        if (input.FromDate.HasValue)
+            query = query.Where(x => x.PostingDate >= input.FromDate.Value.Date);
+
+        if (input.ToDate.HasValue)
+            query = query.Where(x => x.PostingDate < input.ToDate.Value.Date.AddDays(1));
+
+        if (!string.IsNullOrWhiteSpace(input.Filter))
+        {
+            var term = input.Filter.Trim().ToLower();
+            query = query.Where(x =>
+                x.CapitalizationNumber.ToLower().Contains(term)
+                || (x.TargetAssetName != null && x.TargetAssetName.ToLower().Contains(term)));
+        }
+
         var totalCount = await AsyncExecuter.CountAsync(query);
         var items = await AsyncExecuter.ToListAsync(
             query.OrderByDescending(x => x.PostingDate)

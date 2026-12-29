@@ -17,6 +17,7 @@ public interface IEInvoiceAppService : IApplicationService
     Task<LhdnRecentDocumentsResultDto> GetRecentDocumentsAsync(GetRecentLhdnDocumentsDto input);
     Task<LhdnRecentDocumentsResultDto> SearchDocumentsAsync(SearchLhdnDocumentsDto input);
     Task<LhdnDocumentRawDto> GetDocumentRawAsync(string documentUuid);
+    Task<LhdnDocumentDetailsDto> GetDocumentDetailsAsync(string documentUuid);
     Task<PagedResultDto<EInvoiceSubmissionDto>> GetListAsync(GetEInvoiceSubmissionListDto input);
     Task<EInvoiceSubmissionDto> SubmitConsolidatedAsync(SubmitEInvoiceDto input);
     Task<List<Guid>> ConsolidateInvoicesAsync(ConsolidateInvoicesDto input);

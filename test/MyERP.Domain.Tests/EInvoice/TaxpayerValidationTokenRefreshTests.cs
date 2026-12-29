@@ -381,6 +381,48 @@ public class TaxpayerValidationTokenRefreshTests
         handler.LastRequestUri.ShouldContain("submissionDateFrom=2026-01-01");
     }
 
+    [Fact]
+    public async Task LhdnApiClient_GetDocumentDetailsAsync_ParsesValidationStepsAndInnerErrors()
+    {
+        var body = """
+        {
+          "uuid": "UUID-DET-1",
+          "submissionUID": "SUB-DET-1",
+          "longId": "LONG-DET-1",
+          "internalId": "SI-2026-0099",
+          "status": "Invalid",
+          "validationResults": {
+            "validationSteps": [
+              { "name": "Structure Validator", "status": "Valid" },
+              {
+                "name": "Taxpayer Validator",
+                "status": "Invalid",
+                "error": {
+                  "message": "Invalid taxpayer",
+                  "innerError": [{ "message": "Buyer TIN C999 does not exist" }]
+                }
+              }
+            ]
+          }
+        }
+        """;
+        var handler = new StubHttpMessageHandler(System.Net.HttpStatusCode.OK, body);
+        var factory = Substitute.For<System.Net.Http.IHttpClientFactory>();
+        factory.CreateClient("LhdnApi").Returns(new System.Net.Http.HttpClient(handler));
+        var client = new LhdnApiClient(factory, Substitute.For<Microsoft.Extensions.Logging.ILogger<LhdnApiClient>>());
+
+        var res = await client.GetDocumentDetailsAsync("tok", "UUID-DET-1", LhdnEnvironment.Sandbox);
+
+        res.IsSuccess.ShouldBeTrue();
+        res.Status.ShouldBe("Invalid");
+        res.ValidationSteps.Count.ShouldBe(2);
+        res.ValidationSteps[0].Name.ShouldBe("Structure Validator");
+        res.ValidationSteps[0].Status.ShouldBe("Valid");
+        res.ValidationSteps[1].Status.ShouldBe("Invalid");
+        res.ValidationSteps[1].ErrorMessage.ShouldBe("Buyer TIN C999 does not exist");
+        handler.LastRequestUri.ShouldContain("/api/v1.0/documents/UUID-DET-1/details");
+    }
+
     private sealed class StubHttpMessageHandler : System.Net.Http.HttpMessageHandler
     {
         private readonly System.Net.HttpStatusCode _status;

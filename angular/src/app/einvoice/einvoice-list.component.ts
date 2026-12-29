@@ -10,7 +10,7 @@ import { EInvoiceService } from '../proxy/einvoice/einvoice.service';
 import { PaginationComponent, type PageEvent } from '../shared/components/pagination/pagination.component';
 import { CompanyContextService } from '../shared/services/company-context.service';
 import { LhdnStatusBadgeComponent } from '../shared/components/lhdn-status-badge/lhdn-status-badge.component';
-import type { EInvoiceSubmissionDto, LhdnRecentDocumentDto } from '../proxy/einvoice/models';
+import type { EInvoiceSubmissionDto, LhdnRecentDocumentDto, LhdnValidationStepDto } from '../proxy/einvoice/models';
 import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
 
 @Component({
@@ -421,6 +421,42 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
                     <strong>{{ '::Reason' | abpLocalization }}:</strong> {{ detail.reason }}
                   </div>
                 }
+                @if (detail.documentUuid) {
+                  <div class="mb-3">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                      <label class="form-label fw-semibold mb-0">{{ '::ValidationSteps' | abpLocalization }}</label>
+                      <button type="button" class="btn btn-outline-primary btn-sm"
+                        [disabled]="loadingDetails()" (click)="loadValidationDetails(detail.documentUuid!)">
+                        <i class="fa me-1" [class]="loadingDetails() ? 'fa-spinner fa-spin' : 'fa-list-check'"></i>
+                        {{ '::FetchValidationSteps' | abpLocalization }}
+                      </button>
+                    </div>
+                    @if (detailValidationSteps().length > 0) {
+                      <div class="table-responsive">
+                        <table class="table table-sm table-bordered mb-0">
+                          <thead class="table-light"><tr>
+                            <th>{{ '::Name' | abpLocalization }}</th>
+                            <th>{{ '::Status' | abpLocalization }}</th>
+                            <th>{{ '::Reason' | abpLocalization }}</th>
+                          </tr></thead>
+                          <tbody>
+                            @for (step of detailValidationSteps(); track $index) {
+                              <tr>
+                                <td>{{ step.name || '—' }}</td>
+                                <td>
+                                  <span class="badge" [class]="step.status === 'Valid' ? 'bg-success' : 'bg-danger'">
+                                    {{ step.status || '—' }}
+                                  </span>
+                                </td>
+                                <td class="text-danger">{{ step.errorMessage || '—' }}</td>
+                              </tr>
+                            }
+                          </tbody>
+                        </table>
+                      </div>
+                    }
+                  </div>
+                }
                 @if (detail.rawResponse) {
                   <label class="form-label fw-semibold">{{ '::RawResponse' | abpLocalization }}</label>
                   <pre class="bg-body-tertiary p-2 rounded border mb-0" style="max-height: 260px; overflow: auto; white-space: pre-wrap;">{{ formatRawResponse(detail.rawResponse) }}</pre>
@@ -467,6 +503,8 @@ export class EInvoiceListComponent implements OnInit {
   rejectReason = signal('');
   isRejecting = signal(false);
   detailTarget = signal<EInvoiceSubmissionDto | null>(null);
+  detailValidationSteps = signal<LhdnValidationStepDto[]>([]);
+  loadingDetails = signal(false);
   refreshingId = signal<string | null>(null);
   currentPage = 0;
   pageSize = 50;
@@ -547,11 +585,42 @@ export class EInvoiceListComponent implements OnInit {
   }
 
   openDetailModal(inv: EInvoiceSubmissionDto): void {
+    this.detailValidationSteps.set([]);
     this.detailTarget.set(inv);
   }
 
   closeDetailModal(): void {
     this.detailTarget.set(null);
+    this.detailValidationSteps.set([]);
+  }
+
+  loadValidationDetails(documentUuid: string): void {
+    if (!documentUuid || this.loadingDetails() || typeof this.service.getDocumentDetails !== 'function') return;
+    this.loadingDetails.set(true);
+    this.service.getDocumentDetails(documentUuid).subscribe({
+      next: res => {
+        this.loadingDetails.set(false);
+        if (res.isSuccess === false) {
+          this.toaster.error(res.errorMessage || this.l.instant('::OperationFailed'));
+          return;
+        }
+        this.detailValidationSteps.set(res.validationSteps ?? []);
+        const current = this.detailTarget();
+        if (current) {
+          this.detailTarget.set({
+            ...current,
+            status: res.status ?? current.status,
+            longId: res.longId ?? current.longId,
+            qrCodeUrl: res.qrCodeUrl ?? current.qrCodeUrl,
+            reason: res.documentStatusReason ?? current.reason,
+          });
+        }
+      },
+      error: (err: any) => {
+        this.loadingDetails.set(false);
+        this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::OperationFailed')));
+      },
+    });
   }
 
   formatRawResponse(raw: string): string {
