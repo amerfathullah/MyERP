@@ -144,7 +144,7 @@ public class InterCompanyTransactionService : DomainService
             tenantId);
 
         pi.DueDate = si.DueDate;
-        pi.CurrencyCode = sourceCompany.CurrencyCode; // Must be source company currency
+        pi.CurrencyCode = !string.IsNullOrWhiteSpace(si.CurrencyCode) ? si.CurrencyCode : sourceCompany.CurrencyCode;
         pi.InterCompanyInvoiceId = si.Id;
         pi.PriceListId = si.PriceListId;
 
@@ -259,10 +259,11 @@ public class InterCompanyTransactionService : DomainService
             targetCompanyId,
             matchingCustomer.Id,
             siNumber,
-            pi.IssueDate);
+            pi.IssueDate,
+            tenantId);
 
         si.DueDate = pi.DueDate;
-        si.CurrencyCode = sourceCompany.CurrencyCode;
+        si.CurrencyCode = !string.IsNullOrWhiteSpace(pi.CurrencyCode) ? pi.CurrencyCode : sourceCompany.CurrencyCode;
         si.InterCompanyPurchaseInvoiceId = pi.Id;
         si.PriceListId = pi.PriceListId;
 
@@ -1240,6 +1241,30 @@ public class InterCompanyTransactionService : DomainService
         }
 
         return action;
+    }
+
+    /// <summary>
+    /// Enforces ERPNext internal-transfer invariants (<c>accounts/services/internal_transfer.py</c>):
+    /// same-company internal transfers must use company default currency and cannot include Product Bundles.
+    /// </summary>
+    public static void ValidateInternalTransferGuards(
+        string? documentCurrency,
+        string? companyCurrency,
+        bool hasProductBundle)
+    {
+        if (!string.IsNullOrWhiteSpace(documentCurrency)
+            && !string.IsNullOrWhiteSpace(companyCurrency)
+            && !string.Equals(documentCurrency, companyCurrency, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Internal transfer currency ({documentCurrency}) must match company default currency ({companyCurrency}).");
+        }
+
+        if (hasProductBundle)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Product Bundles are not allowed in internal transfer transactions.");
+        }
     }
 }
 

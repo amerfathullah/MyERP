@@ -1512,6 +1512,15 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
             var isInternalCustomer = customerEntity?.RepresentsCompanyId.HasValue ?? false;
             var isInternalTransfer = isInternalCustomer && customerEntity!.RepresentsCompanyId == invoice.CompanyId;
 
+            if (isInternalTransfer)
+            {
+                var transferCompany = await _companyRepository.FindAsync(invoice.CompanyId);
+                Core.DomainServices.InterCompanyTransactionService.ValidateInternalTransferGuards(
+                    invoice.CurrencyCode,
+                    transferCompany?.CurrencyCode,
+                    invoice.Items.Any(i => i.ProductBundleId.HasValue));
+            }
+
             // Selling price validation: per ERPNext validate_selling_price (commits ed42be1c15 & 8cd5a12107):
             // Skip return invoices and internal transfers; keep last purchase rate check for inter-company sales
             // while skipping warehouse valuation rate; check both for external customers.
@@ -2200,7 +2209,10 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
             }
 
             // Inter-Company: create corresponding PI in target company if customer represents another company
-            if (customer.RepresentsCompanyId.HasValue && customer.RepresentsCompanyId.Value != invoice.CompanyId)
+            // and this SI was not itself created from a counterpart PI.
+            if (customer.RepresentsCompanyId.HasValue
+                && customer.RepresentsCompanyId.Value != invoice.CompanyId
+                && !invoice.InterCompanyPurchaseInvoiceId.HasValue)
             {
                 var interCompanyService = LazyServiceProvider.LazyGetRequiredService<Core.DomainServices.InterCompanyTransactionService>();
                 await interCompanyService.CreatePurchaseInvoiceFromSalesInvoiceAsync(
@@ -2584,24 +2596,57 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
         await _activityLog.LogCancelledAsync("SalesInvoice", invoice.Id, invoice.CompanyId,
             invoice.InvoiceNumber, "Posted", invoice.TenantId);
 
-        // Inter-company cancellation cascade: cancelling this SI also cancels the Purchase
-        // Invoice it created in the target company. Status-guarded so cascading from either
-        // side converges instead of recursing (this SI is already Cancelled by the time the
-        // linked PI's own cascade would look back at it). Only the reversal steps that apply
-        // to an inter-company-created PI run here (no PO/PR-linked items, no UpdateStock) —
-        // matches PurchaseInvoiceAppService.CancelAsync's own steps for that shape of document.
+        // Inter-company cancellation cascade & unlink (ERPNext PR #71902):
+        // cancelling this SI also cancels an unpaid Submitted/Posted linked PI (reversing PLE, GL, FX JEs,
+        // and stock if UpdateStock) and clears stale back-references on already-cancelled counterparts.
         if (invoice.InterCompanyPurchaseInvoiceId.HasValue)
         {
             var piRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Purchasing.Entities.PurchaseInvoice, Guid>>();
             var linkedPi = await piRepo.FindAsync(invoice.InterCompanyPurchaseInvoiceId.Value);
-            if (linkedPi != null && linkedPi.Status == Core.DocumentStatus.Posted && linkedPi.AmountPaid <= 0)
+            if (linkedPi != null)
             {
-                linkedPi.Cancel();
-                await _postingOrchestrator.ReversePleForDocumentAsync("PurchaseInvoice", linkedPi.Id);
-                await _postingOrchestrator.ReverseGlForDocumentAsync("PurchaseInvoice", linkedPi.Id);
-                await piRepo.UpdateAsync(linkedPi, autoSave: true);
-                await _activityLog.LogCancelledAsync("PurchaseInvoice", linkedPi.Id, linkedPi.CompanyId,
-                    linkedPi.InvoiceNumber, "Posted", linkedPi.TenantId);
+                var unlinkPlan = Core.DomainServices.InterCompanyTransactionService.ResolveInterCompanyUnlinkOnCancel(
+                    invoice.Id,
+                    invoice.InterCompanyPurchaseInvoiceId,
+                    linkedPi.InterCompanyInvoiceId,
+                    hasCancelledCounterpartPointingToThis: linkedPi.Status == Core.DocumentStatus.Cancelled
+                        && linkedPi.InterCompanyInvoiceId == invoice.Id);
+
+                if (linkedPi.Status is Core.DocumentStatus.Submitted or Core.DocumentStatus.Posted && linkedPi.AmountPaid <= 0)
+                {
+                    var prevStatus = linkedPi.Status;
+                    linkedPi.Cancel();
+                    if (prevStatus == Core.DocumentStatus.Posted)
+                    {
+                        await _postingOrchestrator.ReversePleForDocumentAsync("PurchaseInvoice", linkedPi.Id);
+                        await _postingOrchestrator.ReverseGlForDocumentAsync("PurchaseInvoice", linkedPi.Id);
+                        await _postingOrchestrator.ReverseExchangeGainLossJournalEntriesAsync("PurchaseInvoice", linkedPi.Id);
+                        await deferredAccounting.ReverseRecognitionAsync(
+                            Accounting.DomainServices.DeferredAccountingService.ExpenseReferenceType, linkedPi.Id);
+                    }
+                    if (linkedPi.UpdateStock)
+                    {
+                        var sleRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Inventory.Entities.StockLedgerEntry, Guid>>();
+                        var linkedSles = await sleRepo.GetListAsync(s => s.VoucherType == "PurchaseInvoice" && s.VoucherId == linkedPi.Id && !s.IsCancelled);
+                        foreach (var sle in linkedSles)
+                        {
+                            var revRate = sle.QuantityChange != 0m ? Math.Abs(sle.StockValueDifference / sle.QuantityChange) : sle.ValuationRate;
+                            var revSle = await _valuationService.CreateLedgerEntryAsync(
+                                linkedPi.CompanyId, sle.ItemId, sle.WarehouseId, linkedPi.IssueDate,
+                                -sle.QuantityChange, revRate, voucherType: "PurchaseInvoice", voucherId: linkedPi.Id, tenantId: linkedPi.TenantId);
+                            await _binService.ApplyStockMovementAsync(
+                                sle.ItemId, sle.WarehouseId, -sle.QuantityChange, revSle.StockValueDifference, linkedPi.TenantId);
+                        }
+                    }
+                    await piRepo.UpdateAsync(linkedPi, autoSave: true);
+                    await _activityLog.LogCancelledAsync("PurchaseInvoice", linkedPi.Id, linkedPi.CompanyId,
+                        linkedPi.InvoiceNumber, prevStatus.ToString(), linkedPi.TenantId);
+                }
+                else if (unlinkPlan.ClearReferenceOnCancelledCounterparts)
+                {
+                    linkedPi.InterCompanyInvoiceId = null;
+                    await piRepo.UpdateAsync(linkedPi, autoSave: true);
+                }
             }
         }
 

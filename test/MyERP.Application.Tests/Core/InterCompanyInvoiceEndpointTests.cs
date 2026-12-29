@@ -298,4 +298,66 @@ public abstract class InterCompanyInvoiceEndpointTests<TStartupModule> : MyERPAp
             overEx.Code.ShouldBe(MyERPDomainErrorCodes.OverBilling);
         });
     }
+
+    [Fact]
+    public async Task InterCompany_SubmitAutoCreatedCounterpart_SucceedsInBothDirections_AndSameCompanyInternalTransferDoesNotCrash()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
+            var customerRepo = GetRequiredService<IRepository<Customer, Guid>>();
+            var supplierRepo = GetRequiredService<IRepository<Supplier, Guid>>();
+            var itemRepo = GetRequiredService<IRepository<Item, Guid>>();
+            var siRepo = GetRequiredService<IRepository<SalesInvoice, Guid>>();
+            var piRepo = GetRequiredService<IRepository<PurchaseInvoice, Guid>>();
+            var siAppService = GetRequiredService<ISalesInvoiceAppService>();
+            var piAppService = GetRequiredService<IPurchaseInvoiceAppService>();
+
+            var seller = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "IC Flow Seller Co") { CurrencyCode = "MYR" }, autoSave: true);
+            var buyer = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "IC Flow Buyer Co") { CurrencyCode = "MYR" }, autoSave: true);
+
+            var sellerCustomer = await customerRepo.InsertAsync(
+                new Customer(Guid.NewGuid(), seller.Id, "Buyer IC Customer") { RepresentsCompanyId = buyer.Id, IsActive = true }, autoSave: true);
+            var buyerSupplier = await supplierRepo.InsertAsync(
+                new Supplier(Guid.NewGuid(), buyer.Id, "Seller IC Supplier") { RepresentsCompanyId = seller.Id, IsActive = true }, autoSave: true);
+            var sameCoSupplier = await supplierRepo.InsertAsync(
+                new Supplier(Guid.NewGuid(), buyer.Id, "Self Internal Transfer") { RepresentsCompanyId = buyer.Id, IsActive = true }, autoSave: true);
+
+            var sellerItem = await itemRepo.InsertAsync(
+                new Item(Guid.NewGuid(), seller.Id, "IC-FLOW-01", "IC Service", ItemType.Service), autoSave: true);
+            var buyerItem = await itemRepo.InsertAsync(
+                new Item(Guid.NewGuid(), buyer.Id, "IC-FLOW-01", "IC Service", ItemType.Service), autoSave: true);
+
+            // Direction 1: Submit SI -> auto-creates draft PI -> Submit that PI must NOT crash
+            var si1 = new SalesInvoice(Guid.NewGuid(), seller.Id, sellerCustomer.Id, "SI-IC-FLOW-01", DateTime.UtcNow.Date) { CurrencyCode = "MYR" };
+            si1.AddItem(sellerItem.Id, "IC Service", 1m, 200m, 0m);
+            await siRepo.InsertAsync(si1, autoSave: true);
+
+            var submittedSi1 = await siAppService.SubmitAsync(si1.Id);
+            submittedSi1.InterCompanyPurchaseInvoiceId.ShouldNotBeNull();
+
+            var submittedPi1 = await piAppService.SubmitAsync(submittedSi1.InterCompanyPurchaseInvoiceId!.Value);
+            submittedPi1.Status.ShouldBe("Submitted");
+
+            // Direction 2: Submit PI -> auto-creates draft SI -> Submit that SI must NOT crash
+            var pi2 = new PurchaseInvoice(Guid.NewGuid(), buyer.Id, buyerSupplier.Id, "PI-IC-FLOW-02", DateTime.UtcNow.Date) { CurrencyCode = "MYR" };
+            pi2.AddItem(buyerItem.Id, "IC Service", 1m, 150m, 0m);
+            await piRepo.InsertAsync(pi2, autoSave: true);
+
+            var submittedPi2 = await piAppService.SubmitAsync(pi2.Id);
+            submittedPi2.InterCompanyInvoiceId.ShouldNotBeNull();
+
+            var submittedSi2 = await siAppService.SubmitAsync(submittedPi2.InterCompanyInvoiceId!.Value);
+            submittedSi2.Status.ShouldBe("Submitted");
+
+            // Same-company internal transfer PI submits cleanly without creating an inter-company SI
+            var internalPi = new PurchaseInvoice(Guid.NewGuid(), buyer.Id, sameCoSupplier.Id, "PI-INT-FLOW-01", DateTime.UtcNow.Date) { CurrencyCode = "MYR" };
+            internalPi.AddItem(buyerItem.Id, "IC Service", 1m, 50m, 0m);
+            await piRepo.InsertAsync(internalPi, autoSave: true);
+
+            var submittedInternalPi = await piAppService.SubmitAsync(internalPi.Id);
+            submittedInternalPi.Status.ShouldBe("Submitted");
+            submittedInternalPi.InterCompanyInvoiceId.ShouldBeNull();
+        });
+    }
 }
