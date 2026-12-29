@@ -7,6 +7,7 @@ using MyERP.Assets.Entities;
 using MyERP.Core.DomainServices;
 using MyERP.Core.Entities;
 using MyERP.Inventory.DomainServices;
+using MyERP.Inventory.Entities;
 using Volo.Abp;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Domain.Services;
@@ -102,14 +103,22 @@ public class AssetCapitalizationPostingService : DomainService
                 throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                     .WithData("detail", $"Stock item '{item.ItemName}' has no warehouse to consume from.");
 
-            // Read the true consumption value off the SLE CreateLedgerEntryAsync just returned
-            // rather than re-querying the balance afterward — that insert isn't flushed to the DB
-            // yet (repository default autoSave:false), so a fresh query wouldn't see it.
+            // Use SLE.StockValueDifference directly (accurate even on backdated capitalizations
+            // where later stock movements changed current balance); fall back to balance delta only
+            // when a unit test mock leaves StockValueDifference at 0.
             var before = await _valuationService.GetCurrentBalanceAsync(item.ItemId, item.WarehouseId.Value);
             var sle = await _valuationService.CreateLedgerEntryAsync(
                 cap.CompanyId, item.ItemId, item.WarehouseId.Value, cap.PostingDate,
                 -item.Qty, item.Rate, "AssetCapitalization", cap.Id, targetAsset.TenantId);
-            var consumedValue = before.Value - sle.BalanceValue;
+            var consumedValue = Math.Abs(sle.StockValueDifference);
+            if (consumedValue == 0m && before.Value > sle.BalanceValue)
+            {
+                consumedValue = before.Value - sle.BalanceValue;
+            }
+            if (item.Qty > 0m && consumedValue > 0m)
+            {
+                item.Rate = Math.Round(consumedValue / item.Qty, 4, MidpointRounding.AwayFromZero);
+            }
 
             var binService = LazyServiceProvider?.LazyGetService<BinService>();
             if (binService != null)
@@ -179,11 +188,8 @@ public class AssetCapitalizationPostingService : DomainService
             }
         }
 
-        if (trueTotal <= 0)
+        if (trueTotal <= 0m && extraDebitLines.Count == 0 && creditLines.Count == 0)
         {
-            // SubmitAsync already guards that the capitalization has at least one line, so reaching
-            // here with nothing of value means every line valued at zero (e.g. a fully-depreciated
-            // consumed asset with no other lines) — nothing to capitalize or post.
             return (null, 0m);
         }
 
@@ -196,8 +202,16 @@ public class AssetCapitalizationPostingService : DomainService
             Narration = $"Asset capitalization ({cap.CapitalizationNumber}) into {targetAsset.AssetName}",
         };
 
-        je.AddLine(targetAccounts.FixedAssetAccountId, trueTotal, isDebit: true,
-            description: "Asset capitalization — target asset");
+        if (trueTotal > 0m)
+        {
+            var targetAccountId = targetCategory?.EnableCwipAccounting == true
+                && targetAccounts.CapitalWorkInProgressAccountId.HasValue
+                ? targetAccounts.CapitalWorkInProgressAccountId.Value
+                : targetAccounts.FixedAssetAccountId;
+
+            je.AddLine(targetAccountId, trueTotal, isDebit: true,
+                description: "Asset capitalization — target asset");
+        }
         foreach (var (accountId, amount, description) in extraDebitLines)
             je.AddLine(accountId, amount, isDebit: true, description: description);
         foreach (var (accountId, amount, description) in creditLines)
@@ -212,23 +226,49 @@ public class AssetCapitalizationPostingService : DomainService
 
     /// <summary>
     /// Restores each stock item's quantity on cancel — a compensating inward StockLedgerEntry per
-    /// item, mirroring the outward one PostAsync created. Without this, cancelling a submitted
-    /// capitalization would reverse GL and the target asset's value but leave the consumed stock
-    /// permanently gone, trading the original phantom-stock bug for the opposite one.
+    /// item at the actual consumed SLE rate (not stale draft item.Rate), mirroring PostAsync.
     /// </summary>
     public async Task ReverseStockAsync(AssetCapitalization cap, Guid? tenantId)
     {
         var binService = LazyServiceProvider?.LazyGetService<BinService>();
+        var sleRepo = LazyServiceProvider?.LazyGetService<IRepository<StockLedgerEntry, Guid>>();
+        var postedRates = new Dictionary<(Guid ItemId, Guid WarehouseId), decimal>();
+        if (sleRepo != null)
+        {
+            var postedSles = await sleRepo.GetListAsync(s =>
+                s.VoucherType == "AssetCapitalization"
+                && s.VoucherId == cap.Id
+                && s.QuantityChange < 0m
+                && !s.IsCancelled);
+            foreach (var g in postedSles.GroupBy(s => (s.ItemId, s.WarehouseId)))
+            {
+                var qty = g.Sum(s => Math.Abs(s.QuantityChange));
+                var val = g.Sum(s => Math.Abs(s.StockValueDifference));
+                if (qty > 0m && val > 0m)
+                {
+                    postedRates[g.Key] = Math.Round(val / qty, 4, MidpointRounding.AwayFromZero);
+                }
+            }
+        }
+
         foreach (var item in cap.StockItems)
         {
             if (!item.WarehouseId.HasValue)
                 continue;
 
+            var restoreRate = postedRates.TryGetValue((item.ItemId, item.WarehouseId.Value), out var actualRate)
+                ? actualRate
+                : item.Rate;
+
             var before = await _valuationService.GetCurrentBalanceAsync(item.ItemId, item.WarehouseId.Value);
             var sle = await _valuationService.CreateLedgerEntryAsync(
                 cap.CompanyId, item.ItemId, item.WarehouseId.Value, cap.PostingDate,
-                item.Qty, item.Rate, "AssetCapitalization", cap.Id, tenantId);
-            var restoredValue = sle.BalanceValue - before.Value;
+                item.Qty, restoreRate, "AssetCapitalization", cap.Id, tenantId);
+            var restoredValue = Math.Abs(sle.StockValueDifference);
+            if (restoredValue == 0m && sle.BalanceValue > before.Value)
+            {
+                restoredValue = sle.BalanceValue - before.Value;
+            }
 
             if (binService != null)
             {
