@@ -455,6 +455,9 @@ public class DocumentPostingOrchestrator : DomainService
 
     private async Task<JournalEntry?> PostDeliveryNoteCoreAsync(IAccountableDocument deliveryNote, Guid? stockAccountId)
     {
+        var company = await _companyRepository.GetAsync(deliveryNote.CompanyId);
+        if (!company.EnablePerpetualInventory) return null;
+
         await ValidatePostingPeriodAsync(deliveryNote.CompanyId, deliveryNote.PostingDate, deliveryNote.DocumentType);
 
         var journal = await _ruleEngine.BuildDocumentJournalAsync(deliveryNote, stockAccountId);
@@ -592,11 +595,14 @@ public class DocumentPostingOrchestrator : DomainService
     /// Post a Purchase Receipt (perpetual inventory): creates GL entries for stock received.
     /// DR: Stock In Hand, CR: Stock Received But Not Billed
     /// </summary>
-    public async Task<JournalEntry> PostPurchaseReceiptAsync(IAccountableDocument purchaseReceipt)
+    public async Task<JournalEntry?> PostPurchaseReceiptAsync(IAccountableDocument purchaseReceipt)
     {
+        var company = await _companyRepository.GetAsync(purchaseReceipt.CompanyId);
+        if (!company.EnablePerpetualInventory) return null;
+
         await ValidatePostingPeriodAsync(purchaseReceipt.CompanyId, purchaseReceipt.PostingDate, purchaseReceipt.DocumentType);
 
-        var journal = await BuildAndPostPurchaseReceiptJournalAsync(purchaseReceipt, stockAccountId: null, warehouseStockSplit: null);
+        var journal = await BuildAndPostPurchaseReceiptJournalAsync(purchaseReceipt, stockAccountId: null, srbnbAccountId: null, warehouseStockSplit: null);
         await _dimensionService.ValidateMandatoryDimensionsAsync(purchaseReceipt.CompanyId, journal.Lines);
         await _journalRepository.InsertAsync(journal);
         return journal;
@@ -612,15 +618,18 @@ public class DocumentPostingOrchestrator : DomainService
     /// went to more than one warehouse (putaway allocation). Ignored unless it resolves to two or
     /// more distinct stock accounts, so single-warehouse receipts are unaffected.
     /// </param>
-    public async Task<JournalEntry> PostPurchaseReceiptAsync(
+    public async Task<JournalEntry?> PostPurchaseReceiptAsync(
         IAccountableDocument purchaseReceipt,
         Guid stockAccountId,
         Guid? srbnbAccountId = null,
         IReadOnlyList<WarehouseStockSplitLine>? warehouseStockSplit = null)
     {
+        var company = await _companyRepository.GetAsync(purchaseReceipt.CompanyId);
+        if (!company.EnablePerpetualInventory) return null;
+
         await ValidatePostingPeriodAsync(purchaseReceipt.CompanyId, purchaseReceipt.PostingDate, purchaseReceipt.DocumentType);
 
-        var journal = await BuildAndPostPurchaseReceiptJournalAsync(purchaseReceipt, stockAccountId, warehouseStockSplit);
+        var journal = await BuildAndPostPurchaseReceiptJournalAsync(purchaseReceipt, stockAccountId, srbnbAccountId, warehouseStockSplit);
         await _dimensionService.ValidateMandatoryDimensionsAsync(purchaseReceipt.CompanyId, journal.Lines);
         await _journalRepository.InsertAsync(journal);
         return journal;
@@ -629,6 +638,7 @@ public class DocumentPostingOrchestrator : DomainService
     private async Task<JournalEntry> BuildAndPostPurchaseReceiptJournalAsync(
         IAccountableDocument purchaseReceipt,
         Guid? stockAccountId,
+        Guid? srbnbAccountId,
         IReadOnlyList<WarehouseStockSplitLine>? warehouseStockSplit)
     {
         if (purchaseReceipt is PurchaseReceipt pr && await IsBookStockExpenseGlEntriesEnabledAsync())
@@ -640,7 +650,7 @@ public class DocumentPostingOrchestrator : DomainService
                 if (stockExpenseGl != null)
                 {
                     var draftJournal = await _ruleEngine.BuildDocumentJournalAsync(
-                        purchaseReceipt, stockAccountId, warehouseStockSplit);
+                        purchaseReceipt, stockAccountId, warehouseStockSplit, srbnbAccountOverride: srbnbAccountId);
                     var company = await _companyRepository.GetAsync(purchaseReceipt.CompanyId);
                     foreach (var item in lcvItems)
                     {
@@ -655,8 +665,8 @@ public class DocumentPostingOrchestrator : DomainService
             }
         }
 
-        return stockAccountId.HasValue
-            ? await _ruleEngine.PostDocumentAsync(purchaseReceipt, stockAccountId, warehouseStockSplit)
+        return stockAccountId.HasValue || srbnbAccountId.HasValue
+            ? await _ruleEngine.PostDocumentAsync(purchaseReceipt, stockAccountId, warehouseStockSplit, srbnbAccountOverride: srbnbAccountId)
             : await _ruleEngine.PostDocumentAsync(purchaseReceipt);
     }
 
@@ -734,58 +744,41 @@ public class DocumentPostingOrchestrator : DomainService
 
         var company = await _companyRepository.GetAsync(stockEntry.CompanyId);
 
-        var sles = await _sleRepository.GetListAsync(s =>
-            s.VoucherType == "StockEntry" && s.VoucherId == stockEntry.Id);
-
         var journal = new JournalEntry(CreateGuid(), stockEntry.CompanyId, fiscalYear.Id, stockEntry.PostingDate)
         {
             ReferenceType = ((IAccountableDocument)stockEntry).DocumentType,
             ReferenceId = stockEntry.Id,
         };
 
+        // Per ERPNext stock_controller.py: perpetual inventory gates stock GL posting.
+        if (!company.EnablePerpetualInventory)
+        {
+            return journal;
+        }
+
+        var sles = await _sleRepository.GetListAsync(s =>
+            s.VoucherType == "StockEntry" && s.VoucherId == stockEntry.Id);
+
         if (sles.Count > 0)
         {
             switch (stockEntry.EntryType)
             {
                 case StockEntryType.MaterialIssue:
-                    await BuildIssueOrReceiptLinesAsync(journal, company, sles, isIssue: true);
+                    await BuildIssueOrReceiptLinesAsync(journal, company, stockEntry, sles, isIssue: true);
                     break;
 
                 case StockEntryType.MaterialReceipt:
                 case StockEntryType.ReceiveAtWarehouse:
                 case StockEntryType.Adjustment:
-                    // Adjustment: the form hides source warehouse and only shows target
-                    // (stock-entry-form.component.ts showSourceWarehouse/showTargetWarehouse), so
-                    // every item is a target-only stock-in — identical shape to Material Receipt.
-                    await BuildIssueOrReceiptLinesAsync(journal, company, sles, isIssue: false);
+                    await BuildIssueOrReceiptLinesAsync(journal, company, stockEntry, sles, isIssue: false);
                     break;
 
                 case StockEntryType.MaterialConsumptionForManufacture:
-                    // Structurally identical to Material Issue (source-only SLEs, single "other
-                    // side" account) but the RM hasn't left the company for good — it's been
-                    // reclassified into work-in-process ahead of the Manufacture entry that
-                    // completes the FG, so the offsetting debit is DefaultWipAccountId (an ASSET),
-                    // never DefaultExpenseAccountId. See ManufacturingAppService.RecordProductionAsync
-                    // and CreateManufactureStockEntryAsync's GetPriorMaterialConsumptionValueAsync
-                    // calls for the other half of this: folding this value back into the FG's cost
-                    // once it's produced. See the Manufacture case below for the matching WIP-clearing
-                    // credit on the other end of this entry.
-                    await BuildMaterialConsumptionLinesAsync(journal, company, sles);
+                    await BuildMaterialConsumptionLinesAsync(journal, company, stockEntry, sles);
                     break;
 
                 case StockEntryType.Manufacture:
-                    // Split out from the shared stock-to-stock group below: when this WO has any
-                    // posted MaterialConsumptionForManufacture entry (the case above), this entry's
-                    // FG item was priced including that pre-consumed RM's value (see
-                    // ManufacturingAppService.GetPriorMaterialConsumptionValueAsync), but the RM
-                    // itself isn't re-issued here — only freshly-issued RM appears in this entry's own
-                    // SLEs. That leaves BuildStockToStockLinesAsync's per-SLE debit/credit exactly
-                    // short by the pre-consumed value, and its generic residual plug used to route
-                    // that shortfall to Stock Adjustment — silently leaving DefaultWipAccountId's
-                    // earlier debit uncleared forever (WIP balance only ever grows). Now routed to
-                    // DefaultWipAccountId instead, clearing the WIP asset back down as the FG it
-                    // funded actually completes.
-                    await BuildManufactureLinesAsync(journal, company, sles, stockEntry.WorkOrderId);
+                    await BuildManufactureLinesAsync(journal, company, stockEntry, sles, stockEntry.WorkOrderId);
                     break;
 
                 case StockEntryType.MaterialTransfer:
@@ -796,36 +789,7 @@ public class DocumentPostingOrchestrator : DomainService
                 case StockEntryType.SubcontractingReturn:
                 case StockEntryType.Disassemble:
                 case StockEntryType.Repack:
-                    // Per StockEntryManager.ValidateWarehousesAsync's own "isTransfer" bucket:
-                    // MaterialTransferForManufacture, SendToWarehouse, and (as of this session)
-                    // SendToSubcontractor all require both a source and target warehouse on every
-                    // item exactly like MaterialTransfer — structurally and economically the same
-                    // "no P&L impact" stock-to-stock movement, just to a WIP, transit, or supplier
-                    // warehouse instead of an arbitrary one. SendToSubcontractor's target
-                    // (SubcontractingOrder.SupplierWarehouseId) is a plain Warehouse row like any
-                    // other — WarehouseAccountService's 5-level resolution chain (direct mapping ->
-                    // warehouse's own DefaultAccountId -> parent chain -> company default) doesn't
-                    // care that it happens to represent supplier-held stock, so no bespoke
-                    // "supplier-owned-inventory" account plumbing was needed, contrary to what the
-                    // 76th session assumed without reading CreateRmTransferStockEntryAsync.
-                    //
-                    // Repack: per StockPostingService, each item row posts an SLE off its OWN
-                    // SourceWarehouseId/TargetWarehouseId independently (same mechanism Manufacture
-                    // and Disassemble already use), so it produces the identical
-                    // negative-SLE-for-RM-out / positive-SLE-for-FG-in shape — no separate handling
-                    // needed. Single-FG Repack balances exactly by construction
-                    // (StockEntryManager.CalculateRepackFgRate prices the FG at
-                    // total_outgoing_cost/fg_qty); multi-FG Repack requires each FG's rate to be set
-                    // manually (ValidateRepackItems), so it can leave a genuine residual — same as
-                    // Disassemble, already plugged to Stock Adjustment below.
-                    // SubcontractingDelivery/SubcontractingReturn: per the form's own
-                    // showSourceWarehouse/showTargetWarehouse rules (stock-entry-form.component.ts)
-                    // both types carry a source AND target warehouse per item — Delivery moves
-                    // company stock into the supplier's warehouse, Return moves it back — so they're
-                    // the identical stock-to-stock, no-P&L-impact shape as SendToSubcontractor
-                    // already handled here (see that case's comment on why the supplier warehouse
-                    // needs no bespoke account plumbing).
-                    await BuildStockToStockLinesAsync(journal, company, sles);
+                    await BuildStockToStockLinesAsync(journal, company, stockEntry, sles);
                     break;
 
                 default:
@@ -868,61 +832,85 @@ public class DocumentPostingOrchestrator : DomainService
         return journal;
     }
 
-    /// <summary>Material Issue: DR Expense (total), CR Stock(warehouse) per SLE. Material
-    /// Receipt/ReceiveAtWarehouse: DR Stock(warehouse) per SLE, CR Stock Adjustment (total).</summary>
+    private static StockEntryItem? ResolveStockEntryItem(StockEntry stockEntry, StockLedgerEntry sle)
+    {
+        if (sle.VoucherDetailNo.HasValue)
+        {
+            var byDetail = stockEntry.Items.FirstOrDefault(i => i.Id == sle.VoucherDetailNo.Value);
+            if (byDetail != null) return byDetail;
+        }
+        return stockEntry.Items.FirstOrDefault(i => i.ItemId == sle.ItemId);
+    }
+
     private async Task BuildIssueOrReceiptLinesAsync(
-        JournalEntry journal, Company company, List<StockLedgerEntry> sles, bool isIssue)
+        JournalEntry journal, Company company, StockEntry stockEntry, List<StockLedgerEntry> sles, bool isIssue)
     {
         var otherAccountId = isIssue ? company.DefaultExpenseAccountId : company.DefaultStockAdjustmentAccountId;
         var reason = isIssue
             ? "No expense account configured. Set Default Expense Account in Company settings."
             : "No stock adjustment account configured. Set Default Stock Adjustment Account in Company settings.";
-        await BuildSingleSidedStockLinesAsync(journal, company, sles, isStockOut: isIssue, otherAccountId, reason);
+        await BuildSingleSidedStockLinesAsync(journal, company, stockEntry, sles, isStockOut: isIssue, otherAccountId, reason, allowRowExpenseOverride: true);
     }
 
-    /// <summary>Material Consumption For Manufacture: DR WIP (total), CR Stock(warehouse) per SLE —
-    /// same source-only stock-out mechanics as Material Issue, but the RM hasn't left the company
-    /// for good. It's been reclassified into work-in-process ahead of the Manufacture entry that
-    /// completes the FG, so the offsetting debit is an ASSET account, never Expense.</summary>
     private async Task BuildMaterialConsumptionLinesAsync(
-        JournalEntry journal, Company company, List<StockLedgerEntry> sles)
+        JournalEntry journal, Company company, StockEntry stockEntry, List<StockLedgerEntry> sles)
     {
-        await BuildSingleSidedStockLinesAsync(journal, company, sles, isStockOut: true, company.DefaultWipAccountId,
-            "No WIP account configured. Set Default WIP Account in Company settings.");
+        await BuildSingleSidedStockLinesAsync(journal, company, stockEntry, sles, isStockOut: true, company.DefaultWipAccountId,
+            "No WIP account configured. Set Default WIP Account in Company settings.", allowRowExpenseOverride: false);
     }
 
-    /// <summary>Shared "one other account, N per-warehouse stock lines" shape used by both the
-    /// Issue/Receipt builder and the Material Consumption builder above.</summary>
     private async Task BuildSingleSidedStockLinesAsync(
-        JournalEntry journal, Company company, List<StockLedgerEntry> sles,
-        bool isStockOut, Guid? otherAccountId, string missingAccountReason)
+        JournalEntry journal, Company company, StockEntry stockEntry, List<StockLedgerEntry> sles,
+        bool isStockOut, Guid? defaultOtherAccountId, string missingAccountReason, bool allowRowExpenseOverride)
     {
         var total = sles.Sum(s => Math.Abs(s.LedgerValue));
         if (total <= 0) return;
 
-        if (!otherAccountId.HasValue)
-        {
-            throw new BusinessException(MyERPDomainErrorCodes.DefaultAccountNotConfigured)
-                .WithData("reason", missingAccountReason);
-        }
-        journal.AddLine(otherAccountId.Value, total, isDebit: isStockOut);
+        var financeBook = ((IAccountableDocument)stockEntry).FinanceBook;
+        var otherGroups = new Dictionary<(Guid AccountId, Guid? CostCenterId, Guid? ProjectId), decimal>();
 
         foreach (var sle in sles)
         {
+            var absVal = Math.Abs(sle.LedgerValue);
+            if (absVal <= 0m) continue;
+
+            var row = ResolveStockEntryItem(stockEntry, sle);
+            var rowCostCenter = row?.CostCenterId ?? stockEntry.CostCenterId;
+            var rowProject = row?.ProjectId ?? stockEntry.ProjectId;
+            var resolvedOther = (allowRowExpenseOverride ? row?.ExpenseAccountId : null) ?? defaultOtherAccountId;
+
+            if (!resolvedOther.HasValue)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.DefaultAccountNotConfigured)
+                    .WithData("reason", missingAccountReason);
+            }
+
+            var key = (resolvedOther.Value, rowCostCenter, rowProject);
+            otherGroups[key] = otherGroups.GetValueOrDefault(key) + absVal;
+        }
+
+        foreach (var ((accountId, costCenterId, projectId), amount) in otherGroups)
+        {
+            journal.AddLineWithDimensions(accountId, amount, isDebit: isStockOut, costCenterId, projectId, financeBook);
+        }
+
+        foreach (var sle in sles)
+        {
+            var absVal = Math.Abs(sle.LedgerValue);
+            if (absVal <= 0m) continue;
+            var row = ResolveStockEntryItem(stockEntry, sle);
             var stockAccountId = await _warehouseAccountService.ResolveStockAccountAsync(sle.WarehouseId, company.Id);
-            journal.AddLine(stockAccountId, Math.Abs(sle.LedgerValue), isDebit: !isStockOut);
+            journal.AddLineWithDimensions(
+                stockAccountId, absVal, isDebit: !isStockOut,
+                row?.CostCenterId ?? stockEntry.CostCenterId,
+                row?.ProjectId ?? stockEntry.ProjectId,
+                financeBook);
         }
     }
 
-    /// <summary>Transfer/Manufacture/Disassemble: per SLE, DR the resolved stock account for
-    /// stock-in (positive StockValue), CR for stock-out (negative). Manufacture and Transfer
-    /// balance exactly by construction (the caller derives FG/target value from the same RM/source
-    /// cost); Disassemble's FG-out (priced at current balance) and RM-in (priced at a stored or
-    /// current rate) can genuinely differ, so any residual is plugged to the Stock Adjustment
-    /// account rather than left to fail JournalEntry.Validate()'s zero-tolerance balance check.</summary>
-    private async Task BuildStockToStockLinesAsync(JournalEntry journal, Company company, List<StockLedgerEntry> sles)
+    private async Task BuildStockToStockLinesAsync(JournalEntry journal, Company company, StockEntry stockEntry, List<StockLedgerEntry> sles)
     {
-        var (debitTotal, creditTotal) = await AddStockAccountLinesAsync(journal, company, sles);
+        var (debitTotal, creditTotal) = await AddStockAccountLinesAsync(journal, company, stockEntry, sles);
         var difference = debitTotal - creditTotal;
         if (difference == 0) return;
 
@@ -931,25 +919,19 @@ public class DocumentPostingOrchestrator : DomainService
             throw new BusinessException(MyERPDomainErrorCodes.DefaultAccountNotConfigured)
                 .WithData("reason", "No stock adjustment account configured. Set Default Stock Adjustment Account in Company settings.");
         }
-        // debit-heavy (difference > 0) needs a credit to balance, and vice versa.
-        journal.AddLine(company.DefaultStockAdjustmentAccountId.Value, Math.Abs(difference), isDebit: difference < 0);
+        journal.AddLineWithDimensions(
+            company.DefaultStockAdjustmentAccountId.Value, Math.Abs(difference), isDebit: difference < 0,
+            stockEntry.CostCenterId, stockEntry.ProjectId, ((IAccountableDocument)stockEntry).FinanceBook);
     }
 
-    /// <summary>Manufacture: same per-SLE stock account lines as <see cref="BuildStockToStockLinesAsync"/>,
-    /// but when this entry's Work Order has a posted MaterialConsumptionForManufacture entry, the
-    /// residual isn't a genuine imbalance — it's exactly the pre-consumed RM value that
-    /// <see cref="BuildMaterialConsumptionLinesAsync"/> already debited to WIP earlier (folded into
-    /// this entry's FG cost by ManufacturingAppService.GetPriorMaterialConsumptionValueAsync, but
-    /// never re-issued as an SLE here). Clear that WIP debit instead of plugging to Stock Adjustment.
-    /// Falls back to the ordinary Stock Adjustment plug for a WO with no such prior entry (or no
-    /// WO at all), where any residual is a genuine valuation gap same as Disassemble/multi-FG Repack.</summary>
     private async Task BuildManufactureLinesAsync(
-        JournalEntry journal, Company company, List<StockLedgerEntry> sles, Guid? workOrderId)
+        JournalEntry journal, Company company, StockEntry stockEntry, List<StockLedgerEntry> sles, Guid? workOrderId)
     {
-        var (debitTotal, creditTotal) = await AddStockAccountLinesAsync(journal, company, sles);
+        var (debitTotal, creditTotal) = await AddStockAccountLinesAsync(journal, company, stockEntry, sles);
         var difference = debitTotal - creditTotal;
         if (difference == 0) return;
 
+        var financeBook = ((IAccountableDocument)stockEntry).FinanceBook;
         var clearsWip = false;
         if (workOrderId.HasValue)
         {
@@ -966,7 +948,9 @@ public class DocumentPostingOrchestrator : DomainService
                 throw new BusinessException(MyERPDomainErrorCodes.DefaultAccountNotConfigured)
                     .WithData("reason", "No WIP account configured. Set Default WIP Account in Company settings.");
             }
-            journal.AddLine(company.DefaultWipAccountId.Value, Math.Abs(difference), isDebit: difference < 0);
+            journal.AddLineWithDimensions(
+                company.DefaultWipAccountId.Value, Math.Abs(difference), isDebit: difference < 0,
+                stockEntry.CostCenterId, stockEntry.ProjectId, financeBook);
             return;
         }
 
@@ -975,23 +959,28 @@ public class DocumentPostingOrchestrator : DomainService
             throw new BusinessException(MyERPDomainErrorCodes.DefaultAccountNotConfigured)
                 .WithData("reason", "No stock adjustment account configured. Set Default Stock Adjustment Account in Company settings.");
         }
-        journal.AddLine(company.DefaultStockAdjustmentAccountId.Value, Math.Abs(difference), isDebit: difference < 0);
+        journal.AddLineWithDimensions(
+            company.DefaultStockAdjustmentAccountId.Value, Math.Abs(difference), isDebit: difference < 0,
+            stockEntry.CostCenterId, stockEntry.ProjectId, financeBook);
     }
 
-    /// <summary>Per SLE, adds a line to the resolved stock account: DR for stock-in (positive
-    /// StockValue), CR for stock-out (negative). Returns the debit/credit totals so the caller can
-    /// plug any residual to whichever "other side" account fits its purpose.</summary>
     private async Task<(decimal DebitTotal, decimal CreditTotal)> AddStockAccountLinesAsync(
-        JournalEntry journal, Company company, List<StockLedgerEntry> sles)
+        JournalEntry journal, Company company, StockEntry stockEntry, List<StockLedgerEntry> sles)
     {
         decimal debitTotal = 0, creditTotal = 0;
+        var financeBook = ((IAccountableDocument)stockEntry).FinanceBook;
         foreach (var sle in sles)
         {
             var value = sle.LedgerValue;
             if (value == 0) continue;
+            var row = ResolveStockEntryItem(stockEntry, sle);
             var stockAccountId = await _warehouseAccountService.ResolveStockAccountAsync(sle.WarehouseId, company.Id);
             var isDebit = value > 0;
-            journal.AddLine(stockAccountId, Math.Abs(value), isDebit: isDebit);
+            journal.AddLineWithDimensions(
+                stockAccountId, Math.Abs(value), isDebit: isDebit,
+                row?.CostCenterId ?? stockEntry.CostCenterId,
+                row?.ProjectId ?? stockEntry.ProjectId,
+                financeBook);
             if (isDebit) debitTotal += value; else creditTotal += -value;
         }
         return (debitTotal, creditTotal);

@@ -254,7 +254,7 @@ public class GlRepostService : DomainService
                 .WithData("reason", "No payable account configured. Set Default Payable Account in Company settings.");
         }
 
-        var updateStockSplit = await ResolveUpdateStockSplitAsync(invoice);
+        var updateStockSplit = await ResolveStockOrSrbnbSplitAsync(invoice, company);
 
         if (company.DefaultExpenseAccountId.HasValue)
         {
@@ -324,9 +324,45 @@ public class GlRepostService : DomainService
     /// Returns null for anything that is not a stock-moving invoice, leaving GL composition exactly
     /// as it was.
     /// </remarks>
-    private async Task<UpdateStockSplit?> ResolveUpdateStockSplitAsync(PurchaseInvoice invoice)
+    private async Task<UpdateStockSplit?> ResolveStockOrSrbnbSplitAsync(PurchaseInvoice invoice, Company company)
     {
-        if (!invoice.UpdateStock || !invoice.WarehouseId.HasValue) return null;
+        if (!company.EnablePerpetualInventory) return null;
+
+        if (!invoice.UpdateStock || !invoice.WarehouseId.HasValue)
+        {
+            // Per ERPNext ExpenseAccountService.set_expense_account(): under perpetual inventory,
+            // non-opening, non-drop-ship, non-asset stock items billed without update_stock debit
+            // Stock Received But Not Billed (closing the SRBNB credit posted by Purchase Receipt)
+            // rather than double-counting inventory cost as expense.
+            if (invoice.IsOpening || !company.StockReceivedButNotBilledAccountId.HasValue)
+                return null;
+
+            var srbnbItemRepo = LazyServiceProvider?.LazyGetService<IRepository<Item, Guid>>();
+            if (srbnbItemRepo == null) return null;
+
+            var srbnbTotal = 0m;
+            var srbnbStockItemIds = new HashSet<Guid>();
+            var invoiceNetRateFactor = invoice.GetNetRateFactor();
+            foreach (var item in invoice.Items)
+            {
+                if (item.DeliveredBySupplier || item.EnableDeferredExpense) continue;
+                var itemEntity = await srbnbItemRepo.FindAsync(item.ItemId);
+                if (itemEntity == null || !itemEntity.MaintainStock || itemEntity.ItemType == Inventory.ItemType.FixedAsset)
+                    continue;
+
+                srbnbStockItemIds.Add(item.ItemId);
+                var rowExpense = Math.Abs(item.GetPurchaseExpenseGlAmount(invoice.ExchangeRate));
+                var rowNet = invoiceNetRateFactor != 1m
+                    ? Math.Round(rowExpense * invoiceNetRateFactor, 4)
+                    : rowExpense;
+                srbnbTotal += rowNet;
+            }
+
+            if (srbnbTotal <= 0m) return null;
+            return new UpdateStockSplit(
+                new List<WarehouseStockSplitLine> { new(company.StockReceivedButNotBilledAccountId.Value, srbnbTotal) },
+                srbnbStockItemIds);
+        }
 
         var itemRepository = LazyServiceProvider.LazyGetRequiredService<IRepository<Item, Guid>>();
         var warehouseAccountService = LazyServiceProvider

@@ -496,10 +496,10 @@ public class DefaultDataSeeder : IDataSeedContributor, ITransientDependency
             // Delivery Note: CR Stock In Hand (StockCostTotal)
             await _accountingRuleRepository.InsertAsync(new AccountingRule(
                 _guidGenerator.Create(), company.Id, "DN - Credit Stock",
-                "DeliveryNote", false, AccountSource.FixedAccount, AmountSource.StockCostTotal)
+                "DeliveryNote", false, AccountSource.WarehouseStock, AmountSource.StockCostTotal)
             { SortOrder = 2, Description = "Credit Stock In Hand (perpetual inventory)" }, autoSave: true);
 
-            // Purchase Receipt: DR Stock In Hand (NetTotal - actually wait, PR uses NetTotal for stock? No, we should use NetTotal since we want to balance against SRBNB which we change to PurchaseExpenseTotal? Wait, SRBNB is Credit PurchaseExpenseTotal. So Debit Stock should also be PurchaseExpenseTotal to balance!)
+            // Purchase Receipt: DR Stock In Hand (PurchaseExpenseTotal)
             await _accountingRuleRepository.InsertAsync(new AccountingRule(
                 _guidGenerator.Create(), company.Id, "PR - Debit Stock",
                 "PurchaseReceipt", true, AccountSource.WarehouseStock, AmountSource.PurchaseExpenseTotal)
@@ -509,7 +509,7 @@ public class DefaultDataSeeder : IDataSeedContributor, ITransientDependency
             await _accountingRuleRepository.InsertAsync(new AccountingRule(
                 _guidGenerator.Create(), company.Id, "PR - Credit SRBNB",
                 "PurchaseReceipt", false, AccountSource.FixedAccount, AmountSource.PurchaseExpenseTotal)
-            { SortOrder = 2, Description = "Credit Stock Received But Not Billed" }, autoSave: true);
+            { SortOrder = 2, FixedAccountId = company.StockReceivedButNotBilledAccountId, Description = "Credit Stock Received But Not Billed" }, autoSave: true);
         }
     }
 

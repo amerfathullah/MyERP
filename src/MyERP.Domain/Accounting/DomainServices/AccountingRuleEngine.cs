@@ -138,10 +138,11 @@ public class AccountingRuleEngine : DomainService
         Guid? warehouseStockAccountOverride,
         IReadOnlyList<WarehouseStockSplitLine>? warehouseStockSplit,
         IReadOnlyList<DeferredCarveOutLine>? deferredCarveOuts = null,
-        Guid? partyAccountId = null)
+        Guid? partyAccountId = null,
+        Guid? srbnbAccountOverride = null)
     {
         var journal = await BuildDocumentJournalAsync(
-            document, warehouseStockAccountOverride, warehouseStockSplit, deferredCarveOuts, partyAccountId);
+            document, warehouseStockAccountOverride, warehouseStockSplit, deferredCarveOuts, partyAccountId, srbnbAccountOverride);
 
         // Double-entry validation — will throw if unbalanced
         journal.Validate();
@@ -160,7 +161,8 @@ public class AccountingRuleEngine : DomainService
         Guid? warehouseStockAccountOverride = null,
         IReadOnlyList<WarehouseStockSplitLine>? warehouseStockSplit = null,
         IReadOnlyList<DeferredCarveOutLine>? deferredCarveOuts = null,
-        Guid? partyAccountId = null)
+        Guid? partyAccountId = null,
+        Guid? srbnbAccountOverride = null)
     {
         var rules = await _ruleRepository.GetListAsync(r =>
             r.CompanyId == document.CompanyId &&
@@ -287,7 +289,7 @@ public class AccountingRuleEngine : DomainService
                 }
 
                 if (remainder > 0)
-                    AddLine(ResolveAccountId(rule, company, warehouseStockAccountOverride), remainder, isDebit);
+                    AddLine(ResolveAccountId(rule, company, warehouseStockAccountOverride, srbnbAccountOverride), remainder, isDebit);
 
                 continue;
             }
@@ -295,7 +297,7 @@ public class AccountingRuleEngine : DomainService
             var isPartyLeg = rule.AccountSource is AccountSource.CustomerReceivable or AccountSource.SupplierPayable;
             var accountId = isPartyLeg && partyAccountId is { } ownAccount && ownAccount != Guid.Empty
                 ? ownAccount
-                : ResolveAccountId(rule, company, warehouseStockAccountOverride);
+                : ResolveAccountId(rule, company, warehouseStockAccountOverride, srbnbAccountOverride);
             AddLine(accountId, amountInTransactionCurrency, isDebit);
 
             // Per ERPNext make_customer_gl_entry / make_supplier_gl_entry: the party leg names its party,
@@ -512,11 +514,21 @@ public class AccountingRuleEngine : DomainService
         };
     }
 
-    private Guid ResolveAccountId(AccountingRule rule, Company company, Guid? warehouseStockAccountOverride = null)
+    private Guid ResolveAccountId(AccountingRule rule, Company company, Guid? warehouseStockAccountOverride = null, Guid? srbnbAccountOverride = null)
     {
         switch (rule.AccountSource)
         {
             case AccountSource.FixedAccount:
+                if (rule.DocumentType == "PurchaseReceipt" && !rule.IsDebit)
+                {
+                    var srbnb = srbnbAccountOverride ?? rule.FixedAccountId ?? company.StockReceivedButNotBilledAccountId;
+                    if (srbnb.HasValue) return srbnb.Value;
+                }
+                if (rule.DocumentType == "DeliveryNote" && !rule.IsDebit)
+                {
+                    var stockAcct = rule.FixedAccountId ?? warehouseStockAccountOverride ?? company.DefaultInventoryAccountId;
+                    if (stockAcct.HasValue) return stockAcct.Value;
+                }
                 if (rule.FixedAccountId == null)
                     throw new BusinessException(MyERPDomainErrorCodes.AccountIsGroup)
                         .WithData("ruleName", rule.Name);

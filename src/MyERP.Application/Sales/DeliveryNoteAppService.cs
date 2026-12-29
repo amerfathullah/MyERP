@@ -705,7 +705,7 @@ public class DeliveryNoteAppService : ApplicationService, IDeliveryNoteAppServic
             }
         }
 
-        if (dn.IsReturn && dn.ReturnAgainstId.HasValue)
+        if (dn.IsReturn)
         {
             var dnManager = LazyServiceProvider.LazyGetRequiredService<DeliveryNoteManager>();
             await dnManager.ValidateReturnAsync(dn);
@@ -955,12 +955,8 @@ public class DeliveryNoteAppService : ApplicationService, IDeliveryNoteAppServic
             // A positive total would post the return as a second delivery and double the cost of sales.
             dn.StockCostTotal = await GetCostOfSalesAsync(dn.Id);
 
-            // Reverse GL: DR Stock, CR COGS (opposite of normal DN)
-            var warehouseAccountService = LazyServiceProvider
-                .LazyGetRequiredService<WarehouseAccountService>();
-            var returnStockAccountId = await warehouseAccountService
-                .ResolveStockAccountAsync(dn.WarehouseId, dn.CompanyId);
-            await _postingOrchestrator.PostDeliveryNoteAsync(dn, returnStockAccountId);
+            // Reverse GL: per-warehouse SLE accounts (and gated on EnablePerpetualInventory)
+            await _postingOrchestrator.PostCostOfSalesFromLedgerAsync(dn, dn.DeliveryNumber);
 
             // Reduce linked SO DeliveredQty (return reverses prior delivery — with concurrency retry)
             if (dn.SalesOrderId.HasValue)
@@ -1183,6 +1179,13 @@ public class DeliveryNoteAppService : ApplicationService, IDeliveryNoteAppServic
                                 await _binService.UpdateReservedQtyAsync(
                                     comp.ComponentItemId, slice.WarehouseId, -compReleaseQty, dn.TenantId);
                             }
+
+                            if (dn.SalesOrderId.HasValue)
+                            {
+                                var sreManager = LazyServiceProvider.LazyGetRequiredService<StockReservationManager>();
+                                await sreManager.ConsumeOnDeliveryAsync(
+                                    comp.ComponentItemId, slice.WarehouseId, slice.Qty, dn.SalesOrderId, slice.BatchId);
+                            }
                         }
                     }
 
@@ -1257,13 +1260,8 @@ public class DeliveryNoteAppService : ApplicationService, IDeliveryNoteAppServic
                 }
             }
 
-            // GL posting (perpetual inventory): DR COGS, CR Stock
-            // Per ERPNext BaseStockGLComposer: uses warehouse-specific stock account for CR
-            var warehouseAccountService = LazyServiceProvider
-                .LazyGetRequiredService<WarehouseAccountService>();
-            var stockAccountId = await warehouseAccountService
-                .ResolveStockAccountAsync(dn.WarehouseId, dn.CompanyId);
-            await _postingOrchestrator.PostDeliveryNoteAsync(dn, stockAccountId);
+            // GL posting (perpetual inventory): per-warehouse SLE accounts (and gated on EnablePerpetualInventory)
+            await _postingOrchestrator.PostCostOfSalesFromLedgerAsync(dn, dn.DeliveryNumber);
 
             // Update linked Sales Order fulfillment tracking (with concurrency retry)
             if (dn.SalesOrderId.HasValue)
