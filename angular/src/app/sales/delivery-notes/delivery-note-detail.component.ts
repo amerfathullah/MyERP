@@ -5,6 +5,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { CompanyService } from '../../proxy/core/company.service';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
+import type { Observable } from 'rxjs';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { DocumentWorkflowComponent, WorkflowAction } from '../../shared/components/document-workflow/document-workflow.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
@@ -15,7 +16,6 @@ import { DeliveryNoteService } from '../../proxy/sales/delivery-note.service';
 import { DocumentConversionService } from '../../proxy/sales/document-conversion.service';
 import { DocumentEmailService } from '../../proxy/sales/document-email.service';
 import { FormsModule } from '@angular/forms';
-import { DeliveryNoteStore } from '../store/delivery-note.store';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
 import { VoucherLedgerComponent } from '../../shared/components/voucher-ledger/voucher-ledger.component';
 import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
@@ -39,7 +39,6 @@ export class DeliveryNoteDetailComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private service = inject(DeliveryNoteService);
   private conversionService = inject(DocumentConversionService);
-  private store = inject(DeliveryNoteStore);
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
   private router = inject(Router);
@@ -174,8 +173,7 @@ export class DeliveryNoteDetailComponent implements OnInit {
     const id = this.deliveryNote!.id!;
     switch (action) {
       case 'submit':
-        this.store.submitNote(id);
-        this.reloadAfterAction();
+        this.runAction(this.service.submit(id), '::SuccessfullySubmitted', '::SubmitFailed');
         break;
       case 'invoice':
         this.pendingConversionAction = () => {
@@ -193,8 +191,7 @@ export class DeliveryNoteDetailComponent implements OnInit {
       case 'cancel':
         this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe((status) => {
           if (status === Confirmation.Status.confirm) {
-            this.store.cancelNote(id);
-            this.reloadAfterAction();
+            this.runAction(this.service.cancel(id), '::SuccessfullyCancelled', '::CancelFailed');
           }
         });
         break;
@@ -283,6 +280,17 @@ export class DeliveryNoteDetailComponent implements OnInit {
 
   cancelEmailDialog(): void {
     this.showEmailDialog = false;
+  }
+
+  /** Reloads only once the action is done, so the page never shows the status from before it. */
+  private runAction(request: Observable<unknown>, done: string, failed: string): void {
+    request.subscribe({
+      next: () => {
+        this.toaster.success(done);
+        this.reloadAfterAction();
+      },
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, failed)),
+    });
   }
 
   private reloadAfterAction(): void {

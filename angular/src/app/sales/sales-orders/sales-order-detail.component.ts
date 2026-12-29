@@ -7,6 +7,7 @@ import { LocalizationPipe, LocalizationService, PermissionService } from '@abp/n
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
+import type { Observable } from 'rxjs';
 import { CompanyService } from '../../proxy/core/company.service';
 import { SalesOrderService } from '../../proxy/sales/sales-order.service';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
@@ -22,7 +23,6 @@ import { StockReservationService } from '../../proxy/inventory/stock-reservation
 import { ProformaInvoiceService } from '../../proxy/sales/proforma-invoice.service';
 import { ApprovalWorkflowService } from '../../proxy/workflow/approval-workflow.service';
 import type { ApprovalRequestDto } from '../../proxy/workflow/dtos/models';
-import { SalesOrderStore } from '../store/sales-order.store';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
 import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { SalesOrderPrintLayoutComponent } from '../../shared/components/so-print-layout/so-print-layout.component';
@@ -50,7 +50,6 @@ export class SalesOrderDetailComponent implements OnInit {
   private conversionService = inject(DocumentConversionService);
   private supplierService = inject(SupplierService);
   private manufacturingService = inject(ManufacturingService);
-  private store = inject(SalesOrderStore);
   private confirmation = inject(ConfirmationService);
   private documentEmailService = inject(DocumentEmailService);
   private stockBalanceService = inject(StockBalanceService);
@@ -383,8 +382,7 @@ export class SalesOrderDetailComponent implements OnInit {
     const id = this.order!.id!;
     switch (action) {
       case 'submit':
-        this.store.submitOrder(id);
-        this.reloadAfterAction();
+        this.runAction(this.service.submit(id), '::SuccessfullySubmitted', '::SubmitFailed');
         break;
       case 'delivery':
         this.openDeliverySelection();
@@ -495,8 +493,7 @@ export class SalesOrderDetailComponent implements OnInit {
       case 'cancel':
         this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe((status) => {
           if (status === Confirmation.Status.confirm) {
-            this.store.cancelOrder(id);
-            this.reloadAfterAction();
+            this.runAction(this.service.cancel(id), '::SuccessfullyCancelled', '::CancelFailed');
           }
         });
         break;
@@ -509,6 +506,17 @@ export class SalesOrderDetailComponent implements OnInit {
         this.openSendEmailDialog();
         break;
     }
+  }
+
+  /** Reloads only once the action is done, so the page never shows the status from before it. */
+  private runAction(request: Observable<unknown>, done: string, failed: string): void {
+    request.subscribe({
+      next: () => {
+        this.toaster.success(done);
+        this.reloadAfterAction();
+      },
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, failed)),
+    });
   }
 
   private reloadAfterAction(): void {

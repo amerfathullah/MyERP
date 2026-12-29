@@ -6,7 +6,6 @@ import { of, throwError } from 'rxjs';
 import { DeliveryNoteDetailComponent } from './delivery-note-detail.component';
 import { DeliveryNoteService } from '../../proxy/sales/delivery-note.service';
 import { DocumentConversionService } from '../../proxy/sales/document-conversion.service';
-import { DeliveryNoteStore } from '../store/delivery-note.store';
 import { CompanyService } from '../../proxy/core/company.service';
 import { DocumentEmailService } from '../../proxy/sales/document-email.service';
 import { DocumentPrintService } from '../../proxy/core/document-print.service';
@@ -155,7 +154,6 @@ describe('DeliveryNoteDetailComponent', () => {
           { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'dn-1' } } } },
           { provide: DeliveryNoteService, useValue: dnMock },
           { provide: DocumentConversionService, useValue: {} },
-          { provide: DeliveryNoteStore, useValue: {} },
           { provide: ConfirmationService, useValue: { warn: vi.fn() } },
           { provide: ToasterService, useValue: toasterMock },
           { provide: Router, useValue: { navigate: vi.fn() } },
@@ -187,7 +185,6 @@ describe('DeliveryNoteDetailComponent', () => {
           { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'dn-1' } } } },
           { provide: DeliveryNoteService, useValue: dnMock },
           { provide: DocumentConversionService, useValue: {} },
-          { provide: DeliveryNoteStore, useValue: {} },
           { provide: ConfirmationService, useValue: { warn: vi.fn() } },
           { provide: ToasterService, useValue: toasterMock },
           { provide: Router, useValue: { navigate: vi.fn() } },
@@ -212,7 +209,6 @@ describe('DeliveryNoteDetailComponent', () => {
           { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'dn-1' } } } },
           { provide: DeliveryNoteService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
           { provide: DocumentConversionService, useValue: {} },
-          { provide: DeliveryNoteStore, useValue: {} },
           { provide: ConfirmationService, useValue: { warn: vi.fn() } },
           { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
           { provide: Router, useValue: { navigate: vi.fn() } },
@@ -241,7 +237,6 @@ describe('DeliveryNoteDetailComponent', () => {
           { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'dn-1' } } } },
           { provide: DeliveryNoteService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
           { provide: DocumentConversionService, useValue: {} },
-          { provide: DeliveryNoteStore, useValue: {} },
           { provide: ConfirmationService, useValue: { warn: vi.fn() } },
           { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
           { provide: Router, useValue: { navigate: vi.fn() } },
@@ -279,7 +274,6 @@ describe('DeliveryNoteDetailComponent', () => {
           { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'dn-1' } } } },
           { provide: DeliveryNoteService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
           { provide: DocumentConversionService, useValue: {} },
-          { provide: DeliveryNoteStore, useValue: {} },
           { provide: ConfirmationService, useValue: { warn: vi.fn() } },
           { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
           { provide: Router, useValue: { navigate: vi.fn() } },
@@ -311,7 +305,6 @@ describe('DeliveryNoteDetailComponent', () => {
           { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'dn-7' } } } },
           { provide: DeliveryNoteService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
           { provide: DocumentConversionService, useValue: {} },
-          { provide: DeliveryNoteStore, useValue: {} },
           { provide: ConfirmationService, useValue: { warn: vi.fn() } },
           { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
           { provide: Router, useValue: routerMock },

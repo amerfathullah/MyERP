@@ -6,7 +6,6 @@ import { of, throwError } from 'rxjs';
 import { PurchaseReceiptDetailComponent } from './purchase-receipt-detail.component';
 import { PurchaseReceiptService } from '../../proxy/purchasing/purchase-receipt.service';
 import { PurchaseConversionService } from '../../proxy/purchasing/purchase-conversion.service';
-import { PurchaseReceiptStore } from '../store/purchase-receipt.store';
 import { CompanyService } from '../../proxy/core/company.service';
 import { QualityInspectionService } from '../../proxy/inventory/quality-inspection.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
@@ -207,7 +206,6 @@ describe('PurchaseReceiptDetailComponent', () => {
           { provide: Router, useValue: { navigate: vi.fn() } },
           { provide: PurchaseReceiptService, useValue: serviceMock },
           { provide: PurchaseConversionService, useValue: conversionMock },
-          { provide: PurchaseReceiptStore, useValue: {} },
           { provide: ConfirmationService, useValue: { warn: vi.fn() } },
           { provide: ToasterService, useValue: toasterMock },
           { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
@@ -239,7 +237,6 @@ describe('PurchaseReceiptDetailComponent', () => {
           { provide: Router, useValue: routerMock },
           { provide: PurchaseReceiptService, useValue: { get: vi.fn().mockReturnValue(of({ id: 'pr-1', companyId: 'comp-1', items: [{ itemId: 'itm-1' }] })) } },
           { provide: PurchaseConversionService, useValue: {} },
-          { provide: PurchaseReceiptStore, useValue: {} },
           { provide: ConfirmationService, useValue: { warn: vi.fn() } },
           { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
           { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },

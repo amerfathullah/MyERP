@@ -9,7 +9,6 @@ import { SalesOrderService } from '../../proxy/sales/sales-order.service';
 import { DocumentConversionService } from '../../proxy/sales/document-conversion.service';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
-import { SalesOrderStore } from '../store/sales-order.store';
 import { DocumentEmailService } from '../../proxy/sales/document-email.service';
 import { StockBalanceService } from '../../proxy/inventory/stock-balance.service';
 import { StockReservationService } from '../../proxy/inventory/stock-reservation.service';
@@ -344,7 +343,6 @@ describe('SalesOrderDetailComponent Logic', () => {
           { provide: DocumentConversionService, useValue: conversionMock },
           { provide: SupplierService, useValue: supplierMock },
           { provide: ManufacturingService, useValue: {} },
-          { provide: SalesOrderStore, useValue: {} },
           { provide: ConfirmationService, useValue: confirmationMock },
           { provide: DocumentEmailService, useValue: {} },
           { provide: StockBalanceService, useValue: { getStockBalance: vi.fn().mockReturnValue(of({ items: [] })) } },
@@ -541,7 +539,6 @@ describe('SalesOrderDetailComponent Logic', () => {
           { provide: DocumentConversionService, useValue: {} },
           { provide: SupplierService, useValue: {} },
           { provide: ManufacturingService, useValue: {} },
-          { provide: SalesOrderStore, useValue: {} },
           { provide: ConfirmationService, useValue: {} },
           { provide: DocumentEmailService, useValue: {} },
           { provide: StockBalanceService, useValue: {} },

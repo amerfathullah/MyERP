@@ -16,7 +16,6 @@ import { LhdnStatusBadgeComponent } from '../../shared/components/lhdn-status-ba
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { PurchaseInvoiceService } from '../../proxy/purchasing/purchase-invoice.service';
 import { PurchaseConversionService } from '../../proxy/purchasing/purchase-conversion.service';
-import { PurchaseInvoiceStore } from '../store/purchase-invoice.store';
 import { EInvoiceService } from '../../proxy/einvoice/einvoice.service';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
 import { VoucherLedgerComponent } from '../../shared/components/voucher-ledger/voucher-ledger.component';
@@ -29,7 +28,7 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 import { buildQuickPayment } from '../../shared/utils/quick-payment.util';
 import type { CreatePaymentEntryDto } from '../../proxy/accounting/models';
 import type { ModeOfPaymentLookupDto } from '../../proxy/core/models';
-import { switchMap } from 'rxjs';
+import { switchMap, type Observable } from 'rxjs';
 
 @Component({
   selector: 'app-purchase-invoice-detail',
@@ -47,7 +46,6 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
   private companyService = inject(CompanyService);
   private service = inject(PurchaseInvoiceService);
   private conversionService = inject(PurchaseConversionService);
-  private store = inject(PurchaseInvoiceStore);
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
   private eInvoiceService = inject(EInvoiceService);
@@ -257,18 +255,15 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
     const id = this.invoice!.id!;
     switch (action) {
       case 'submit':
-        this.store.submitInvoice(id);
-        this.reloadAfterAction();
+        this.runAction(this.service.submit(id), '::SuccessfullySubmitted', '::SubmitFailed');
         break;
       case 'post':
-        this.store.postInvoice(id);
-        this.reloadAfterAction();
+        this.runAction(this.service.post(id), '::SuccessfullyPosted', '::PostFailed');
         break;
       case 'cancel':
         this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe((status) => {
           if (status === Confirmation.Status.confirm) {
-            this.store.cancelInvoice(id);
-            this.reloadAfterAction();
+            this.runAction(this.service.cancel(id), '::SuccessfullyCancelled', '::CancelFailed');
           }
         });
         break;
@@ -363,8 +358,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
       case 'unblock':
         this.confirmation.warn('::AreYouSure', '::AreYouSure').subscribe((status) => {
           if (status === Confirmation.Status.confirm) {
-            this.store.unblockInvoice(id);
-            this.reloadAfterAction();
+            this.runAction(this.service.unblock(id), '::SuccessfullySaved', '::UnblockFailed');
           }
         });
         break;
@@ -513,13 +507,12 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
   submitBlock(): void {
     const id = this.invoice?.id;
     if (!id) return;
-    this.store.blockInvoice({
-      id,
-      holdComment: this.blockHoldComment() || undefined,
-      releaseDate: this.blockReleaseDate() || undefined,
-    });
+    this.runAction(
+      this.service.block(id, this.blockHoldComment() || undefined, this.blockReleaseDate() || undefined),
+      '::SuccessfullySaved',
+      '::BlockFailed',
+    );
     this.showBlockDialog.set(false);
-    this.reloadAfterAction();
   }
 
   submitQuickPayment(): void {
@@ -614,6 +607,17 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
         companyId: inv.companyId,
         currency: inv.currencyCode || undefined,
       }
+    });
+  }
+
+  /** Reloads only once the action is done, so the page never shows the status from before it. */
+  private runAction(request: Observable<unknown>, done: string, failed: string): void {
+    request.subscribe({
+      next: () => {
+        this.toaster.success(done);
+        this.reloadAfterAction();
+      },
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, failed)),
     });
   }
 

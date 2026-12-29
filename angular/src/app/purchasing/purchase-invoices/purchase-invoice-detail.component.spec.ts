@@ -8,7 +8,6 @@ import { PurchaseInvoiceDetailComponent } from './purchase-invoice-detail.compon
 import { CompanyService } from '../../proxy/core/company.service';
 import { PurchaseInvoiceService } from '../../proxy/purchasing/purchase-invoice.service';
 import { PurchaseConversionService } from '../../proxy/purchasing/purchase-conversion.service';
-import { PurchaseInvoiceStore } from '../store/purchase-invoice.store';
 import { EInvoiceService } from '../../proxy/einvoice/einvoice.service';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
 import { MasterDataService } from '../../proxy/core/master-data.service';
@@ -248,7 +247,6 @@ describe('PurchaseInvoiceDetailComponent', () => {
           { provide: CompanyService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
           { provide: PurchaseInvoiceService, useValue: piServiceMock },
           { provide: PurchaseConversionService, useValue: conversionMock },
-          { provide: PurchaseInvoiceStore, useValue: {} },
           { provide: ConfirmationService, useValue: confirmationMock },
           { provide: ToasterService, useValue: toasterMock },
           { provide: EInvoiceService, useValue: {} },
@@ -358,7 +356,6 @@ describe('PurchaseInvoiceDetailComponent', () => {
           { provide: CompanyService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
           { provide: PurchaseInvoiceService, useValue: { get: vi.fn().mockReturnValue(of({})), getPayments: vi.fn().mockReturnValue(of([])), getPaymentSchedule: vi.fn().mockReturnValue(of([])) } },
           { provide: PurchaseConversionService, useValue: {} },
-          { provide: PurchaseInvoiceStore, useValue: {} },
           { provide: ConfirmationService, useValue: { warn: vi.fn() } },
           { provide: ToasterService, useValue: toasterMock },
           { provide: EInvoiceService, useValue: eInvoiceMock },
@@ -391,7 +388,6 @@ describe('PurchaseInvoiceDetailComponent', () => {
           { provide: CompanyService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
           { provide: PurchaseInvoiceService, useValue: { get: vi.fn().mockReturnValue(of({})), getPayments: vi.fn().mockReturnValue(of([])), getPaymentSchedule: vi.fn().mockReturnValue(of([])) } },
           { provide: PurchaseConversionService, useValue: {} },
-          { provide: PurchaseInvoiceStore, useValue: {} },
           { provide: ConfirmationService, useValue: { warn: vi.fn() } },
           { provide: ToasterService, useValue: toasterMock },
           { provide: EInvoiceService, useValue: eInvoiceMock },

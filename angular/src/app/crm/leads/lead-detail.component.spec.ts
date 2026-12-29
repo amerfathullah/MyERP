@@ -4,7 +4,6 @@ import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme
 import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { LeadDetailComponent } from './lead-detail.component';
-import { LeadStore } from '../store/lead.store';
 import { LeadService } from '../../proxy/crm/lead.service';
 
 describe('LeadDetailComponent Notes', () => {
@@ -26,7 +25,6 @@ describe('LeadDetailComponent Notes', () => {
       providers: [
         { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'lead-1' } } } },
         { provide: Router, useValue: { navigate: vi.fn() } },
-        { provide: LeadStore, useValue: {} },
         { provide: LeadService, useValue: leadServiceMock },
         { provide: ConfirmationService, useValue: confirmationMock },
         { provide: ToasterService, useValue: toasterMock },

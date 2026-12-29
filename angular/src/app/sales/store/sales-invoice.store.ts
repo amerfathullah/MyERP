@@ -37,33 +37,35 @@ export const SalesInvoiceStore = signalStore(
     loadInvoices: rxMethod<any>(
       pipe(
         tap(() => patchState(store, { isLoading: true })),
-        switchMap((query) => invoiceService.getList(query)),
-        tap((result) => {
-          patchState(store, setAllEntities((result.items ?? []) as InvoiceEntity[]));
-          patchState(store, { totalCount: result.totalCount ?? 0, isLoading: false });
-        }),
-        catchError((err) => {
-          patchState(store, { isLoading: false });
-          toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
-          return EMPTY;
-        }),
+        switchMap((query) => invoiceService.getList(query).pipe(
+          tap((result) => {
+            patchState(store, setAllEntities((result.items ?? []) as InvoiceEntity[]));
+            patchState(store, { totalCount: result.totalCount ?? 0, isLoading: false });
+          }),
+          catchError((err) => {
+            patchState(store, { isLoading: false });
+            toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
+            return EMPTY;
+          }),
+        )),
       )
     ),
 
     create: rxMethod<CreateSalesInvoiceDto>(
       pipe(
         tap(() => patchState(store, { isLoading: true })),
-        switchMap((input) => invoiceService.create(input)),
-        tap((created) => {
-          patchState(store, addEntity(created as InvoiceEntity));
-          patchState(store, { isLoading: false });
-          toaster.success('::SuccessfullyCreated');
-        }),
-        catchError((err) => {
-          patchState(store, { isLoading: false });
-          toaster.error(extractAbpErrorMessage(err, '::CreateFailed'));
-          return EMPTY;
-        }),
+        switchMap((input) => invoiceService.create(input).pipe(
+          tap((created) => {
+            patchState(store, addEntity(created as InvoiceEntity));
+            patchState(store, { isLoading: false });
+            toaster.success('::SuccessfullyCreated');
+          }),
+          catchError((err) => {
+            patchState(store, { isLoading: false });
+            toaster.error(extractAbpErrorMessage(err, '::CreateFailed'));
+            return EMPTY;
+          }),
+        )),
       )
     ),
 
@@ -78,12 +80,12 @@ export const SalesInvoiceStore = signalStore(
             patchState(store, { isLoading: false });
             toaster.success('::SuccessfullyUpdated');
           }),
+          catchError((err) => {
+            patchState(store, { isLoading: false });
+            toaster.error(extractAbpErrorMessage(err, '::UpdateFailed'));
+            return EMPTY;
+          }),
         )),
-        catchError((err) => {
-          patchState(store, { isLoading: false });
-          toaster.error(extractAbpErrorMessage(err, '::UpdateFailed'));
-          return EMPTY;
-        }),
       )
     ),
 
@@ -97,49 +99,52 @@ export const SalesInvoiceStore = signalStore(
     submitInvoice: rxMethod<string>(
       pipe(
         tap(() => patchState(store, { isLoading: true })),
-        switchMap((id) => invoiceService.submit(id)),
-        tap((updated) => {
-          patchState(store, updateEntity({ id: updated.id!, changes: updated as InvoiceEntity }));
-          patchState(store, { isLoading: false });
-          toaster.success('::SuccessfullySubmitted');
-        }),
-        catchError((err) => {
-          patchState(store, { isLoading: false });
-          toaster.error(extractAbpErrorMessage(err, '::SubmitFailed'));
-          return EMPTY;
-        }),
+        switchMap((id) => invoiceService.submit(id).pipe(
+          tap((updated) => {
+            patchState(store, updateEntity({ id: updated.id!, changes: updated as InvoiceEntity }));
+            patchState(store, { isLoading: false });
+            toaster.success('::SuccessfullySubmitted');
+          }),
+          catchError((err) => {
+            patchState(store, { isLoading: false });
+            toaster.error(extractAbpErrorMessage(err, '::SubmitFailed'));
+            return EMPTY;
+          }),
+        )),
       )
     ),
     postInvoice: rxMethod<string>(
       pipe(
         tap(() => patchState(store, { isLoading: true })),
-        switchMap((id) => invoiceService.post(id)),
-        tap((updated) => {
-          patchState(store, updateEntity({ id: updated.id!, changes: updated as InvoiceEntity }));
-          patchState(store, { isLoading: false });
-          toaster.success('::SuccessfullyPosted');
-        }),
-        catchError((err) => {
-          patchState(store, { isLoading: false });
-          toaster.error(extractAbpErrorMessage(err, '::PostFailed'));
-          return EMPTY;
-        }),
+        switchMap((id) => invoiceService.post(id).pipe(
+          tap((updated) => {
+            patchState(store, updateEntity({ id: updated.id!, changes: updated as InvoiceEntity }));
+            patchState(store, { isLoading: false });
+            toaster.success('::SuccessfullyPosted');
+          }),
+          catchError((err) => {
+            patchState(store, { isLoading: false });
+            toaster.error(extractAbpErrorMessage(err, '::PostFailed'));
+            return EMPTY;
+          }),
+        )),
       )
     ),
     cancelInvoice: rxMethod<string>(
       pipe(
         tap(() => patchState(store, { isLoading: true })),
-        switchMap((id) => invoiceService.cancel(id)),
-        tap((updated) => {
-          patchState(store, updateEntity({ id: updated.id!, changes: updated as InvoiceEntity }));
-          patchState(store, { isLoading: false });
-          toaster.success('::SuccessfullyCancelled');
-        }),
-        catchError((err) => {
-          patchState(store, { isLoading: false });
-          toaster.error(extractAbpErrorMessage(err, '::CancelFailed'));
-          return EMPTY;
-        }),
+        switchMap((id) => invoiceService.cancel(id).pipe(
+          tap((updated) => {
+            patchState(store, updateEntity({ id: updated.id!, changes: updated as InvoiceEntity }));
+            patchState(store, { isLoading: false });
+            toaster.success('::SuccessfullyCancelled');
+          }),
+          catchError((err) => {
+            patchState(store, { isLoading: false });
+            toaster.error(extractAbpErrorMessage(err, '::CancelFailed'));
+            return EMPTY;
+          }),
+        )),
       )
     ),
     deleteInvoice: rxMethod<string>(
@@ -150,11 +155,11 @@ export const SalesInvoiceStore = signalStore(
             patchState(store, { totalCount: store.totalCount() - 1 });
             toaster.success('::SuccessfullyDeleted');
           }),
+          catchError((err) => {
+            toaster.error(extractAbpErrorMessage(err, '::DeleteFailed'));
+            return EMPTY;
+          }),
         )),
-        catchError((err) => {
-          toaster.error(extractAbpErrorMessage(err, '::DeleteFailed'));
-          return EMPTY;
-        }),
       )
     ),
   })),

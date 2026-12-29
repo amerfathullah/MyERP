@@ -7,13 +7,13 @@ import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { CompanyService } from '../../proxy/core/company.service';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
+import type { Observable } from 'rxjs';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { DocumentWorkflowComponent, WorkflowAction } from '../../shared/components/document-workflow/document-workflow.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { QuotationService } from '../../proxy/sales/quotation.service';
 import { QuotationLostReasonService } from '../../proxy/sales/quotation-lost-reason.service';
 import { DocumentConversionService } from '../../proxy/sales/document-conversion.service';
-import { QuotationStore } from '../store/quotation.store';
 import type { QuotationDto, QuotationLostReasonDto } from '../../proxy/sales/models';
 import { CompetitorService } from '../../proxy/crm/competitor.service';
 import type { CompetitorDto } from '../../proxy/crm/models';
@@ -42,7 +42,6 @@ export class QuotationDetailComponent implements OnInit {
   private companyService = inject(CompanyService);
   private service = inject(QuotationService);
   private conversionService = inject(DocumentConversionService);
-  private store = inject(QuotationStore);
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
   private l = inject(LocalizationService);
@@ -223,8 +222,7 @@ export class QuotationDetailComponent implements OnInit {
     const id = this.quotation!.id!;
     switch (action) {
       case 'submit':
-        this.store.submitQuotation(id);
-        this.reloadAfterAction();
+        this.runAction(this.service.submit(id), '::SuccessfullySubmitted', '::SubmitFailed');
         break;
       case 'convert': {
         const selectedItemIds = this.resolveSelectedOrderItemIds();
@@ -255,8 +253,7 @@ export class QuotationDetailComponent implements OnInit {
       case 'cancel':
         this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe((status) => {
           if (status === Confirmation.Status.confirm) {
-            this.store.cancelQuotation(id);
-            this.reloadAfterAction();
+            this.runAction(this.service.cancel(id), '::SuccessfullyCancelled', '::CancelFailed');
           }
         });
         break;
@@ -270,6 +267,17 @@ export class QuotationDetailComponent implements OnInit {
         this.openSendEmailDialog();
         break;
     }
+  }
+
+  /** Reloads only once the action is done, so the page never shows the status from before it. */
+  private runAction(request: Observable<unknown>, done: string, failed: string): void {
+    request.subscribe({
+      next: () => {
+        this.toaster.success(done);
+        this.reloadAfterAction();
+      },
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, failed)),
+    });
   }
 
   private reloadAfterAction(): void {

@@ -7,7 +7,6 @@ import { of, throwError } from 'rxjs';
 import { PurchaseOrderDetailComponent } from './purchase-order-detail.component';
 import { PurchaseOrderService } from '../../proxy/purchasing/purchase-order.service';
 import { PurchaseConversionService } from '../../proxy/purchasing/purchase-conversion.service';
-import { PurchaseOrderStore } from '../store/purchase-order.store';
 import { DocumentEmailService } from '../../proxy/sales/document-email.service';
 import { DocumentPrintService } from '../../proxy/core/document-print.service';
 import { SupplierService } from '../../proxy/purchasing/supplier.service';
@@ -180,7 +179,6 @@ describe('PurchaseOrderDetailComponent Logic', () => {
           { provide: Router, useValue: routerMock },
           { provide: PurchaseOrderService, useValue: poServiceMock },
           { provide: PurchaseConversionService, useValue: {} },
-          { provide: PurchaseOrderStore, useValue: {} },
           { provide: ConfirmationService, useValue: { warn: vi.fn() } },
           { provide: ToasterService, useValue: toasterMock },
           { provide: LocalizationService, useValue: { instant: (k: string) => k } },
@@ -221,7 +219,6 @@ describe('PurchaseOrderDetailComponent Logic', () => {
           { provide: Router, useValue: { navigate: vi.fn() } },
           { provide: PurchaseOrderService, useValue: poServiceMock },
           { provide: PurchaseConversionService, useValue: {} },
-          { provide: PurchaseOrderStore, useValue: {} },
           { provide: ConfirmationService, useValue: { warn: vi.fn() } },
           { provide: ToasterService, useValue: toasterMock },
           { provide: LocalizationService, useValue: { instant: (k: string) => k } },
@@ -249,7 +246,6 @@ describe('PurchaseOrderDetailComponent Logic', () => {
           { provide: Router, useValue: { navigate: vi.fn() } },
           { provide: PurchaseOrderService, useValue: {} },
           { provide: PurchaseConversionService, useValue: {} },
-          { provide: PurchaseOrderStore, useValue: {} },
           { provide: ConfirmationService, useValue: {} },
           { provide: ToasterService, useValue: { error: vi.fn(), success: vi.fn(), info: vi.fn(), warn: vi.fn() } },
           { provide: LocalizationService, useValue: { instant: (k: string) => k } },

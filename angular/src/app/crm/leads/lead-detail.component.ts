@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ConfirmationService, Confirmation, ToasterService } from '@abp/ng.theme.shared';
-import { LeadStore } from '../store/lead.store';
+import type { Observable } from 'rxjs';
 import { LeadService } from '../../proxy/crm/lead.service';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import type { CrmNoteDto, LeadDto } from '../../proxy/crm/models';
@@ -25,7 +25,6 @@ import { ActivityLogComponent } from '../../shared/components/activity-log/activ
 export class LeadDetailComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
-  private store = inject(LeadStore);
   private service = inject(LeadService);
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
@@ -106,15 +105,13 @@ export class LeadDetailComponent implements OnInit {
   }
 
   qualify(): void {
-    this.store.qualify(this.lead!.id!);
-    this.reloadAfterAction();
+    this.runAction(this.service.qualify(this.lead!.id!), '::SuccessfullyQualified', '::QualifyFailed');
   }
 
   markLost(): void {
     this.confirmation.warn('::CRM:MarkLeadLostConfirmation', '::AreYouSure').subscribe((status) => {
       if (status === Confirmation.Status.confirm) {
-        this.store.markLost(this.lead!.id!);
-        this.reloadAfterAction();
+        this.runAction(this.service.markLost(this.lead!.id!), '::MarkedLost', '::OperationFailed');
       }
     });
   }
@@ -168,9 +165,25 @@ export class LeadDetailComponent implements OnInit {
   delete(): void {
     this.confirmation.warn('::DeleteConfirmationMessage', '::AreYouSure').subscribe((status) => {
       if (status === Confirmation.Status.confirm) {
-        this.store.remove(this.lead!.id!);
-        this.router.navigate(['/crm/leads']);
+        this.service.delete(this.lead!.id!).subscribe({
+          next: () => {
+            this.toaster.success('::SuccessfullyDeleted');
+            this.router.navigate(['/crm/leads']);
+          },
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::DeleteFailed')),
+        });
       }
+    });
+  }
+
+  /** Reloads only once the action is done, so the page never shows the status from before it. */
+  private runAction(request: Observable<unknown>, done: string, failed: string): void {
+    request.subscribe({
+      next: () => {
+        this.toaster.success(done);
+        this.reloadAfterAction();
+      },
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, failed)),
     });
   }
 

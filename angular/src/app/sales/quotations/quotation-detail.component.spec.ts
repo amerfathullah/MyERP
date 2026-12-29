@@ -9,7 +9,6 @@ import { CompanyService } from '../../proxy/core/company.service';
 import { QuotationService } from '../../proxy/sales/quotation.service';
 import { QuotationLostReasonService } from '../../proxy/sales/quotation-lost-reason.service';
 import { DocumentConversionService } from '../../proxy/sales/document-conversion.service';
-import { QuotationStore } from '../store/quotation.store';
 import { DocumentEmailService } from '../../proxy/sales/document-email.service';
 import { CompetitorService } from '../../proxy/crm/competitor.service';
 import { DocumentPrintService } from '../../proxy/core/document-print.service';
@@ -171,7 +170,6 @@ describe('QuotationDetailComponent', () => {
           { provide: QuotationService, useValue: quotationMock },
           { provide: QuotationLostReasonService, useValue: lostReasonMock },
           { provide: DocumentConversionService, useValue: {} },
-          { provide: QuotationStore, useValue: {} },
           { provide: ConfirmationService, useValue: {} },
           { provide: ToasterService, useValue: toasterMock },
           { provide: LocalizationService, useValue: { instant: (k: string) => k } },

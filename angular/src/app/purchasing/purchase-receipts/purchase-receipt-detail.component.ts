@@ -5,13 +5,13 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { QualityInspectionService } from '../../proxy/inventory/quality-inspection.service';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
+import type { Observable } from 'rxjs';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { DocumentWorkflowComponent, WorkflowAction } from '../../shared/components/document-workflow/document-workflow.component';
 import { PurchaseReceiptService } from '../../proxy/purchasing/purchase-receipt.service';
 import { PurchaseConversionService } from '../../proxy/purchasing/purchase-conversion.service';
-import { PurchaseReceiptStore } from '../store/purchase-receipt.store';
 import type { PurchaseReceiptDto } from '../../proxy/purchasing/models';
-import { extractAbpErrorOrNull } from '../../shared/utils/abp-error.util';
+import { extractAbpErrorMessage, extractAbpErrorOrNull } from '../../shared/utils/abp-error.util';
 
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
@@ -36,7 +36,6 @@ export class PurchaseReceiptDetailComponent implements OnInit {
   private router = inject(Router);
   private service = inject(PurchaseReceiptService);
   private conversionService = inject(PurchaseConversionService);
-  private store = inject(PurchaseReceiptStore);
   private confirmation = inject(ConfirmationService);
   private toaster = inject(ToasterService);
   private companyService = inject(CompanyService);
@@ -166,8 +165,7 @@ export class PurchaseReceiptDetailComponent implements OnInit {
     const id = this.receipt!.id!;
     switch (action) {
       case 'submit':
-        this.store.submitReceipt(id);
-        this.reloadAfterAction();
+        this.runAction(this.service.submit(id), '::SuccessfullySubmitted', '::SubmitFailed');
         break;
       case 'invoice':
         this.conversionService.convertPurchaseReceiptToInvoice(id).subscribe({
@@ -183,8 +181,7 @@ export class PurchaseReceiptDetailComponent implements OnInit {
       case 'cancel':
         this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe((status) => {
           if (status === Confirmation.Status.confirm) {
-            this.store.cancelReceipt(id);
-            this.reloadAfterAction();
+            this.runAction(this.service.cancel(id), '::SuccessfullyCancelled', '::CancelFailed');
           }
         });
         break;
@@ -221,6 +218,17 @@ export class PurchaseReceiptDetailComponent implements OnInit {
         });
         break;
     }
+  }
+
+  /** Reloads only once the action is done, so the page never shows the status from before it. */
+  private runAction(request: Observable<unknown>, done: string, failed: string): void {
+    request.subscribe({
+      next: () => {
+        this.toaster.success(done);
+        this.reloadAfterAction();
+      },
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, failed)),
+    });
   }
 
   private reloadAfterAction(): void {
