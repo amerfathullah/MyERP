@@ -1,12 +1,16 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using MyERP.Core.Entities;
+using MyERP.Sales.Entities;
 using MyERP.Settings;
 using Volo.Abp.BackgroundJobs;
 using Volo.Abp.BackgroundWorkers;
+using Volo.Abp.Data;
 using Volo.Abp.Domain.Repositories;
+using Volo.Abp.MultiTenancy;
 using Volo.Abp.Settings;
 using Volo.Abp.Threading;
 
@@ -345,15 +349,6 @@ public class NightlyProcessingWorker : AsyncPeriodicBackgroundWorkerBase
                     AsOfDate = DateTime.UtcNow.Date,
                 });
 
-                // Enqueue customer statements auto-email
-                // Per ERPNext: process_statement_of_accounts.send_auto_email
-                await jobManager.EnqueueAsync(new Sales.BackgroundJobs.StatementAutoEmailJobArgs
-                {
-                    CompanyId = company.Id,
-                    TenantId = company.TenantId,
-                    AsOfDate = DateTime.UtcNow.Date,
-                });
-
                 // Enqueue project status digest email
                 // Per ERPNext: project.send_project_status_email_to_users
                 await jobManager.EnqueueAsync(new Projects.BackgroundJobs.ProjectStatusEmailJobArgs
@@ -612,6 +607,40 @@ public class NightlyProcessingWorker : AsyncPeriodicBackgroundWorkerBase
             }
         }
 
-        logger.LogInformation("NightlyProcessingWorker: Enqueued {Count} companies for nightly processing (61 jobs).", companies.Count);
+        try
+        {
+            await EnqueueStatementJobsAsync(workerContext.ServiceProvider);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "NightlyProcessingWorker: Failed to enqueue customer statement emails.");
+        }
+
+        logger.LogInformation("NightlyProcessingWorker: Enqueued {Count} companies for nightly processing (60 jobs).", companies.Count);
+    }
+
+    /// <summary>
+    /// Enqueues one statement run per company with customers that opted in, in any tenant.
+    /// Per ERPNext: process_statement_of_accounts.send_auto_email.
+    /// </summary>
+    public static async Task EnqueueStatementJobsAsync(IServiceProvider serviceProvider)
+    {
+        var customerRepository = serviceProvider.GetRequiredService<IRepository<Customer, Guid>>();
+        var dataFilter = serviceProvider.GetRequiredService<IDataFilter>();
+        var jobManager = serviceProvider.GetRequiredService<IBackgroundJobManager>();
+
+        using (dataFilter.Disable<IMultiTenant>())
+        {
+            var customers = await customerRepository.GetListAsync(c => c.IsActive && c.StatementFrequency != null);
+            foreach (var company in customers.Select(c => new { c.CompanyId, c.TenantId }).Distinct())
+            {
+                await jobManager.EnqueueAsync(new Sales.BackgroundJobs.StatementAutoEmailJobArgs
+                {
+                    CompanyId = company.CompanyId,
+                    TenantId = company.TenantId,
+                    AsOfDate = DateTime.UtcNow.Date,
+                });
+            }
+        }
     }
 }

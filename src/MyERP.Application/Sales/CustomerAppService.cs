@@ -484,6 +484,8 @@ public class CustomerAppService :
         entity.DnRequired = input.DnRequired;
         entity.OnHold = input.OnHold;
         entity.ReleaseDate = input.OnHold ? input.ReleaseDate : null;
+        entity.SetStatementSchedule(input.StatementFrequency,
+            input.StatementStartDate ?? entity.StatementStartDate ?? DateTime.UtcNow.Date);
         entity.LeadId = input.LeadId;
         entity.OpportunityId = input.OpportunityId;
         entity.ProspectId = input.ProspectId;

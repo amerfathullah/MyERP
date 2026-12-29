@@ -35,13 +35,16 @@ public class StatementEmailSender : ITransientDependency
     }
 
     /// <param name="extraVariables">Template variables on top of the statement's own.</param>
-    /// <returns>False when the mail server refused the message.</returns>
+    /// <param name="skipIfEmpty">Send nothing when there is no balance and no entry to report.</param>
+    /// <returns>False when nothing was sent: the mail server refused the message, or it was skipped as empty.</returns>
     public async Task<bool> SendAsync(Company company, Customer customer, DateTime fromDate, DateTime toDate,
         string recipientEmail, string[]? ccEmails = null, bool attachPdf = true,
-        IReadOnlyDictionary<string, string>? extraVariables = null)
+        IReadOnlyDictionary<string, string>? extraVariables = null, bool skipIfEmpty = false)
     {
         var statement = await StatementOfAccountsAppService.BuildCustomerStatementAsync(
             _invoiceRepository, _paymentRepository, customer.Id, company.Id, fromDate, toDate);
+        if (skipIfEmpty && statement.OpeningBalance == 0 && statement.Entries.Count == 0)
+            return false;
 
         var variables = new Dictionary<string, string>
         {

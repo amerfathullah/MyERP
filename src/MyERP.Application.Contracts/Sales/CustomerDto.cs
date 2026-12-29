@@ -40,6 +40,9 @@ public class CustomerDto : FullAuditedEntityDto<Guid>
     public bool OnHold { get; set; }
     public DateTime? ReleaseDate { get; set; }
     public bool IsBlocked { get; set; }
+    public StatementFrequency? StatementFrequency { get; set; }
+    public DateTime? StatementStartDate { get; set; }
+    public DateTime? LastStatementDate { get; set; }
     public Guid? LeadId { get; set; }
     public Guid? OpportunityId { get; set; }
     public Guid? ProspectId { get; set; }

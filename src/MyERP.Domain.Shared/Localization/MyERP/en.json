@@ -8338,6 +8338,12 @@
     "DisposalAccount": "Gain/Loss Account on Asset Disposal",
     "ScrapHint": "Depreciation up to this date is posted first. The remaining book value is booked as a loss.",
     "UpToDisposal": "Up to disposal",
-    "AssetRestoreConfirmation": "This reverses the scrapping entry and puts the asset back in use. Continue?"
+    "AssetRestoreConfirmation": "This reverses the scrapping entry and puts the asset back in use. Continue?",
+    "EmailStatements": "Email Statements",
+    "DoNotEmailStatements": "Do not email",
+    "EmailStatementsHint": "Emails the customer a statement of accounts with a PDF. A statement with no balance and no entries is not sent.",
+    "EveryTwoWeeks": "Every two weeks",
+    "FirstStatementDate": "First Statement Date",
+    "LastStatementSent": "Last statement sent"
   }
 }

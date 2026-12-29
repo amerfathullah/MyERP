@@ -105,6 +105,7 @@ public class UpstreamBatch69ParityTests
 
         var company = new Company(companyId, "MY Corp") { CurrencyCode = "MYR" };
         var customer = new Customer(customerId, companyId, "US Buyer") { Email = "buyer@us.example" };
+        customer.SetStatementSchedule(StatementFrequency.Monthly, today);
 
         // 80 USD @ 4.5 = 360.00 MYR open balance
         var usdSi = new SalesInvoice(Guid.NewGuid(), companyId, customerId, "SI-SOA-USD", today.AddDays(-10))
@@ -128,8 +129,9 @@ public class UpstreamBatch69ParityTests
         };
 
         var customerRepo = Substitute.For<IRepository<Customer, Guid>>();
-        customerRepo.FindAsync(customerId, Arg.Any<bool>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<Customer?>(customer));
+        customerRepo.GetQueryableAsync().Returns(Task.FromResult(new[] { customer }.AsQueryable()));
+        customerRepo.GetAsync(customerId, Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(customer));
         var siRepo = Substitute.For<IRepository<SalesInvoice, Guid>>();
         siRepo.GetQueryableAsync().Returns(Task.FromResult(new[] { usdSi }.AsQueryable()));
         var companyRepo = Substitute.For<IRepository<Company, Guid>>();
@@ -146,7 +148,8 @@ public class UpstreamBatch69ParityTests
             .Returns(Array.Empty<PaymentEntry>().AsQueryable());
         var statementSender = new StatementEmailSender(siRepo, paymentRepo, emailService);
         var job = new StatementAutoEmailJob(
-            customerRepo, siRepo, companyRepo, statementSender, Substitute.For<ILogger<StatementAutoEmailJob>>());
+            customerRepo, siRepo, companyRepo, statementSender,
+            Substitute.For<Volo.Abp.Uow.IUnitOfWorkManager>(), Substitute.For<ILogger<StatementAutoEmailJob>>());
 
         await job.ExecuteAsync(new StatementAutoEmailJobArgs { CompanyId = companyId, AsOfDate = today });
 

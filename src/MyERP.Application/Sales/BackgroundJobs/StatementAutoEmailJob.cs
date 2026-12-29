@@ -9,13 +9,15 @@ using MyERP.Sales.Entities;
 using Volo.Abp.BackgroundJobs;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.Domain.Repositories;
+using Volo.Abp.MultiTenancy;
+using Volo.Abp.Uow;
 
 namespace MyERP.Sales.BackgroundJobs;
 
 /// <summary>
-/// Background job that automatically emails monthly statements of accounts to customers with outstanding balances.
-/// Per ERPNext: process_statement_of_accounts.send_auto_email (daily/monthly scheduler).
-/// Each email carries the PDF statement for the month up to the as-of date.
+/// Emails a statement of accounts to the customers of one company that opted in
+/// (<see cref="Customer.StatementFrequency"/>) and have one due.
+/// Per ERPNext: process_statement_of_accounts.send_auto_email.
 /// </summary>
 public class StatementAutoEmailJob : AsyncBackgroundJob<StatementAutoEmailJobArgs>, ITransientDependency
 {
@@ -23,6 +25,7 @@ public class StatementAutoEmailJob : AsyncBackgroundJob<StatementAutoEmailJobArg
     private readonly IRepository<SalesInvoice, Guid> _invoiceRepository;
     private readonly IRepository<Company, Guid> _companyRepository;
     private readonly StatementEmailSender _statementSender;
+    private readonly IUnitOfWorkManager _unitOfWorkManager;
     private readonly ILogger<StatementAutoEmailJob> _logger;
 
     public StatementAutoEmailJob(
@@ -30,72 +33,109 @@ public class StatementAutoEmailJob : AsyncBackgroundJob<StatementAutoEmailJobArg
         IRepository<SalesInvoice, Guid> invoiceRepository,
         IRepository<Company, Guid> companyRepository,
         StatementEmailSender statementSender,
+        IUnitOfWorkManager unitOfWorkManager,
         ILogger<StatementAutoEmailJob> logger)
     {
         _customerRepository = customerRepository;
         _invoiceRepository = invoiceRepository;
         _companyRepository = companyRepository;
         _statementSender = statementSender;
+        _unitOfWorkManager = unitOfWorkManager;
         _logger = logger;
     }
 
     public override async Task ExecuteAsync(StatementAutoEmailJobArgs args)
     {
-        var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
-        _logger.LogInformation("StatementAutoEmailJob: Processing automated customer statements for company {CompanyId} as of {Date}",
-            args.CompanyId, asOfDate);
-
+        var asOfDate = (args.AsOfDate ?? DateTime.UtcNow).Date;
         var company = await _companyRepository.FindAsync(args.CompanyId);
-        if (company == null) return;
+        if (company is not { IsActive: true }) return;
 
-        var asOfNextDay = asOfDate.Date == DateTime.MaxValue.Date ? DateTime.MaxValue : asOfDate.Date.AddDays(1);
-        var invQuery = await _invoiceRepository.GetQueryableAsync();
-        var openInvoices = invQuery
-            .Where(i => i.CompanyId == args.CompanyId &&
-                        i.Status == DocumentStatus.Posted &&
-                        !i.IsReturn &&
-                        i.IssueDate < asOfNextDay &&
-                        (i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance - i.LoyaltyRedemptionAmount) > 0)
-            .ToList();
-
-        var customerGroups = openInvoices.GroupBy(i => i.CustomerId).ToList();
-        var sentCount = 0;
-
-        foreach (var group in customerGroups)
+        List<Guid> customerIds;
+        using (var uow = _unitOfWorkManager.Begin(requiresNew: true))
         {
-            var customer = await _customerRepository.FindAsync(group.Key);
-            if (customer == null || !customer.IsActive || string.IsNullOrWhiteSpace(customer.Email))
-                continue;
+            customerIds = (await _customerRepository.GetQueryableAsync())
+                .Where(c => c.CompanyId == args.CompanyId && c.IsActive && c.StatementFrequency != null)
+                .Select(c => c.Id)
+                .ToList();
+            await uow.CompleteAsync();
+        }
 
-            var totalOutstanding = group.Sum(i => i.OutstandingAmount * (i.ExchangeRate > 0 ? i.ExchangeRate : 1m));
-            if (totalOutstanding <= 0)
-                continue;
-
+        var sentCount = 0;
+        foreach (var customerId in customerIds)
+        {
             try
             {
-                // The email service logs why a send failed
-                if (await _statementSender.SendAsync(company, customer, asOfDate.Date.AddMonths(-1), asOfDate.Date, customer.Email,
-                    extraVariables: new Dictionary<string, string>
-                    {
-                        ["total_outstanding"] = totalOutstanding.ToString("N2"),
-                        ["invoice_count"] = group.Count().ToString(),
-                        ["as_of_date"] = asOfDate.ToString("yyyy-MM-dd"),
-                    }))
+                if (await SendIfDueAsync(company, customerId, asOfDate))
                     sentCount++;
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "StatementAutoEmailJob: Failed to send statement email to customer {CustomerId} ({CustomerEmail})",
-                    customer.Id, customer.Email);
+                _logger.LogWarning(ex, "StatementAutoEmailJob: Failed to send statement email to customer {CustomerId}", customerId);
             }
         }
 
-        _logger.LogInformation("StatementAutoEmailJob: Sent {SentCount} customer statement emails for company {CompanyId}",
-            sentCount, args.CompanyId);
+        _logger.LogInformation("StatementAutoEmailJob: Sent {SentCount} customer statement emails for company {CompanyId} as of {Date}",
+            sentCount, args.CompanyId, asOfDate);
+    }
+
+    /// <summary>
+    /// Each customer has a transaction of their own, so a failure cannot undo the record of statements that
+    /// already went out. The date is saved before sending: a second run of this job then waits on the row and
+    /// fails on its concurrency stamp instead of sending the same statement again.
+    /// </summary>
+    private async Task<bool> SendIfDueAsync(Company company, Guid customerId, DateTime asOfDate)
+    {
+        using var uow = _unitOfWorkManager.Begin(requiresNew: true, isTransactional: true);
+
+        var customer = await _customerRepository.GetAsync(customerId);
+        var statementDate = customer.GetDueStatementDate(asOfDate);
+        if (statementDate == null || string.IsNullOrWhiteSpace(customer.Email))
+            return false;
+
+        var previousDate = customer.LastStatementDate;
+        customer.LastStatementDate = statementDate;
+        await _customerRepository.UpdateAsync(customer, autoSave: true);
+
+        // The email service logs why a send failed
+        var sent = await SendAsync(company, customer, statementDate.Value);
+        if (!sent)
+        {
+            customer.LastStatementDate = previousDate;
+            await _customerRepository.UpdateAsync(customer, autoSave: true);
+        }
+
+        await uow.CompleteAsync();
+        return sent;
+    }
+
+    private async Task<bool> SendAsync(Company company, Customer customer, DateTime statementDate)
+    {
+        var nextDay = statementDate.AddDays(1);
+        var openInvoices = (await _invoiceRepository.GetQueryableAsync())
+            .Where(i => i.CompanyId == company.Id &&
+                        i.CustomerId == customer.Id &&
+                        i.Status == DocumentStatus.Posted &&
+                        !i.IsReturn &&
+                        i.IssueDate < nextDay &&
+                        (i.GrandTotal - i.AmountPaid - i.WriteOffAmount - i.TotalAdvance - i.LoyaltyRedemptionAmount) > 0)
+            .ToList();
+        var totalOutstanding = openInvoices.Sum(i => i.OutstandingAmount * (i.ExchangeRate > 0 ? i.ExchangeRate : 1m));
+
+        // One month like ERPNext's default filter_duration, or the whole quarter so no entries are left out
+        var months = customer.StatementFrequency == StatementFrequency.Quarterly ? 3 : 1;
+
+        return await _statementSender.SendAsync(company, customer, statementDate.AddMonths(-months), statementDate, customer.Email!,
+            extraVariables: new Dictionary<string, string>
+            {
+                ["total_outstanding"] = totalOutstanding.ToString("N2"),
+                ["invoice_count"] = openInvoices.Count.ToString(),
+                ["as_of_date"] = statementDate.ToString("yyyy-MM-dd"),
+            },
+            skipIfEmpty: true);
     }
 }
 
-public class StatementAutoEmailJobArgs
+public class StatementAutoEmailJobArgs : IMultiTenant
 {
     public Guid CompanyId { get; set; }
     public Guid? TenantId { get; set; }

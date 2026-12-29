@@ -106,6 +106,9 @@ public class UpstreamBatch219ParityTests
             IsActive = false,
         };
 
+        activeCustomer.SetStatementSchedule(StatementFrequency.Monthly, asOfDate);
+        inactiveCustomer.SetStatementSchedule(StatementFrequency.Monthly, asOfDate);
+
         var currentInvoice = new SalesInvoice(Guid.NewGuid(), companyId, activeCustomerId, "SI-219-CURR", asOfDate.AddDays(-5));
         currentInvoice.AddItem(itemId, "Service", 1m, 250m, 0m);
         currentInvoice.Submit();
@@ -132,10 +135,10 @@ public class UpstreamBatch219ParityTests
         };
 
         var customerRepo = Substitute.For<IRepository<Customer, Guid>>();
-        customerRepo.FindAsync(activeCustomerId, Arg.Any<bool>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<Customer?>(activeCustomer));
-        customerRepo.FindAsync(inactiveCustomerId, Arg.Any<bool>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult<Customer?>(inactiveCustomer));
+        customerRepo.GetQueryableAsync()
+            .Returns(Task.FromResult(new[] { activeCustomer, inactiveCustomer }.AsQueryable()));
+        customerRepo.GetAsync(activeCustomerId, Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(activeCustomer));
 
         var siRepo = Substitute.For<IRepository<SalesInvoice, Guid>>();
         siRepo.GetQueryableAsync()
@@ -157,7 +160,8 @@ public class UpstreamBatch219ParityTests
             .Returns(Array.Empty<PaymentEntry>().AsQueryable());
         var statementSender = new StatementEmailSender(siRepo, paymentRepo, emailService);
         var job = new StatementAutoEmailJob(
-            customerRepo, siRepo, companyRepo, statementSender, Substitute.For<ILogger<StatementAutoEmailJob>>());
+            customerRepo, siRepo, companyRepo, statementSender,
+            Substitute.For<Volo.Abp.Uow.IUnitOfWorkManager>(), Substitute.For<ILogger<StatementAutoEmailJob>>());
 
         await job.ExecuteAsync(new StatementAutoEmailJobArgs { CompanyId = companyId, AsOfDate = asOfDate });
 

@@ -264,12 +264,16 @@ public class DocumentEmailTests
     public async Task ScheduledStatement_CoversTheLastMonth_AndCarriesThePdf()
     {
         var customers = Substitute.For<IRepository<Customer, Guid>>();
-        customers.FindAsync(_customer.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(_customer);
+        customers.GetAsync(_customer.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(_customer);
+        customers.GetQueryableAsync().Returns(new[] { _customer }.AsQueryable());
+        _customer.Email = Recipient;
+        _customer.SetStatementSchedule(StatementFrequency.Monthly, Today);
         var companies = Substitute.For<IRepository<Company, Guid>>();
         companies.FindAsync(_company.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(_company);
         var invoices = Substitute.For<IRepository<SalesInvoice, Guid>>();
         invoices.GetQueryableAsync().Returns(StatementInvoices());
-        var job = new StatementAutoEmailJob(customers, invoices, companies, CreateStatementSender(), NullLogger<StatementAutoEmailJob>.Instance);
+        var job = new StatementAutoEmailJob(customers, invoices, companies, CreateStatementSender(),
+            Substitute.For<Volo.Abp.Uow.IUnitOfWorkManager>(), NullLogger<StatementAutoEmailJob>.Instance);
 
         await job.ExecuteAsync(new() { CompanyId = _company.Id, AsOfDate = Today });
 

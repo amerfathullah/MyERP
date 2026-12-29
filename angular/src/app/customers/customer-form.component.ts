@@ -14,6 +14,7 @@ import { EInvoiceService } from '../proxy/einvoice/einvoice.service';
 import { PriceListService } from '../proxy/inventory/price-list.service';
 import { LoyaltyProgramService } from '../proxy/sales/loyalty-program.service';
 import type { LoyaltyProgramDto } from '../proxy/sales/models';
+import { StatementFrequency } from '../proxy/sales/statement-frequency.enum';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../shared/services/company-context.service';
 import type { HierarchyNodeDto, PaymentTermsLookupDto } from '../proxy/core/models';
@@ -118,7 +119,20 @@ export class CustomerFormComponent implements OnInit {
     onHold: [false],
     releaseDate: [null as string | null],
     dnRequired: [false],
+    statementFrequency: [null as StatementFrequency | null],
+    statementStartDate: [null as string | null],
   });
+
+  /** Statement date of the last scheduled statement email that went out. */
+  lastStatementDate = signal<string | null>(null);
+
+  readonly statementFrequencies = [
+    { value: StatementFrequency.Daily, label: '::Daily' },
+    { value: StatementFrequency.Weekly, label: '::Weekly' },
+    { value: StatementFrequency.Biweekly, label: '::EveryTwoWeeks' },
+    { value: StatementFrequency.Monthly, label: '::Monthly' },
+    { value: StatementFrequency.Quarterly, label: '::Quarterly' },
+  ];
 
   isEditMode = false;
   entityId: string | null = null;
@@ -152,6 +166,22 @@ export class CustomerFormComponent implements OnInit {
       if (!onHold) {
         this.form.get('releaseDate')?.setValue(null);
       }
+    });
+
+    // Scheduled statements need an address to go to and a date to start from
+    this.form.get('statementFrequency')?.valueChanges.subscribe(frequency => {
+      const scheduled = frequency !== null;
+      const email = this.form.get('email')!;
+      email.setValidators(scheduled ? [Validators.required, Validators.email] : Validators.email);
+      email.updateValueAndValidity();
+      const startDate = this.form.get('statementStartDate')!;
+      startDate.setValidators(scheduled ? Validators.required : null);
+      if (!scheduled) {
+        startDate.setValue(null);
+      } else if (!startDate.value) {
+        startDate.setValue(new Date().toLocaleDateString('en-CA'));
+      }
+      startDate.updateValueAndValidity();
     });
 
     const onLookupError = (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
@@ -188,6 +218,9 @@ export class CustomerFormComponent implements OnInit {
           if (customer.releaseDate) {
             patch.releaseDate = customer.releaseDate.split('T')[0];
           }
+          patch.statementFrequency = customer.statementFrequency ?? null;
+          patch.statementStartDate = customer.statementStartDate?.split('T')[0] ?? null;
+          this.lastStatementDate.set(customer.lastStatementDate ?? null);
           this.form.patchValue(patch);
         },
         error: onLookupError,

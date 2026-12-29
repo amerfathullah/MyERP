@@ -6,6 +6,7 @@ import type { PricingRuleType } from './pricing-rule-type.enum';
 import type { ProformaInvoiceBasis } from './proforma-invoice-basis.enum';
 import type { EInvoiceDocumentType } from './einvoice-document-type.enum';
 import type { ShippingCalculationMode } from './shipping-calculation-mode.enum';
+import type { StatementFrequency } from './statement-frequency.enum';
 import type { PartySpecificItemPartyType } from './party-specific-item-party-type.enum';
 import type { PartySpecificItemRestrictBasedOn } from './party-specific-item-restrict-based-on.enum';
 import type { PromotionalSchemeApplicableFor } from './promotional-scheme-applicable-for.enum';
@@ -696,6 +697,8 @@ export interface CreateUpdateCustomerDto {
   dnRequired?: boolean;
   onHold?: boolean;
   releaseDate?: string | null;
+  statementFrequency?: StatementFrequency | null;
+  statementStartDate?: string | null;
   leadId?: string | null;
   opportunityId?: string | null;
   prospectId?: string | null;
@@ -891,6 +894,9 @@ export interface CustomerDto extends FullAuditedEntityDto<string> {
   onHold?: boolean;
   releaseDate?: string | null;
   isBlocked?: boolean;
+  statementFrequency?: StatementFrequency | null;
+  statementStartDate?: string | null;
+  lastStatementDate?: string | null;
   leadId?: string | null;
   opportunityId?: string | null;
   prospectId?: string | null;

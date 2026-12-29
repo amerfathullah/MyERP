@@ -81,6 +81,14 @@ public class CreateUpdateCustomerDto
     public bool DnRequired { get; set; }
     public bool OnHold { get; set; }
     public DateTime? ReleaseDate { get; set; }
+
+    /// <summary>How often to email the customer a statement of accounts. Null = never.</summary>
+    [EnumDataType(typeof(StatementFrequency))]
+    public StatementFrequency? StatementFrequency { get; set; }
+
+    /// <summary>Date of the first scheduled statement. Today when left out.</summary>
+    public DateTime? StatementStartDate { get; set; }
+
     public Guid? LeadId { get; set; }
     public Guid? OpportunityId { get; set; }
     public Guid? ProspectId { get; set; }

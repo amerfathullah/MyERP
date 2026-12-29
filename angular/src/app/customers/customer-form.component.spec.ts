@@ -13,6 +13,8 @@ import { MasterDataService } from '../proxy/core/master-data.service';
 import { AccountService } from '../proxy/accounting/account.service';
 import { EInvoiceService } from '../proxy/einvoice/einvoice.service';
 import { PriceListService } from '../proxy/inventory/price-list.service';
+import { StatementFrequency } from '../proxy/sales/statement-frequency.enum';
+import type { CustomerDto } from '../proxy/sales/models';
 import { CompanyContextService } from '../shared/services/company-context.service';
 
 /**
@@ -293,6 +295,81 @@ describe('Customer form logic', () => {
         customerId: undefined,
       });
       expect(comp.form.get('tin')?.value).toBe('C9998887770');
+    });
+  });
+
+  describe('Scheduled statement emails', () => {
+    function createComponent(customer?: Partial<CustomerDto>) {
+      const service = {
+        get: vi.fn().mockReturnValue(of(customer)),
+        create: vi.fn().mockReturnValue(of({})),
+        update: vi.fn().mockReturnValue(of({})),
+      };
+      const emptyList = { getList: vi.fn().mockReturnValue(of({ items: [] })) };
+      const injector = Injector.create({
+        providers: [
+          { provide: FormBuilder, useValue: new FormBuilder() },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => customer?.id ?? null } } } },
+          { provide: CompanyService, useValue: emptyList },
+          { provide: PaymentReconciliationService, useValue: { getOutstandingInvoices: vi.fn().mockReturnValue(of([])) } },
+          { provide: HierarchyMasterDataService, useValue: { getCustomerGroups: vi.fn().mockReturnValue(of([])), getTerritories: vi.fn().mockReturnValue(of([])) } },
+          { provide: MasterDataService, useValue: { getPaymentTerms: vi.fn().mockReturnValue(of([])) } },
+          { provide: AccountService, useValue: emptyList },
+          { provide: EInvoiceService, useValue: {} },
+          { provide: CustomerService, useValue: service },
+          { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+          { provide: PriceListService, useValue: emptyList },
+        ],
+      });
+      const comp = runInInjectionContext(injector, () => new CustomerFormComponent());
+      comp.ngOnInit();
+      return { comp, service };
+    }
+
+    it('is off for a new customer', () => {
+      const { comp, service } = createComponent();
+      comp.form.patchValue({ companyId: 'comp-1', name: 'Acme' });
+      comp.save();
+
+      expect(service.create).toHaveBeenCalledWith(
+        expect.objectContaining({ statementFrequency: null, statementStartDate: null })
+      );
+    });
+
+    it('asks for an email address and a start date only while it is on', () => {
+      const { comp } = createComponent();
+      comp.form.patchValue({ companyId: 'comp-1', name: 'Acme', statementFrequency: StatementFrequency.Monthly });
+
+      expect(comp.form.get('statementStartDate')?.value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(comp.form.get('email')?.hasError('required')).toBe(true);
+      comp.form.patchValue({ email: 'buyer@acme.example' });
+      expect(comp.form.valid).toBe(true);
+      comp.form.patchValue({ statementStartDate: '' });
+      expect(comp.form.valid).toBe(false);
+
+      comp.form.patchValue({ email: '', statementFrequency: null });
+      expect(comp.form.valid).toBe(true);
+      expect(comp.form.get('statementStartDate')?.value).toBeNull();
+    });
+
+    it('keeps the saved schedule when the customer is edited', () => {
+      const { comp, service } = createComponent({
+        id: 'cust-1',
+        companyId: 'comp-1',
+        name: 'Acme',
+        email: 'buyer@acme.example',
+        statementFrequency: StatementFrequency.Daily,
+        statementStartDate: '2026-01-31T00:00:00',
+        lastStatementDate: '2026-02-01T00:00:00',
+      });
+      expect(comp.lastStatementDate()).toBe('2026-02-01T00:00:00');
+      comp.save();
+
+      expect(service.update).toHaveBeenCalledWith(
+        'cust-1',
+        expect.objectContaining({ statementFrequency: StatementFrequency.Daily, statementStartDate: '2026-01-31' })
+      );
     });
   });
 });

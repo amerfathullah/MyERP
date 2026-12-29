@@ -70,6 +70,7 @@ export * from './sales-register.service';
 export * from './shipping-calculation-mode.enum';
 export * from './shipping-rule-type.enum';
 export * from './shipping-rule.service';
+export * from './statement-frequency.enum';
 export * from './subscription.service';
 export * from './territory-target-variance.service';
 export * from './territory-wise-sales.service';

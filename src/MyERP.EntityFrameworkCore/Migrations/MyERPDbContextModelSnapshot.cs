@@ -27482,6 +27482,9 @@ namespace MyERP.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("LastModifierId");
 
+                    b.Property<DateTime?>("LastStatementDate")
+                        .HasColumnType("timestamp without time zone");
+
                     b.Property<Guid?>("LeadId")
                         .HasColumnType("uuid");
 
@@ -27539,6 +27542,12 @@ namespace MyERP.Migrations
                     b.Property<string>("State")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
+
+                    b.Property<int?>("StatementFrequency")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("StatementStartDate")
+                        .HasColumnType("timestamp without time zone");
 
                     b.Property<Guid?>("TenantId")
                         .HasColumnType("uuid")

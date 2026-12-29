@@ -155,6 +155,61 @@ public class Customer : FullAuditedAggregateRoot<Guid>, IMultiTenant
         return true;
     }
 
+    /// <summary>How often the customer is emailed a statement of accounts. Null = never, the default.</summary>
+    public StatementFrequency? StatementFrequency { get; private set; }
+
+    /// <summary>Date of the first scheduled statement; the later ones are counted from it.</summary>
+    public DateTime? StatementStartDate { get; private set; }
+
+    /// <summary>Statement date of the last scheduled statement that was sent. Kept when the schedule changes.</summary>
+    public DateTime? LastStatementDate { get; set; }
+
+    /// <summary>Opts the customer in to scheduled statement emails, or out when <paramref name="frequency"/> is null.</summary>
+    public void SetStatementSchedule(StatementFrequency? frequency, DateTime? startDate)
+    {
+        if (frequency.HasValue && !startDate.HasValue)
+            throw new ArgumentNullException(nameof(startDate));
+        if (frequency.HasValue && string.IsNullOrWhiteSpace(Email))
+            throw new BusinessException(MyERPDomainErrorCodes.RecipientEmailRequired)
+                .WithData("reason", "Scheduled statements need the customer's email address");
+
+        StatementFrequency = frequency;
+        StatementStartDate = frequency.HasValue ? startDate!.Value.Date : null;
+    }
+
+    /// <summary>
+    /// The scheduled statement date that is still to be sent on <paramref name="today"/>, or null.
+    /// When several were missed only the latest is due, like ERPNext, which moves its next date past today.
+    /// </summary>
+    public DateTime? GetDueStatementDate(DateTime today)
+    {
+        if (StatementFrequency is not { } frequency || StatementStartDate is not { } start || start > today.Date)
+            return null;
+
+        DateTime latest;
+        if (frequency is Sales.StatementFrequency.Monthly or Sales.StatementFrequency.Quarterly)
+        {
+            // Counted from the start date, so a schedule starting on the 31st returns to it after February
+            var step = frequency == Sales.StatementFrequency.Monthly ? 1 : 3;
+            var periods = ((today.Year - start.Year) * 12 + today.Month - start.Month) / step;
+            latest = start.AddMonths(periods * step);
+            if (latest > today.Date)
+                latest = start.AddMonths((periods - 1) * step);
+        }
+        else
+        {
+            var step = frequency switch
+            {
+                Sales.StatementFrequency.Weekly => 7,
+                Sales.StatementFrequency.Biweekly => 14,
+                _ => 1,
+            };
+            latest = start.AddDays((today.Date - start).Days / step * step);
+        }
+
+        return LastStatementDate == null || latest > LastStatementDate ? latest : null;
+    }
+
     protected Customer() { }
 
     public Customer(Guid id, Guid companyId, string name, Guid? tenantId = null) : base(id)
