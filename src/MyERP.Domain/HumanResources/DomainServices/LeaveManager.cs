@@ -60,6 +60,7 @@ public class LeaveManager : DomainService
     /// </summary>
     public async Task<LeaveAllocation> ValidateBalanceAsync(LeaveApplication application)
     {
+        var leaveType = await _leaveTypeRepository.FindAsync(application.LeaveTypeId);
         var allocation = await FindAllocationAsync(
             application.EmployeeId, application.LeaveTypeId, application.FromDate);
 
@@ -71,7 +72,7 @@ public class LeaveManager : DomainService
                 .WithData("available", 0);
         }
 
-        if (allocation.Balance < application.TotalLeaveDays)
+        if (allocation.Balance < application.TotalLeaveDays && leaveType?.AllowNegativeBalance != true)
         {
             throw new BusinessException(MyERPDomainErrorCodes.InsufficientLeaveBalance)
                 .WithData("leaveType", application.LeaveTypeName ?? "Unknown")
@@ -84,9 +85,30 @@ public class LeaveManager : DomainService
 
     /// <summary>
     /// Deducts leave days from allocation on approval.
+    /// Per ERPNext leave_application.py (validate_balance_leaves):
+    /// Leave Without Pay (IsPaidLeave = false) requires no allocation and skips balance deduction;
+    /// AllowNegativeBalance permits approval even when allocation is absent or goes negative.
     /// </summary>
     public async Task DeductOnApprovalAsync(LeaveApplication application)
     {
+        var leaveType = await _leaveTypeRepository.FindAsync(application.LeaveTypeId);
+        if (leaveType != null && !leaveType.IsPaidLeave)
+        {
+            return;
+        }
+
+        if (leaveType != null && leaveType.AllowNegativeBalance)
+        {
+            var existingAllocation = await FindAllocationAsync(
+                application.EmployeeId, application.LeaveTypeId, application.FromDate);
+            if (existingAllocation != null)
+            {
+                existingAllocation.DeductLeave(application.TotalLeaveDays);
+                await _allocationRepository.UpdateAsync(existingAllocation);
+            }
+            return;
+        }
+
         var allocation = await ValidateBalanceAsync(application);
         allocation.DeductLeave(application.TotalLeaveDays);
         await _allocationRepository.UpdateAsync(allocation);
@@ -139,10 +161,7 @@ public class LeaveManager : DomainService
         decimal totalDays = 0;
         foreach (var leave in approvedLeaves)
         {
-            // Count only whole calendar days within the pay period
-            var effectiveStart = leave.FromDate.Date < periodStartDay ? periodStartDay : leave.FromDate.Date;
-            var effectiveEnd = leave.ToDate.Date > periodEndDay ? periodEndDay : leave.ToDate.Date;
-            totalDays += (effectiveEnd - effectiveStart).Days + 1;
+            totalDays += UnpaidLeaveProrationService.CalculateOverlapDays(leave, periodStartDay, periodEndDay);
         }
 
         return totalDays;

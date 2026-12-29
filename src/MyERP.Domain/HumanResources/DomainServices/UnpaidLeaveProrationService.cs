@@ -61,18 +61,36 @@ public class UnpaidLeaveProrationService : DomainService
         if (!overlappingLeaves.Any())
             return 0;
 
-        // Calculate whole calendar days within the pay period for each leave application
+        // Calculate unpaid days within the pay period for each leave application (honoring half-day leaves)
         decimal totalUnpaidDays = 0;
         foreach (var leave in overlappingLeaves)
         {
-            var effectiveStart = leave.FromDate.Date < periodStartDay ? periodStartDay : leave.FromDate.Date;
-            var effectiveEnd = leave.ToDate.Date > periodEndDay ? periodEndDay : leave.ToDate.Date;
-            var daysInPeriod = (effectiveEnd - effectiveStart).Days + 1;
-            if (daysInPeriod > 0)
-                totalUnpaidDays += daysInPeriod;
+            totalUnpaidDays += CalculateOverlapDays(leave, periodStartDay, periodEndDay);
         }
 
         return totalUnpaidDays;
+    }
+
+    /// <summary>
+    /// Calculates the leave days falling within [periodStart, periodEnd], honoring HalfDay leaves (0.5 day).
+    /// </summary>
+    public static decimal CalculateOverlapDays(LeaveApplication leave, DateTime periodStart, DateTime periodEnd)
+    {
+        var periodStartDay = periodStart.Date;
+        var periodEndDay = periodEnd.Date;
+        var leaveStartDay = leave.FromDate.Date;
+        var leaveEndDay = leave.ToDate.Date;
+
+        var effectiveStart = leaveStartDay < periodStartDay ? periodStartDay : leaveStartDay;
+        var effectiveEnd = leaveEndDay > periodEndDay ? periodEndDay : leaveEndDay;
+        var wholeDays = (effectiveEnd - effectiveStart).Days + 1;
+        if (wholeDays <= 0)
+            return 0m;
+
+        if (leave.HalfDay && leaveEndDay >= periodStartDay && leaveEndDay <= periodEndDay)
+            return Math.Max(0.5m, wholeDays - 0.5m);
+
+        return wholeDays;
     }
 
     /// <summary>

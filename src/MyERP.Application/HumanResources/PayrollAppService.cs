@@ -131,7 +131,7 @@ public class PayrollAppService : ApplicationService, IPayrollAppService
             if (unpaidDays > 0)
             {
                 var (proratedGross, _, _) = UnpaidLeaveProrationService.CalculateProration(
-                    grossSalary, unpaidDays);
+                    grossSalary, unpaidDays, totalWorkingDays);
                 grossSalary = proratedGross;
             }
 
