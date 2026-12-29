@@ -81,4 +81,30 @@ describe('ExpenseClaimDetailComponent', () => {
     comp.claim!.status = DocumentStatus.Approved;
     expect(comp.canReimburse()).toBe(false);
   });
+
+  it('accounts for employee advance offset in reimbursablePending and reimbursementPct', () => {
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'claim-adv' } } } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        { provide: ExpenseClaimService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
+        { provide: ToasterService, useValue: { error: vi.fn(), success: vi.fn() } },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+        { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+      ],
+    });
+    const comp = runInInjectionContext(injector, () => new ExpenseClaimDetailComponent());
+    comp.claim = {
+      id: 'claim-adv',
+      status: DocumentStatus.Submitted,
+      totalClaimedAmount: 1000,
+      totalSanctionedAmount: 1000,
+      advanceAmount: 300,
+      totalAmountReimbursed: 700,
+    } as any;
+
+    expect(comp.reimbursablePending()).toBe(0);
+    expect(comp.reimbursementPct()).toBe(100);
+    expect(comp.canReimburse()).toBe(false);
+  });
 });

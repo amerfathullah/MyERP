@@ -143,12 +143,16 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
                 <option value="ARMY">{{ '::ArmyId' | abpLocalization }}</option>
               </select>
             </div>
-            <div class="col-md-4">
+            <div class="col-md-3">
               <label class="form-label">{{ '::IdValue' | abpLocalization }}</label>
               <input class="form-control" [(ngModel)]="tinIdValue" [placeholder]="'::Placeholder:TaxpayerIdValueSample' | abpLocalization" />
             </div>
+            <div class="col-md-4">
+              <label class="form-label">{{ '::TaxpayerName' | abpLocalization }}</label>
+              <input class="form-control" [(ngModel)]="tinTaxpayerName" placeholder="e.g. Acme Sdn Bhd" />
+            </div>
             <div class="col-md-2 d-flex align-items-end">
-              <button class="btn btn-outline-primary w-100" (click)="lookupTin()" [disabled]="!tinIdValue || tinSearching()">
+              <button class="btn btn-outline-primary w-100" (click)="lookupTin()" [disabled]="(!tinIdValue.trim() && !tinTaxpayerName.trim()) || tinSearching()">
                 @if (tinSearching()) { <i class="fa fa-spinner fa-spin me-1"></i> }
                 {{ '::Lookup' | abpLocalization }}
               </button>
@@ -237,6 +241,7 @@ export class EInvoiceSettingsComponent implements OnInit {
   tinValidationResult = signal<TaxpayerTinValidationResultDto | null>(null);
   tinIdType = 'BRN';
   tinIdValue = '';
+  tinTaxpayerName = '';
   validateTinValue = '';
   validateIdType = 'BRN';
   validateIdValue = '';
@@ -343,10 +348,14 @@ export class EInvoiceSettingsComponent implements OnInit {
 
   lookupTin(): void {
     const trimmed = this.tinIdValue.trim();
-    if (!trimmed) return;
+    const trimmedName = this.tinTaxpayerName.trim();
+    if (!trimmed && !trimmedName) return;
     this.tinSearching.set(true);
     this.tinResult.set(null);
-    this.settingsService.searchTaxpayer(this.tinIdType, trimmed).subscribe({
+    const req$ = trimmedName
+      ? this.settingsService.searchTaxpayer(trimmed ? this.tinIdType : undefined, trimmed || undefined, trimmedName)
+      : this.settingsService.searchTaxpayer(this.tinIdType, trimmed);
+    req$.subscribe({
       next: r => { this.tinResult.set(r); this.tinSearching.set(false); },
       error: (err: any) => {
         this.tinResult.set({ isSuccess: false, errorMessage: extractAbpErrorMessage(err, this.localization.instant('::LookupFailed')) });

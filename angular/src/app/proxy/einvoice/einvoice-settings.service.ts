@@ -51,12 +51,12 @@ export class EInvoiceSettingsService {
   
 
   
-  searchTaxpayer = (idType: string, idValue: string, config?: Partial<Rest.Config>) =>
+  searchTaxpayer = (idType?: string, idValue?: string, taxpayerName?: string, config?: Partial<Rest.Config>) =>
     this.restService.request<any, TaxpayerSearchResultDto>({
       method: 'POST',
       headers: { Accept: 'application/json' },
       url: '/api/app/e-invoice-settings/search-taxpayer',
-      params: { idType, idValue },
+      params: { idType, idValue, taxpayerName },
     },
       { apiName: this.apiName,...config });
 }

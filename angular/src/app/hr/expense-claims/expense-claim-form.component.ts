@@ -9,7 +9,9 @@ import { ExpenseClaimService } from '../../proxy/human-resources';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { EmployeeService } from '../../proxy/human-resources/employee.service';
 import { AccountService } from '../../proxy/accounting/account.service';
+import { PaymentEntryService } from '../../proxy/accounting/payment-entry.service';
 import { AccountType } from '../../proxy/accounting/account-type.enum';
+import { DocumentStatus } from '../../proxy/core/document-status.enum';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
@@ -55,6 +57,21 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
             </select>
           </div>
         </div>
+        <div class="row mb-3">
+          <div class="col-md-6">
+            <label class="form-label">{{ '::EmployeeAdvance' | abpLocalization }}</label>
+            <select class="form-select" [(ngModel)]="form.advancePaymentEntryId" (ngModelChange)="onAdvanceSelected($event)">
+              <option value="">-- {{ '::SelectAdvance' | abpLocalization }} --</option>
+              @for (adv of getEmployeeAdvances(); track adv.id) {
+                <option [value]="adv.id">{{ adv.paymentNumber }} ({{ adv.paidAmount | number:'1.2-2' }})</option>
+              }
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label">{{ '::AdvanceAmount' | abpLocalization }}</label>
+            <input type="number" class="form-control" min="0" step="0.01" (ngModelChange)="isDirty=true" [(ngModel)]="form.advanceAmount" />
+          </div>
+        </div>
 
         <h6 class="mb-2">{{ '::Expenses' | abpLocalization }}</h6>
         <table class="table table-sm">
@@ -88,8 +105,15 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
           <i class="fa fa-plus me-1"></i>{{ '::AddItem' | abpLocalization }}
         </button>
 
-        <div class="d-flex justify-content-between">
-          <span class="fw-bold">{{ '::Total' | abpLocalization }}: {{ getTotal() | number:'1.2-2' }}</span>
+        <div class="d-flex justify-content-between align-items-center">
+          <div>
+            <span class="fw-bold">{{ '::Total' | abpLocalization }}: {{ getTotal() | number:'1.2-2' }}</span>
+            @if ((form.advanceAmount || 0) > 0) {
+              <span class="ms-3 text-muted small">
+                {{ '::NetReimbursable' | abpLocalization }}: <strong>{{ getNetReimbursable() | number:'1.2-2' }}</strong>
+              </span>
+            }
+          </div>
           <div class="d-flex gap-2">
             <button class="btn btn-secondary" routerLink="/hr/expense-claims">{{ '::Cancel' | abpLocalization }}</button>
             <button class="btn btn-primary" (click)="save()" [disabled]="saving">
@@ -107,6 +131,7 @@ export class ExpenseClaimFormComponent implements OnInit {
   private companyContext = inject(CompanyContextService);
   private employeeService = inject(EmployeeService);
   private accountService = inject(AccountService, { optional: true });
+  private paymentEntryService = inject(PaymentEntryService, { optional: true });
   private toaster = inject(ToasterService);
 
   saving = false;
@@ -114,11 +139,14 @@ export class ExpenseClaimFormComponent implements OnInit {
   employees = signal<{ id: string; name: string }[]>([]);
   expenseAccounts = signal<{ id: string; accountCode: string; accountName: string }[]>([]);
   payableAccounts = signal<{ id: string; accountCode: string; accountName: string }[]>([]);
+  employeeAdvances = signal<{ id: string; paymentNumber: string; partyId?: string; paidAmount: number }[]>([]);
   form: any = {
     employeeId: '',
     postingDate: todayLocalDate(),
     expenseType: 'Travel',
     payableAccountId: '',
+    advancePaymentEntryId: '',
+    advanceAmount: 0,
     expenses: [{ expenseDate: '', description: '', amount: 0, expenseAccountId: '' }]
   };
 
@@ -138,6 +166,35 @@ export class ExpenseClaimFormComponent implements OnInit {
           .map((a: any) => ({ id: a.id, accountCode: a.accountCode ?? '', accountName: a.accountName ?? '' }))
       );
     });
+    this.paymentEntryService?.getList({ companyId, maxResultCount: 200, skipCount: 0 } as any).subscribe(r => {
+      const advances = (r.items ?? [])
+        .filter((p: any) => p.partyType === 'Employee' && p.status !== DocumentStatus.Cancelled && (p.paidAmount ?? 0) > 0)
+        .map((p: any) => ({ id: p.id, paymentNumber: p.paymentNumber || p.id, partyId: p.partyId, paidAmount: p.paidAmount ?? 0 }));
+      this.employeeAdvances.set(advances);
+    });
+  }
+
+  getEmployeeAdvances() {
+    const empId = this.form.employeeId;
+    const all = this.employeeAdvances();
+    return empId ? all.filter(a => !a.partyId || a.partyId === empId) : all;
+  }
+
+  onAdvanceSelected(advanceId: string): void {
+    this.isDirty = true;
+    if (!advanceId) {
+      this.form.advanceAmount = 0;
+      return;
+    }
+    const adv = this.employeeAdvances().find(a => a.id === advanceId);
+    if (adv) {
+      const total = this.getTotal();
+      this.form.advanceAmount = total > 0 ? Math.min(adv.paidAmount, total) : adv.paidAmount;
+    }
+  }
+
+  getNetReimbursable(): number {
+    return Math.max(0, this.getTotal() - (Number(this.form.advanceAmount) || 0));
   }
 
   addExpense() { this.form.expenses.push({ expenseDate: '', description: '', amount: 0, expenseAccountId: '' }); this.isDirty = true; }
@@ -154,6 +211,8 @@ export class ExpenseClaimFormComponent implements OnInit {
       postingDate: this.form.postingDate,
       expenseType: this.form.expenseType,
       payableAccountId: this.form.payableAccountId || null,
+      advancePaymentEntryId: this.form.advancePaymentEntryId || null,
+      advanceAmount: Number(this.form.advanceAmount) || 0,
       expenses: this.form.expenses
         .filter((e: any) => e.description)
         .map((e: any) => ({

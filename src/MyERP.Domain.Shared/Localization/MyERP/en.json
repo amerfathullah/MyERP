@@ -8394,6 +8394,10 @@
     "SelectOperation": "Select Operation",
     "SecondaryItemsCost": "Secondary Items Cost",
     "ViewRawDocument": "View Raw Document",
-    "RawLhdnDocument": "Raw LHDN Document"
+    "RawLhdnDocument": "Raw LHDN Document",
+    "EmployeeAdvance": "Employee Advance",
+    "SelectAdvance": "Select Advance",
+    "NetReimbursable": "Net Reimbursable",
+    "LogPartialRun": "Log Partial Run"
   }
 }

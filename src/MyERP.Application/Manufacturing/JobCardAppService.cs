@@ -458,6 +458,14 @@ public class JobCardAppService : ApplicationService, IJobCardAppService
         }
 
         jc.AddTimeLog(input.FromTime, input.ToTime, input.CompletedQty);
+        if (input.ProcessLossQty.HasValue && input.ProcessLossQty.Value > 0)
+        {
+            jc.SetProcessLossQty(jc.ProcessLossQty + input.ProcessLossQty.Value);
+        }
+        if (input.PendingQty.HasValue && input.PendingQty.Value >= 0)
+        {
+            jc.SetPendingQty(input.PendingQty.Value);
+        }
         await _repository.UpdateAsync(jc);
         return ObjectMapper.Map<JobCard, JobCardDto>(jc);
     }
@@ -595,7 +603,9 @@ public class JobCardAppService : ApplicationService, IJobCardAppService
 
             // Operating cost from BOM operations (ERPNext PR #59804 / commit 27a344c438)
             var bomRepoForSec = LazyServiceProvider.LazyGetRequiredService<IRepository<BillOfMaterials, Guid>>();
-            var bomForSec = await bomRepoForSec.FindAsync(wo.BomId);
+            var bomWithSec = (await bomRepoForSec.WithDetailsAsync(b => b.SecondaryItems))
+                .FirstOrDefault(b => b.Id == wo.BomId);
+            var bomForSec = bomWithSec ?? await bomRepoForSec.FindAsync(wo.BomId);
             var unitOperatingCost = (bomForSec?.Quantity > 0 && bomForSec.OperatingCost > 0)
                 ? bomForSec.OperatingCost / bomForSec.Quantity
                 : 0m;
@@ -617,10 +627,46 @@ public class JobCardAppService : ApplicationService, IJobCardAppService
                 }
             }
 
-            // Receive finished goods at absorbed cost
+            // Resolve secondary item valuation rates and RM cost allocation before pricing FG (ERPNext PR #59436 / #59021)
+            decimal allocatedSecondaryCost = 0m;
+            var resolvedSecondaryEntries = new System.Collections.Generic.List<(JobCardSecondaryItem Sec, Guid WarehouseId, decimal Rate, BomSecondaryItem? BomSec)>();
+            foreach (var sec in jc.SecondaryItems)
+            {
+                if (sec.StockQty <= 0) continue;
+                var bomSec = bomForSec?.SecondaryItems?.FirstOrDefault(b =>
+                    (sec.BomSecondaryItemId.HasValue && b.Id == sec.BomSecondaryItemId.Value) ||
+                    (b.ItemId == sec.ItemId && b.SecondaryItemType == sec.SecondaryItemType));
+                var secWarehouseId = bomSec?.WarehouseId ?? (sec.SecondaryItemType == SecondaryItemType.Scrap
+                    ? (wo.ScrapWarehouseId ?? bomForSec?.ScrapWarehouseId ?? wo.FgWarehouseId)
+                    : wo.FgWarehouseId);
+                if (!secWarehouseId.HasValue) continue;
+
+                decimal secRate = 0m;
+                if (bomSec != null && bomSec.CostAllocationPercentage > 0 &&
+                    bomSec.ValuationType == SecondaryItemValuationType.PercentageOfComponentCost)
+                {
+                    var secCost = Math.Round(totalRmCost * (bomSec.CostAllocationPercentage / 100m), 4);
+                    allocatedSecondaryCost += secCost;
+                    secRate = Math.Round(secCost / sec.StockQty, 4);
+                }
+                else if (bomSec != null && bomSec.ValuationType == SecondaryItemValuationType.Manual && bomSec.Rate > 0)
+                {
+                    secRate = bomSec.Rate;
+                }
+                else
+                {
+                    var secBalance = await valuationService.GetCurrentBalanceAsync(sec.ItemId, secWarehouseId.Value);
+                    secRate = secBalance.ValuationRate > 0 ? secBalance.ValuationRate : (bomSec?.Rate ?? 0m);
+                }
+
+                resolvedSecondaryEntries.Add((sec, secWarehouseId.Value, secRate, bomSec));
+            }
+
+            // Receive finished goods at absorbed cost (net of RM cost allocated to secondary items)
             if (wo.FgWarehouseId.HasValue && delta > 0)
             {
-                var fgRate = totalRmCost / delta;
+                var fgCost = Math.Max(0m, totalRmCost - allocatedSecondaryCost);
+                var fgRate = fgCost / delta;
 
                 entry.AddItem(
                     itemId: wo.ItemId, quantity: delta,
@@ -632,22 +678,18 @@ public class JobCardAppService : ApplicationService, IJobCardAppService
             }
 
             // Add secondary items from Job Card (scrap, co-product, by-product) per ERPNext PR #59436 / commit 1d1562a68e
-            foreach (var sec in jc.SecondaryItems)
+            foreach (var (sec, secWarehouseId, secRate, bomSec) in resolvedSecondaryEntries)
             {
-                if (sec.StockQty <= 0) continue;
-                var secWarehouseId = sec.SecondaryItemType == SecondaryItemType.Scrap
-                    ? (wo.ScrapWarehouseId ?? bomForSec?.ScrapWarehouseId ?? wo.FgWarehouseId)
-                    : wo.FgWarehouseId;
-                if (secWarehouseId.HasValue)
-                {
-                    entry.AddItem(
-                        itemId: sec.ItemId,
-                        quantity: sec.StockQty,
-                        sourceWarehouseId: null,
-                        targetWarehouseId: secWarehouseId.Value,
-                        valuationRate: 0m,
-                        secondaryItemType: sec.SecondaryItemType.ToString());
-                }
+                entry.AddItem(
+                    itemId: sec.ItemId,
+                    quantity: sec.StockQty,
+                    sourceWarehouseId: null,
+                    targetWarehouseId: secWarehouseId,
+                    valuationRate: secRate,
+                    secondaryItemType: sec.SecondaryItemType.ToString(),
+                    valuationType: bomSec?.ValuationType,
+                    bomSecondaryItemId: sec.BomSecondaryItemId ?? bomSec?.Id,
+                    processLossPercentage: bomSec?.ProcessLossPercentage ?? 0m);
             }
 
             if (entry.TotalAdditionalCosts > 0)

@@ -291,4 +291,31 @@ describe('JobCardDetailComponent', () => {
     expect(serviceMock.start).toHaveBeenCalledWith('jc-1');
     comp.ngOnDestroy();
   });
+
+  it('logs partial run with process loss without calling complete and reconciles invalid quantities', () => {
+    serviceMock.addTimeLog = vi.fn().mockReturnValue(of({ id: 'jc-1', status: 1 }));
+    serviceMock.complete = vi.fn().mockReturnValue(of({ id: 'jc-1', status: 3 }));
+    const comp = createComponent();
+    comp.d = { id: 'jc-1', forQuantity: 10, completedQty: 2, processLossQty: 0, status: 1, startedAt: '2026-11-18T08:00:00Z' } as any;
+
+    // Remaining = 8; entering 9 triggers validation error and clamps to 8
+    comp.completionQtyInput = 9;
+    comp.onCompletionFieldChange('completedQty');
+    expect(comp.completionError()).toContain('8');
+    expect(comp.completionQtyInput).toBe(8);
+
+    // Valid partial run: 4 completed + 1 process loss
+    comp.completionQtyInput = 4;
+    comp.processLossQtyInput = 1;
+    comp.onCompletionFieldChange('processLossQty');
+    expect(comp.completionError()).toBeNull();
+
+    comp.recordTimeLogOnly();
+    expect(serviceMock.addTimeLog).toHaveBeenCalledWith('jc-1', expect.objectContaining({
+      completedQty: 4,
+      processLossQty: 1,
+    }));
+    expect(serviceMock.complete).not.toHaveBeenCalled();
+    comp.ngOnDestroy();
+  });
 });

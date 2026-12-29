@@ -68,6 +68,11 @@ describe('EInvoiceSettingsComponent', () => {
     comp.tinIdValue = ' 202001001234 ';
     comp.lookupTin();
     expect(settingsService.searchTaxpayer).toHaveBeenCalledWith('BRN', '202001001234');
+
+    comp.tinIdValue = '';
+    comp.tinTaxpayerName = ' Acme Sdn Bhd ';
+    comp.lookupTin();
+    expect(settingsService.searchTaxpayer).toHaveBeenCalledWith(undefined, undefined, 'Acme Sdn Bhd');
   });
 
   it('validates TIN + ID pair via EInvoiceService.validateTaxpayerTin', () => {

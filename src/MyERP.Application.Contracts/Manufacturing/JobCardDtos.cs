@@ -78,6 +78,8 @@ public class AddTimeLogDto
     public DateTime FromTime { get; set; }
     public DateTime ToTime { get; set; }
     public decimal CompletedQty { get; set; }
+    public decimal? ProcessLossQty { get; set; }
+    public decimal? PendingQty { get; set; }
 }
 
 public class GetJobCardListDto : PagedAndSortedResultRequestDto

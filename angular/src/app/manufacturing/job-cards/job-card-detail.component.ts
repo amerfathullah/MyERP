@@ -260,7 +260,11 @@ export function reconcileJobCardCompletionDialog(
           <div class="row">
             <div class="col-md-3"><strong>{{ '::Sequence' | abpLocalization }}:</strong> #{{ d.sequenceId }}</div>
             <div class="col-md-3"><strong>{{ '::Quantity' | abpLocalization }}:</strong> {{ d.forQuantity }}</div>
-            <div class="col-md-3"><strong>{{ '::CompletedQty' | abpLocalization }}:</strong> {{ d.completedQty }} / {{ d.forQuantity }}</div>
+            <div class="col-md-3"><strong>{{ '::CompletedQty' | abpLocalization }}:</strong> {{ d.completedQty }} / {{ d.forQuantity }}
+              @if ((d.processLossQty ?? 0) > 0) {
+                <span class="badge bg-warning text-dark ms-1">{{ '::ProcessLossQty' | abpLocalization }}: {{ d.processLossQty }}</span>
+              }
+            </div>
             <div class="col-md-3">
               <span class="badge" [ngClass]="statusClass(d.status)">{{ statusLabel(d.status) }}</span>
             </div>
@@ -307,15 +311,35 @@ export function reconcileJobCardCompletionDialog(
              while Work In Progress, timerRunning resets but the job card is still WIP). -->
         @if (d.status === 1 && showCompletionQty()) {
           <div class="card mb-3 border-success"><div class="card-body">
-            <label class="form-label">{{ '::CompletedQtyThisRun' | abpLocalization }}</label>
-            <input type="number" class="form-control form-control-sm w-auto d-inline-block mx-2"
-              [(ngModel)]="completionQtyInput" [min]="0" [max]="remainingQty()" step="1">
-            <small class="text-muted">/ {{ remainingQty() }} {{ '::Remaining' | abpLocalization }}</small>
-            <div class="mt-2">
-              <button class="btn btn-success btn-sm" [disabled]="!completionQtyInput || completionQtyInput <= 0" (click)="recordTimeLogAndComplete()">
-                <i class="fa fa-check me-1"></i>{{ '::Confirm' | abpLocalization }}
-              </button>
+            <div class="row g-3 align-items-end">
+              <div class="col-md-4">
+                <label class="form-label mb-1">{{ '::CompletedQtyThisRun' | abpLocalization }}</label>
+                <div class="input-group input-group-sm">
+                  <input type="number" class="form-control"
+                    [(ngModel)]="completionQtyInput" (ngModelChange)="onCompletionFieldChange('completedQty')" [min]="0" step="1">
+                  <span class="input-group-text">/ {{ remainingQty() }} {{ '::Remaining' | abpLocalization }}</span>
+                </div>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label mb-1">{{ '::ProcessLossQty' | abpLocalization }}</label>
+                <input type="number" class="form-control form-control-sm"
+                  [(ngModel)]="processLossQtyInput" (ngModelChange)="onCompletionFieldChange('processLossQty')" [min]="0" step="1">
+              </div>
+              <div class="col-md-5 d-flex gap-2 flex-wrap">
+                <button class="btn btn-outline-primary btn-sm" [disabled]="!canSubmitCompletionRun()" (click)="recordTimeLogOnly()">
+                  <i class="fa fa-clock me-1"></i>{{ '::LogPartialRun' | abpLocalization }}
+                </button>
+                <button class="btn btn-success btn-sm" [disabled]="!canSubmitCompletionRun()" (click)="recordTimeLogAndComplete()">
+                  <i class="fa fa-check me-1"></i>{{ '::Confirm' | abpLocalization }}
+                </button>
+                <button class="btn btn-outline-secondary btn-sm" (click)="cancelCompletionPrompt()">
+                  {{ '::Cancel' | abpLocalization }}
+                </button>
+              </div>
             </div>
+            @if (completionError()) {
+              <div class="text-danger small mt-2">{{ completionError() }}</div>
+            }
           </div></div>
         }
 
@@ -503,6 +527,8 @@ export class JobCardDetailComponent implements OnInit, OnDestroy {
   elapsedSeconds = signal(0);
   showCompletionQty = signal(false);
   completionQtyInput = 0;
+  processLossQtyInput = 0;
+  completionError = signal<string | null>(null);
   private timerInterval: ReturnType<typeof setInterval> | null = null;
 
   // Computed display values
@@ -676,6 +702,58 @@ export class JobCardDetailComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** Reconciles completed & process loss inputs via ERPNext PR #72741/#72805 dialog guard. */
+  onCompletionFieldChange(field: 'completedQty' | 'processLossQty'): void {
+    const remaining = this.remainingQty();
+    const res = reconcileJobCardCompletionDialog(field, {
+      forQuantity: remaining,
+      completedQty: Number(this.completionQtyInput) || 0,
+      pendingQty: Math.max(0, remaining - (Number(this.completionQtyInput) || 0) - (Number(this.processLossQtyInput) || 0)),
+      processLossQty: Number(this.processLossQtyInput) || 0,
+    });
+    this.completionQtyInput = res.completedQty;
+    this.processLossQtyInput = res.processLossQty;
+    this.completionError.set(res.error);
+  }
+
+  canSubmitCompletionRun(): boolean {
+    return !this.completionError() && ((Number(this.completionQtyInput) || 0) > 0 || (Number(this.processLossQtyInput) || 0) > 0);
+  }
+
+  cancelCompletionPrompt(): void {
+    this.showCompletionQty.set(false);
+    this.completionError.set(null);
+    this.processLossQtyInput = 0;
+  }
+
+  /** Logs a partial production run time log (and optional process loss) while keeping Job Card WIP. */
+  recordTimeLogOnly(): void {
+    if (!this.canSubmitCompletionRun()) return;
+    const id = this.route.snapshot.paramMap.get('id')!;
+    const toTime = new Date();
+    const fromTime = this.timerStartTime()
+      ?? (this.d?.startedAt ? this.parseServerUtcDate(this.d.startedAt) : toTime);
+    this.clearTimer();
+
+    const lossQty = Number(this.processLossQtyInput) || 0;
+    this.service.addTimeLog(id, {
+      fromTime: fromTime.toISOString(),
+      toTime: toTime.toISOString(),
+      completedQty: Number(this.completionQtyInput) || 0,
+      processLossQty: lossQty > 0 ? lossQty : undefined,
+    }).subscribe({
+      next: () => {
+        this.toaster.success(this.l.instant('::SuccessfullyUpdated'));
+        this.showCompletionQty.set(false);
+        this.completionQtyInput = 0;
+        this.processLossQtyInput = 0;
+        this.completionError.set(null);
+        this.load();
+      },
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
+    });
+  }
+
   /** Called when user confirms completion qty */
   recordTimeLogAndComplete(): void {
     const id = this.route.snapshot.paramMap.get('id')!;
@@ -692,10 +770,12 @@ export class JobCardDetailComponent implements OnInit, OnDestroy {
     // JobCard.AddTimeLog) and CompleteAsync itself takes no qty/time input — so unless this log
     // is recorded first, completedQty stays 0 forever and Work Order produced qty (which bottle-
     // necks across job cards' CompletedQty) never advances from job-card-driven completion.
+    const lossQty = Number(this.processLossQtyInput) || 0;
     this.service.addTimeLog(id, {
       fromTime: fromTime.toISOString(),
       toTime: toTime.toISOString(),
-      completedQty: this.completionQtyInput,
+      completedQty: Number(this.completionQtyInput) || 0,
+      processLossQty: lossQty > 0 ? lossQty : undefined,
     }).subscribe({
       next: () => {
         this.service.complete(id).subscribe({
@@ -703,6 +783,8 @@ export class JobCardDetailComponent implements OnInit, OnDestroy {
             this.toaster.success(this.l.instant('::SuccessfullyCompleted'));
             this.showCompletionQty.set(false);
             this.completionQtyInput = 0;
+            this.processLossQtyInput = 0;
+            this.completionError.set(null);
             this.load();
           },
           error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),

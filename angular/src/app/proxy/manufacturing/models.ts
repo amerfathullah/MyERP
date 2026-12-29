@@ -12,6 +12,8 @@ export interface AddTimeLogDto {
   fromTime?: string;
   toTime?: string;
   completedQty?: number;
+  processLossQty?: number | null;
+  pendingQty?: number | null;
 }
 
 export interface BomCreatorDto extends EntityDto<string> {

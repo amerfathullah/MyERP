@@ -14,11 +14,12 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 
 @Component({
   selector: 'app-expense-claim-detail',
   standalone: true,
-  imports: [BreadcrumbComponent, CommonModule, FormsModule, RouterModule, PageModule, LocalizationPipe, ActivityLogComponent],
+  imports: [BreadcrumbComponent, CommonModule, FormsModule, RouterModule, PageModule, LocalizationPipe, ActivityLogComponent, DocumentConnectionsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <abp-page [title]="'::ExpenseClaims' | abpLocalization">
@@ -93,6 +94,18 @@ import { ActivityLogComponent } from '../../shared/components/activity-log/activ
                 <small class="text-muted d-block">{{ '::ExpenseType' | abpLocalization }}</small>
                 <span class="fw-semibold">{{ claim.expenseType }}</span>
               </div>
+              @if ((claim.advanceAmount ?? 0) > 0) {
+                <div class="col-md-2 mb-2">
+                  <small class="text-muted d-block">{{ '::AdvanceAmount' | abpLocalization }}</small>
+                  @if (claim.advancePaymentEntryId) {
+                    <a [routerLink]="['/accounting/payment-entries', claim.advancePaymentEntryId]" class="fw-semibold text-decoration-none">
+                      {{ claim.advanceAmount | number:'1.2-2' }}
+                    </a>
+                  } @else {
+                    <span class="fw-semibold">{{ claim.advanceAmount | number:'1.2-2' }}</span>
+                  }
+                </div>
+              }
             </div>
           </div>
         </div>
@@ -187,6 +200,8 @@ import { ActivityLogComponent } from '../../shared/components/activity-log/activ
           </div>
         }
 
+        <app-document-connections [documentType]="'ExpenseClaim'" [documentId]="claim.id!" />
+
         <app-activity-log documentType="ExpenseClaim" [documentId]="claim.id!" />
       }
     </abp-page>
@@ -252,8 +267,11 @@ export class ExpenseClaimDetailComponent implements OnInit {
   }
 
   reimbursementPct(): number {
-    if (!this.claim || !this.claim.totalClaimedAmount) return 0;
-    return Math.min(100, ((this.claim.totalAmountReimbursed ?? 0) / this.claim.totalClaimedAmount) * 100);
+    if (!this.claim) return 0;
+    const total = this.claim.totalSanctionedAmount || this.claim.totalClaimedAmount || 0;
+    if (total <= 0) return 0;
+    const settled = (this.claim.totalAmountReimbursed ?? 0) + (this.claim.advanceAmount ?? 0);
+    return Math.min(100, (settled / total) * 100);
   }
 
   openReimburseModal() {

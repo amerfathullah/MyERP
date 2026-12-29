@@ -584,6 +584,7 @@ export class EInvoiceListComponent implements OnInit {
           documentUuid: res.uuid ?? doc.uuid,
           submissionUid: doc.submissionUid,
           longId: doc.longId,
+          qrCodeUrl: doc.qrCodeUrl,
           status: res.status ?? doc.status,
           submittedAt: doc.dateTimeIssued,
           validatedAt: doc.dateTimeValidated,

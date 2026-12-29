@@ -79,4 +79,68 @@ public abstract class ExpenseClaimReimbursementGlPostingTests<TStartupModule> : 
             updatedClaim.TotalAmountReimbursed.ShouldBe(1000m);
         });
     }
+
+    [Fact]
+    public async Task ReimburseAsync_WithLinkedAdvance_RecognizesFullExpenseAndClearsAdvanceAccount()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var companyRepository = GetRequiredService<IRepository<Company, Guid>>();
+            var claimRepository = GetRequiredService<IRepository<ExpenseClaim, Guid>>();
+            var accountRepository = GetRequiredService<IRepository<Account, Guid>>();
+            var seriesRepository = GetRequiredService<IRepository<DocumentSeries, Guid>>();
+            var peRepository = GetRequiredService<IRepository<PaymentEntry, Guid>>();
+            var journalEntryRepository = GetRequiredService<IRepository<JournalEntry, Guid>>();
+            var expenseClaimAppService = GetRequiredService<IExpenseClaimAppService>();
+
+            var company = await companyRepository.InsertAsync(new Company(Guid.NewGuid(), "Expense Advance GL Co"), autoSave: true);
+            var fyRepository = GetRequiredService<IRepository<FiscalYear, Guid>>();
+            await fyRepository.InsertAsync(new FiscalYear(
+                Guid.NewGuid(), company.Id, $"FY{DateTime.Today.Year}-ADV",
+                new DateTime(DateTime.Today.Year, 1, 1), new DateTime(DateTime.Today.Year, 12, 31)), autoSave: true);
+            await seriesRepository.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "PE Series ADV", "PaymentEntry", "PEADV-"), autoSave: true);
+
+            var travelExpenseAccount = await accountRepository.InsertAsync(
+                new Account(Guid.NewGuid(), company.Id, "9AD01", "Travel Expense", AccountType.Expense), autoSave: true);
+            var advanceAccount = await accountRepository.InsertAsync(
+                new Account(Guid.NewGuid(), company.Id, "9AD02", "Employee Advances", AccountType.Asset), autoSave: true);
+            var bankAccount = await accountRepository.InsertAsync(
+                new Account(Guid.NewGuid(), company.Id, "9AD03", "Test Bank", AccountType.Asset), autoSave: true);
+
+            var employeeId = Guid.NewGuid();
+            var advancePe = new PaymentEntry(
+                Guid.NewGuid(), company.Id, PaymentType.Pay, DateTime.Today.AddDays(-3),
+                300m, bankAccount.Id, advanceAccount.Id)
+            {
+                PaymentNumber = "PE-ADV-001",
+                PartyType = "Employee",
+                PartyId = employeeId,
+            };
+            await peRepository.InsertAsync(advancePe, autoSave: true);
+
+            var claim = new ExpenseClaim(Guid.NewGuid(), company.Id, employeeId, DateTime.Today)
+            {
+                AdvancePaymentEntryId = advancePe.Id,
+                AdvanceAmount = 300m,
+            };
+            claim.AddExpense(DateTime.Today, "Conference Flight", 1000m, travelExpenseAccount.Id);
+            claim.Approve();
+            claim.Submit();
+            await claimRepository.InsertAsync(claim, autoSave: true);
+
+            var paymentEntryId = await expenseClaimAppService.ReimburseAsync(claim.Id, bankAccount.Id);
+
+            var journalEntries = await journalEntryRepository.GetListAsync(je => je.ReferenceType == "PaymentEntry" && je.ReferenceId == paymentEntryId);
+            journalEntries.ShouldHaveSingleItem();
+            var je = journalEntries.Single();
+            je.TotalDebit.ShouldBe(1000m);
+            je.TotalCredit.ShouldBe(1000m);
+            je.Lines.ShouldContain(l => l.AccountId == travelExpenseAccount.Id && l.IsDebit && l.Amount == 1000m);
+            je.Lines.ShouldContain(l => l.AccountId == bankAccount.Id && !l.IsDebit && l.Amount == 700m);
+            je.Lines.ShouldContain(l => l.AccountId == advanceAccount.Id && !l.IsDebit && l.Amount == 300m);
+
+            var updatedClaim = await claimRepository.GetAsync(claim.Id);
+            updatedClaim.TotalAmountReimbursed.ShouldBe(700m);
+        });
+    }
 }

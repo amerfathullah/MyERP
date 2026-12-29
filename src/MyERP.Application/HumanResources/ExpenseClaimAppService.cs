@@ -216,10 +216,11 @@ public class ExpenseClaimAppService : ApplicationService, IExpenseClaimAppServic
         // Per DO-NOT: "Allow expense claim GL posting without verifying advance linkage
         // (double-payment risk)" — this method's own doc comment already claimed this check ran,
         // but ValidateAdvanceLinkage had no caller anywhere until now.
+        MyERP.Accounting.Entities.PaymentEntry? advancePe = null;
         if (ec.AdvancePaymentEntryId.HasValue)
         {
             var advancePeRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Accounting.Entities.PaymentEntry, Guid>>();
-            var advancePe = await advancePeRepo.FindAsync(ec.AdvancePaymentEntryId.Value);
+            advancePe = await advancePeRepo.FindAsync(ec.AdvancePaymentEntryId.Value);
             claimManager.ValidateAdvanceLinkage(ec, advancePe?.PaidAmount);
         }
 
@@ -311,6 +312,13 @@ public class ExpenseClaimAppService : ApplicationService, IExpenseClaimAppServic
             Narration = $"Expense claim reimbursement for {ec.EmployeeName} ({paymentNumber})",
         };
 
+        // Per ERPNext expense_claim.py: recognize full sanctioned expense (reimbursable cash + employee advance offset)
+        // and clear the Employee Advance account on the credit side so advances are never left dangling on the balance sheet.
+        var advanceOffsetToClear = ec.AdvanceAmount > 0 && advancePe != null && advancePe.PaidToAccountId != Guid.Empty
+            ? ec.AdvanceAmount
+            : 0m;
+        var totalExpenseToBook = reimbursableAmount + advanceOffsetToClear;
+
         var claimedTotal = ec.Expenses.Sum(e => e.Amount);
         if (claimedTotal > 0)
         {
@@ -320,8 +328,8 @@ public class ExpenseClaimAppService : ApplicationService, IExpenseClaimAppServic
             {
                 var expense = expenses[i];
                 var share = i == expenses.Count - 1
-                    ? reimbursableAmount - allocated
-                    : Math.Round(expense.Amount / claimedTotal * reimbursableAmount, 2);
+                    ? totalExpenseToBook - allocated
+                    : Math.Round(expense.Amount / claimedTotal * totalExpenseToBook, 2);
                 allocated += share;
                 if (share <= 0) continue;
 
@@ -352,12 +360,16 @@ public class ExpenseClaimAppService : ApplicationService, IExpenseClaimAppServic
 
             je.AddLine(
                 accountId: fallbackDebitAccountId.Value,
-                amount: reimbursableAmount,
+                amount: totalExpenseToBook,
                 isDebit: true,
                 description: $"Expense claim reimbursement ({paymentNumber})",
                 costCenterId: company?.DefaultCostCenterId);
         }
         je.AddLine(effectivePaidFromAccountId, reimbursableAmount, isDebit: false, description: "Expense claim reimbursement");
+        if (advanceOffsetToClear > 0 && advancePe != null)
+        {
+            je.AddLine(advancePe.PaidToAccountId, advanceOffsetToClear, isDebit: false, description: $"Employee advance offset ({advancePe.PaymentNumber ?? advancePe.Id.ToString()})");
+        }
 
         je.Post();
         var jeRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Accounting.Entities.JournalEntry, Guid>>();
