@@ -180,10 +180,12 @@ public class AccountingRuleEngine : DomainService
         journal.ReferenceId = document.Id;
 
         var isMultiCurrency = document.ExchangeRate != 1m;
+        // Stock cost comes from the stock ledger, which is kept in company currency.
+        var isCompanyCurrencyAmount = false;
 
         void AddLine(Guid accountId, decimal amountInTransactionCurrency, bool isDebit, Guid? referenceDetailId = null)
         {
-            if (isMultiCurrency)
+            if (isMultiCurrency && !isCompanyCurrencyAmount)
             {
                 // Multi-currency: Amount in company currency, AmountInAccountCurrency in transaction currency
                 var amountInCompanyCurrency = Math.Round(amountInTransactionCurrency * document.ExchangeRate, 4);
@@ -215,6 +217,7 @@ public class AccountingRuleEngine : DomainService
         {
             var rawAmount = ResolveAmount(rule.AmountSource, document);
             if (rawAmount == 0) continue;
+            isCompanyCurrencyAmount = rule.AmountSource == AmountSource.StockCostTotal;
 
             var (amountInTransactionCurrency, isDebit) = ResolveDirectionAndAmount(rawAmount, rule.IsDebit);
 
@@ -385,7 +388,7 @@ public class AccountingRuleEngine : DomainService
     /// If no allocation exists, assigns the cost center directly to all lines.
     /// Per ERPNext gotcha #418: distributes debit/credit amounts only. Round-off to FIRST sub-CC.
     /// </summary>
-    private async Task ApplyCostCenterAllocationAsync(
+    internal async Task ApplyCostCenterAllocationAsync(
         JournalEntry journal,
         Guid costCenterId,
         DateTime postingDate,

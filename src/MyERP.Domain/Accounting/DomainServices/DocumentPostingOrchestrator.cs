@@ -423,11 +423,19 @@ public class DocumentPostingOrchestrator : DomainService
     /// Post a Delivery Note (perpetual inventory): creates GL entries for COGS.
     /// DR: Cost of Goods Sold, CR: Stock In Hand
     /// </summary>
-    public async Task<JournalEntry> PostDeliveryNoteAsync(IAccountableDocument deliveryNote)
+    /// <remarks>Returns null when the goods cost nothing: there is no entry to make.</remarks>
+    public Task<JournalEntry?> PostDeliveryNoteAsync(IAccountableDocument deliveryNote) =>
+        PostDeliveryNoteCoreAsync(deliveryNote, stockAccountId: null);
+
+    private async Task<JournalEntry?> PostDeliveryNoteCoreAsync(IAccountableDocument deliveryNote, Guid? stockAccountId)
     {
         await ValidatePostingPeriodAsync(deliveryNote.CompanyId, deliveryNote.PostingDate, deliveryNote.DocumentType);
 
-        var journal = await _ruleEngine.PostDocumentAsync(deliveryNote);
+        var journal = await _ruleEngine.BuildDocumentJournalAsync(deliveryNote, stockAccountId);
+        if (journal.Lines.Count == 0) return null;
+
+        journal.Validate();
+        journal.Post();
         await _dimensionService.ValidateMandatoryDimensionsAsync(deliveryNote.CompanyId, journal.Lines);
         await _journalRepository.InsertAsync(journal);
         return journal;
@@ -438,15 +446,91 @@ public class DocumentPostingOrchestrator : DomainService
     /// DR: COGS account, CR: warehouse-specific stock account (resolved by WarehouseAccountService).
     /// Per ERPNext BaseStockGLComposer: uses warehouse account for CR Stock, company default for DR COGS.
     /// </summary>
-    public async Task<JournalEntry> PostDeliveryNoteAsync(
+    /// <remarks>Returns null when the goods cost nothing: there is no entry to make.</remarks>
+    public Task<JournalEntry?> PostDeliveryNoteAsync(
         IAccountableDocument deliveryNote,
         Guid stockAccountId,
-        Guid? sdbnbAccountId = null)
-    {
-        await ValidatePostingPeriodAsync(deliveryNote.CompanyId, deliveryNote.PostingDate, deliveryNote.DocumentType);
+        Guid? sdbnbAccountId = null) =>
+        PostDeliveryNoteCoreAsync(deliveryNote, stockAccountId);
 
-        var journal = await _ruleEngine.PostDocumentAsync(deliveryNote, stockAccountId);
-        await _dimensionService.ValidateMandatoryDimensionsAsync(deliveryNote.CompanyId, journal.Lines);
+    /// <summary>
+    /// Posts what a sales voucher did to the stock ledger: CR the stock account of each warehouse the
+    /// goods left / DR Cost of Goods Sold, or the other way round when they came back. Per ERPNext
+    /// BaseStockGLComposer the amounts are the ledger's own value differences, so the stock accounts
+    /// cannot drift from the ledger.
+    /// </summary>
+    /// <remarks>
+    /// Sums every ledger entry of the voucher, so call it only while the voucher has no cost entry
+    /// standing: on submit, or after its entries were reversed. After a cancellation that leaves the part
+    /// the ledger did not undo, which happens when a return is cancelled and its goods go out at an
+    /// average that has moved since. Returns null when there is nothing to post or perpetual inventory
+    /// is off.
+    /// </remarks>
+    public async Task<JournalEntry?> PostCostOfSalesFromLedgerAsync(
+        IAccountableDocument document, string? documentNumber = null, Guid? projectId = null)
+    {
+        var company = await _companyRepository.GetAsync(document.CompanyId);
+        if (!company.EnablePerpetualInventory) return null;
+
+        var entries = await _sleRepository.GetListAsync(s =>
+            s.VoucherType == document.DocumentType && s.VoucherId == document.Id && !s.IsCancelled);
+
+        var stock = new Dictionary<Guid, decimal>();
+        foreach (var warehouse in entries.GroupBy(s => s.WarehouseId))
+        {
+            var value = warehouse.Sum(s => s.StockValueDifference);
+            if (value == 0m) continue;
+            var accountId = await _warehouseAccountService.ResolveStockAccountAsync(warehouse.Key, company.Id);
+            stock[accountId] = stock.GetValueOrDefault(accountId) + value;
+        }
+
+        var lines = stock.Where(s => s.Value != 0m).ToList();
+        if (lines.Count == 0) return null;
+
+        await ValidatePostingPeriodAsync(document.CompanyId, document.PostingDate, document.DocumentType);
+
+        var costAccountId = company.DefaultExpenseAccountId
+            ?? throw new BusinessException(MyERPDomainErrorCodes.DefaultAccountNotConfigured)
+                .WithData("reason", "No expense account configured. Set Default Expense Account in Company settings.");
+
+        var postingDay = document.PostingDate.Date;
+        var nextDay = postingDay == DateTime.MaxValue.Date ? DateTime.MaxValue : postingDay.AddDays(1);
+        var fiscalYear = await _fiscalYearRepository.FindAsync(fy =>
+            fy.CompanyId == document.CompanyId &&
+            !fy.IsClosed &&
+            fy.StartDate < nextDay &&
+            fy.EndDate >= postingDay)
+            ?? throw new BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
+                .WithData("date", document.PostingDate);
+
+        var journal = new JournalEntry(CreateGuid(), document.CompanyId, fiscalYear.Id, document.PostingDate, company.TenantId)
+        {
+            ReferenceType = document.DocumentType,
+            ReferenceId = document.Id,
+            ReferenceNumber = documentNumber,
+        };
+
+        var costCenterId = document.CostCenterId ?? company.DefaultCostCenterId;
+        void AddLine(Guid accountId, decimal debit, string description)
+        {
+            if (debit == 0m) return;
+            journal.AddLineWithDimensions(accountId, Math.Abs(debit), isDebit: debit > 0m,
+                costCenterId, projectId, document.FinanceBook, description);
+        }
+
+        AddLine(costAccountId, -lines.Sum(l => l.Value), "Cost of goods sold");
+        foreach (var (accountId, value) in lines)
+            AddLine(accountId, value, "Stock moved by sale");
+
+        if (document.CostCenterId.HasValue)
+        {
+            await _ruleEngine.ApplyCostCenterAllocationAsync(
+                journal, document.CostCenterId.Value, document.PostingDate, company.CurrencyCode);
+        }
+
+        await _dimensionService.ValidateMandatoryDimensionsAsync(document.CompanyId, journal.Lines);
+        journal.Validate();
+        journal.Post();
         await _journalRepository.InsertAsync(journal);
         return journal;
     }

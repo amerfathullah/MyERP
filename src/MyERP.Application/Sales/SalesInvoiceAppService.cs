@@ -1966,18 +1966,17 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
 
                             var compWarehouseId = invoice.WarehouseId.Value;
                             var compBalance = await _valuationService.GetCurrentBalanceAsync(comp.ComponentItemId, compWarehouseId);
-                            var compValuationRate = compBalance.ValuationRate;
-                            bundleCostTotal += compValuationRate * comp.Qty;
 
-                            await _valuationService.CreateLedgerEntryAsync(
+                            var compSle = await _valuationService.CreateLedgerEntryAsync(
                                 invoice.CompanyId, comp.ComponentItemId, compWarehouseId,
-                                invoice.IssueDate, -comp.Qty, compValuationRate,
+                                invoice.IssueDate, -comp.Qty, compBalance.ValuationRate,
                                 voucherType: "SalesInvoice", voucherId: invoice.Id,
                                 tenantId: invoice.TenantId);
+                            bundleCostTotal -= compSle.StockValueDifference;
 
                             await _binService.ApplyStockMovementAsync(
                                 comp.ComponentItemId, compWarehouseId,
-                                -comp.Qty, -(comp.Qty * compValuationRate), invoice.TenantId);
+                                -comp.Qty, compSle.StockValueDifference, invoice.TenantId);
 
                             // Trigger auto-reorder check after stock-out
                             await autoReorder.CheckSingleItemAsync(
@@ -1993,24 +1992,24 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
                     if (itemEntity != null && !itemEntity.MaintainStock)
                         continue;
 
-                    // Capture valuation rate BEFORE stock-out (actual cost, not selling price)
                     // Per ERPNext: stock movements always use valuation rate for value calculation
                     var balance = await _valuationService.GetCurrentBalanceAsync(item.ItemId, invoice.WarehouseId.Value);
-                    var ratePerStockUnit = balance.ValuationRate;
-                    item.ValuationRate = ratePerStockUnit; // Store for cancel reversal + gross profit
 
                     // Use StockQty for SLE (respects UOM conversion)
                     var stockQty = item.StockQty;
 
-                    await _valuationService.CreateLedgerEntryAsync(
+                    var sle = await _valuationService.CreateLedgerEntryAsync(
                         invoice.CompanyId, item.ItemId, invoice.WarehouseId.Value,
-                        invoice.IssueDate, -stockQty, ratePerStockUnit,
+                        invoice.IssueDate, -stockQty, balance.ValuationRate,
                         voucherType: "SalesInvoice", voucherId: invoice.Id,
                         tenantId: invoice.TenantId);
+                    // What the ledger took off, for returns, cancel reversal and gross profit. Not the
+                    // average before it: under FIFO the two differ.
+                    item.ValuationRate = stockQty != 0m ? -sle.StockValueDifference / stockQty : 0m;
 
                     await _binService.ApplyStockMovementAsync(
                         item.ItemId, invoice.WarehouseId.Value,
-                        -stockQty, -(stockQty * ratePerStockUnit), invoice.TenantId);
+                        -stockQty, sle.StockValueDifference, invoice.TenantId);
 
                     // Trigger auto-reorder check after stock-out
                     await autoReorder.CheckSingleItemAsync(
@@ -2059,6 +2058,11 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
                     }
                 }
             }
+
+            // DR Cost of Goods Sold / CR Stock, the other way round for a credit note. Posted here and
+            // not in PostAsync because this is where the stock ledger moves, as on a Delivery Note.
+            await _postingOrchestrator.PostCostOfSalesFromLedgerAsync(
+                invoice, invoice.InvoiceNumber, invoice.ProjectId);
         }
         else if (!invoice.IsReturn)
         {
@@ -2478,6 +2482,13 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
             var itemRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Inventory.Entities.Item, Guid>>();
             var bundleService = BundleDecompositionService;
             var bundleItemIds = await bundleService.GetBundleItemIdsAsync(invoice.Items.Select(i => i.ItemId).ToList(), isReturn: invoice.IsReturn);
+            // Goods go back at what this invoice moved them for, not at today's average.
+            var movedRates = (await LazyServiceProvider
+                    .LazyGetRequiredService<IRepository<Inventory.Entities.StockLedgerEntry, Guid>>()
+                    .GetListAsync(s => s.VoucherType == "SalesInvoice" && s.VoucherId == invoice.Id && !s.IsCancelled))
+                .GroupBy(s => s.ItemId)
+                .Where(g => g.Sum(s => s.QuantityChange) != 0m)
+                .ToDictionary(g => g.Key, g => g.Sum(s => s.StockValueDifference) / g.Sum(s => s.QuantityChange));
 
             foreach (var item in invoice.Items)
             {
@@ -2496,11 +2507,12 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
                             continue;
 
                         var compWarehouseId = invoice.WarehouseId.Value;
-                        var compBalance = await _valuationService.GetCurrentBalanceAsync(comp.ComponentItemId, compWarehouseId);
-                        var compValuationRate = compBalance.ValuationRate;
+                        var compValuationRate = movedRates.TryGetValue(comp.ComponentItemId, out var compRate)
+                            ? compRate
+                            : (await _valuationService.GetCurrentBalanceAsync(comp.ComponentItemId, compWarehouseId)).ValuationRate;
                         var compQtyChange = invoice.IsReturn ? -Math.Abs(comp.Qty) : Math.Abs(comp.Qty);
 
-                        await _valuationService.CreateLedgerEntryAsync(
+                        var compReversalSle = await _valuationService.CreateLedgerEntryAsync(
                             invoice.CompanyId, comp.ComponentItemId, compWarehouseId,
                             invoice.IssueDate, compQtyChange, compValuationRate,
                             voucherType: "SalesInvoice", voucherId: invoice.Id,
@@ -2508,7 +2520,7 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
 
                         await _binService.ApplyStockMovementAsync(
                             comp.ComponentItemId, compWarehouseId,
-                            compQtyChange, compQtyChange * compValuationRate, invoice.TenantId);
+                            compQtyChange, compReversalSle.StockValueDifference, invoice.TenantId);
 
                         if (!invoice.IsReturn)
                         {
@@ -2526,15 +2538,14 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
                     continue;
 
                 var stockQty = Math.Abs(item.StockQty);
-                // Use the valuation rate that was captured during submit (actual cost rate)
-                // Fallback to current balance rate if ValuationRate wasn't set (legacy data)
-                var ratePerStockUnit = item.ValuationRate > 0
-                    ? item.ValuationRate
+                // Fall back to the rate kept on the row, then to the current balance (legacy data)
+                var ratePerStockUnit = movedRates.TryGetValue(item.ItemId, out var movedRate) ? movedRate
+                    : item.ValuationRate > 0 ? item.ValuationRate
                     : (await _valuationService.GetCurrentBalanceAsync(item.ItemId, invoice.WarehouseId.Value)).ValuationRate;
 
                 var qtyChange = invoice.IsReturn ? -stockQty : stockQty;
 
-                await _valuationService.CreateLedgerEntryAsync(
+                var reversalSle = await _valuationService.CreateLedgerEntryAsync(
                     invoice.CompanyId, item.ItemId, invoice.WarehouseId.Value,
                     invoice.IssueDate, qtyChange, ratePerStockUnit,
                     voucherType: "SalesInvoice", voucherId: invoice.Id,
@@ -2542,7 +2553,7 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
 
                 await _binService.ApplyStockMovementAsync(
                     item.ItemId, invoice.WarehouseId.Value,
-                    qtyChange, qtyChange * ratePerStockUnit, invoice.TenantId);
+                    qtyChange, reversalSle.StockValueDifference, invoice.TenantId);
 
                 if (!invoice.IsReturn)
                 {
@@ -2553,6 +2564,10 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
                         item.ItemId, invoice.WarehouseId.Value, stockQty);
                 }
             }
+
+            // The entry was reversed above; this books whatever the stock ledger did not give back.
+            await _postingOrchestrator.PostCostOfSalesFromLedgerAsync(
+                invoice, invoice.InvoiceNumber, invoice.ProjectId);
         }
 
         // Reverse linked Sales Order BilledQty (domain service)

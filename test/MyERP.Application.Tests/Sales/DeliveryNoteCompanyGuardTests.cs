@@ -322,15 +322,13 @@ public abstract class DeliveryNoteCompanyGuardTests<TStartupModule> : MyERPAppli
                 new FiscalYear(Guid.NewGuid(), company.Id, "FY DN PL", DateTime.UtcNow.Date.AddYears(-1), DateTime.UtcNow.Date.AddYears(1)),
                 autoSave: true);
 
-            // NetTotal (not StockCostTotal) — matches the rule ICompanyAppService.CreateAsync
-            // actually seeds for real companies. StockCostTotal would be 0 here since this item
-            // has no prior stock ledger history (ValuationRate resolves to 0), which would make
-            // the rule engine skip both lines (rawAmount == 0) and post an empty, invalid journal.
+            // Same rules as ICompanyAppService.CreateAsync seeds. The item was never received, so its
+            // stock cost is zero and the delivery goes through without a journal.
             await ruleRepo.InsertAsync(
-                new AccountingRule(Guid.NewGuid(), company.Id, "DN DR COGS", "DeliveryNote", true, AccountSource.ItemExpense, AmountSource.NetTotal) { SortOrder = 1 },
+                new AccountingRule(Guid.NewGuid(), company.Id, "DN DR COGS", "DeliveryNote", true, AccountSource.ItemExpense, AmountSource.StockCostTotal) { SortOrder = 1 },
                 autoSave: true);
             await ruleRepo.InsertAsync(
-                new AccountingRule(Guid.NewGuid(), company.Id, "DN CR Stock", "DeliveryNote", false, AccountSource.FixedAccount, AmountSource.NetTotal) { SortOrder = 2, FixedAccountId = stockAccount.Id },
+                new AccountingRule(Guid.NewGuid(), company.Id, "DN CR Stock", "DeliveryNote", false, AccountSource.FixedAccount, AmountSource.StockCostTotal) { SortOrder = 2, FixedAccountId = stockAccount.Id },
                 autoSave: true);
 
             var pl = new PickList(Guid.NewGuid(), company.Id, "Delivery") { PickListNumber = "PL-DN-TEST" };

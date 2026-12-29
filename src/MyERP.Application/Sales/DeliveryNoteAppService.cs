@@ -953,9 +953,7 @@ public class DeliveryNoteAppService : ApplicationService, IDeliveryNoteAppServic
 
             // Negative on a return: the posting rules turn a negative amount around (DR Stock, CR COGS).
             // A positive total would post the return as a second delivery and double the cost of sales.
-            dn.StockCostTotal = -dn.Items
-                .Where(i => i.ValuationRate > 0)
-                .Sum(i => Math.Abs(i.StockQty) * i.ValuationRate);
+            dn.StockCostTotal = await GetCostOfSalesAsync(dn.Id);
 
             // Reverse GL: DR Stock, CR COGS (opposite of normal DN)
             var warehouseAccountService = LazyServiceProvider
@@ -1127,7 +1125,6 @@ public class DeliveryNoteAppService : ApplicationService, IDeliveryNoteAppServic
                         productBundleId: bundleVersionId,
                         componentStockQtyPerUnit: componentStockQtyPerUnit);
 
-                    // Capture component valuation rates BEFORE stock removal (Bug #4 fix)
                     // Per ERPNext PR #66296 (commit afff59541c): deliver picked bundle components from each Pick List warehouse.
                     decimal bundleCostTotal = 0;
                     decimal bundleReservationRatio = 1m;
@@ -1167,18 +1164,18 @@ public class DeliveryNoteAppService : ApplicationService, IDeliveryNoteAppServic
                         {
                             var compBalance = await _valuationService.GetCurrentBalanceAsync(comp.ComponentItemId, slice.WarehouseId);
                             var compValuationRate = compBalance.ValuationRate;
-                            bundleCostTotal += compValuationRate * slice.Qty;
 
-                            await _valuationService.CreateLedgerEntryAsync(
+                            var compSle = await _valuationService.CreateLedgerEntryAsync(
                                 dn.CompanyId, comp.ComponentItemId, slice.WarehouseId,
                                 dn.PostingDate, -slice.Qty, compValuationRate,
                                 voucherType: "DeliveryNote", voucherId: dn.Id,
                                 tenantId: dn.TenantId, batchId: slice.BatchId,
                                 voucherDetailNo: item.Id);
+                            bundleCostTotal -= compSle.StockValueDifference;
 
                             await _binService.ApplyStockMovementAsync(
                                 comp.ComponentItemId, slice.WarehouseId,
-                                -slice.Qty, -(slice.Qty * compValuationRate), dn.TenantId);
+                                -slice.Qty, compSle.StockValueDifference, dn.TenantId);
 
                             var compReleaseQty = Math.Round(slice.Qty * bundleReservationRatio, 4);
                             if (compReleaseQty > 0m)
@@ -1189,7 +1186,7 @@ public class DeliveryNoteAppService : ApplicationService, IDeliveryNoteAppServic
                         }
                     }
 
-                    // Valuation for bundle = sum of component valuations captured before removal
+                    // Valuation for bundle = what its components took off the stock ledger
                     item.ValuationRate = item.Quantity > 0 ? bundleCostTotal / item.Quantity : 0;
                 }
                 else
@@ -1203,17 +1200,19 @@ public class DeliveryNoteAppService : ApplicationService, IDeliveryNoteAppServic
                     var itemWarehouseId = item.WarehouseId ?? dn.WarehouseId;
 
                     var balance = await _valuationService.GetCurrentBalanceAsync(item.ItemId, itemWarehouseId);
-                    item.ValuationRate = balance.ValuationRate;
 
-                    await _valuationService.CreateLedgerEntryAsync(
+                    var sle = await _valuationService.CreateLedgerEntryAsync(
                         dn.CompanyId, item.ItemId, itemWarehouseId,
-                        dn.PostingDate, -item.StockQty, item.ValuationRate,
+                        dn.PostingDate, -item.StockQty, balance.ValuationRate,
                         voucherType: "DeliveryNote", voucherId: dn.Id,
                         tenantId: dn.TenantId, batchId: item.BatchId);
+                    // What the ledger took off, not the average before it: under FIFO the two differ,
+                    // and a return or cancellation brings the goods back at this rate.
+                    item.ValuationRate = item.StockQty != 0m ? -sle.StockValueDifference / item.StockQty : 0m;
 
                     await _binService.ApplyStockMovementAsync(
                         item.ItemId, itemWarehouseId,
-                        -item.StockQty, -(item.StockQty * item.ValuationRate), dn.TenantId);
+                        -item.StockQty, sle.StockValueDifference, dn.TenantId);
 
                     var releaseReservedQty = item.StockQty;
                     if (soForReservation != null && item.SalesOrderItemId.HasValue)
@@ -1239,11 +1238,8 @@ public class DeliveryNoteAppService : ApplicationService, IDeliveryNoteAppServic
                 }
             }
 
-            // Calculate StockCostTotal for COGS GL posting (Bug #2 fix)
             // Per ERPNext: GL entry uses actual consumed stock cost, NOT selling price
-            dn.StockCostTotal = dn.Items
-                .Where(i => i.ValuationRate > 0)
-                .Sum(i => i.StockQty * i.ValuationRate);
+            dn.StockCostTotal = await GetCostOfSalesAsync(dn.Id);
 
             // Consume Stock Reservation Entries (FIFO by creation date)
             // Per ERPNext: update_stock_reservation_entries on DN submit
@@ -1322,6 +1318,15 @@ public class DeliveryNoteAppService : ApplicationService, IDeliveryNoteAppServic
 
         var freshDn = await _repository.FindAsync(dn.Id) ?? dn;
         return ObjectMapper.Map<DeliveryNote, DeliveryNoteDto>(freshDn);
+    }
+
+    /// <summary>What the note took out of stock according to the ledger; negative for a return.</summary>
+    private async Task<decimal> GetCostOfSalesAsync(Guid deliveryNoteId)
+    {
+        var ledger = await LazyServiceProvider
+            .LazyGetRequiredService<IRepository<Inventory.Entities.StockLedgerEntry, Guid>>()
+            .GetListAsync(s => s.VoucherType == "DeliveryNote" && s.VoucherId == deliveryNoteId && !s.IsCancelled);
+        return -ledger.Sum(s => s.StockValueDifference);
     }
 
     private async Task RecalculateSettledReturnsAfterDnChangeAsync(DeliveryNote dn)
@@ -1562,7 +1567,7 @@ public class DeliveryNoteAppService : ApplicationService, IDeliveryNoteAppServic
                 var stockQtyChange = dn.IsReturn ? -Math.Abs(item.StockQty) : Math.Abs(item.StockQty);
                 var itemWarehouseId = item.WarehouseId ?? dn.WarehouseId;
 
-                await _valuationService.CreateLedgerEntryAsync(
+                var reversalSle = await _valuationService.CreateLedgerEntryAsync(
                     dn.CompanyId, item.ItemId, itemWarehouseId,
                     dn.PostingDate, stockQtyChange, item.ValuationRate,
                     voucherType: "DeliveryNote", voucherId: dn.Id,
@@ -1570,7 +1575,7 @@ public class DeliveryNoteAppService : ApplicationService, IDeliveryNoteAppServic
 
                 await _binService.ApplyStockMovementAsync(
                     item.ItemId, itemWarehouseId,
-                    stockQtyChange, stockQtyChange * item.ValuationRate, dn.TenantId);
+                    stockQtyChange, reversalSle.StockValueDifference, dn.TenantId);
 
                 if (!dn.IsReturn)
                 {
@@ -1589,6 +1594,9 @@ public class DeliveryNoteAppService : ApplicationService, IDeliveryNoteAppServic
                 }
             }
         }
+
+        // The entry was reversed above; this books whatever the stock ledger did not give back.
+        await _postingOrchestrator.PostCostOfSalesFromLedgerAsync(dn, dn.DeliveryNumber);
 
         // Reverse linked Sales Order fulfillment tracking
         if (dn.SalesOrderId.HasValue)

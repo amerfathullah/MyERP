@@ -49,11 +49,17 @@ public abstract class UpstreamBatch35IntegrationTests<TStartupModule> : MyERPApp
                 new Account(Guid.NewGuid(), company.Id, "1200-C", "Debtors", AccountType.Asset), autoSave: true);
             var incAcc = await accountRepo.InsertAsync(
                 new Account(Guid.NewGuid(), company.Id, "4000-C", "Sales", AccountType.Revenue), autoSave: true);
+            var stockAcc = await accountRepo.InsertAsync(
+                new Account(Guid.NewGuid(), company.Id, "1400-C", "Stock In Hand", AccountType.Asset), autoSave: true);
+            var cogsAcc = await accountRepo.InsertAsync(
+                new Account(Guid.NewGuid(), company.Id, "5000-C", "Cost of Goods Sold", AccountType.Expense), autoSave: true);
             var costCenter = await ccRepo.InsertAsync(
                 new CostCenter(Guid.NewGuid(), company.Id, "Main CC"), autoSave: true);
 
             company.DefaultReceivableAccountId = recvAcc.Id;
             company.DefaultIncomeAccountId = incAcc.Id;
+            company.DefaultInventoryAccountId = stockAcc.Id;
+            company.DefaultExpenseAccountId = cogsAcc.Id;
             company.DefaultCostCenterId = costCenter.Id;
             await companyRepo.UpdateAsync(company, autoSave: true);
 
@@ -189,11 +195,17 @@ public abstract class UpstreamBatch35IntegrationTests<TStartupModule> : MyERPApp
                 new Account(Guid.NewGuid(), company.Id, "1200-C", "Debtors", AccountType.Asset), autoSave: true);
             var incAcc = await accountRepo.InsertAsync(
                 new Account(Guid.NewGuid(), company.Id, "4000-C", "Sales", AccountType.Revenue), autoSave: true);
+            var stockAcc = await accountRepo.InsertAsync(
+                new Account(Guid.NewGuid(), company.Id, "1400-C", "Stock In Hand", AccountType.Asset), autoSave: true);
+            var cogsAcc = await accountRepo.InsertAsync(
+                new Account(Guid.NewGuid(), company.Id, "5000-C", "Cost of Goods Sold", AccountType.Expense), autoSave: true);
             var costCenter = await ccRepo.InsertAsync(
                 new CostCenter(Guid.NewGuid(), company.Id, "Main CC"), autoSave: true);
 
             company.DefaultReceivableAccountId = recvAcc.Id;
             company.DefaultIncomeAccountId = incAcc.Id;
+            company.DefaultInventoryAccountId = stockAcc.Id;
+            company.DefaultExpenseAccountId = cogsAcc.Id;
             company.DefaultCostCenterId = costCenter.Id;
             await companyRepo.UpdateAsync(company, autoSave: true);
 
@@ -338,11 +350,17 @@ public abstract class UpstreamBatch35IntegrationTests<TStartupModule> : MyERPApp
                 new Account(Guid.NewGuid(), company.Id, "1200-C", "Debtors", AccountType.Asset), autoSave: true);
             var incAcc = await accountRepo.InsertAsync(
                 new Account(Guid.NewGuid(), company.Id, "4000-C", "Sales", AccountType.Revenue), autoSave: true);
+            var stockAcc = await accountRepo.InsertAsync(
+                new Account(Guid.NewGuid(), company.Id, "1400-C", "Stock In Hand", AccountType.Asset), autoSave: true);
+            var cogsAcc = await accountRepo.InsertAsync(
+                new Account(Guid.NewGuid(), company.Id, "5000-C", "Cost of Goods Sold", AccountType.Expense), autoSave: true);
             var costCenter = await ccRepo.InsertAsync(
                 new CostCenter(Guid.NewGuid(), company.Id, "Main CC"), autoSave: true);
 
             company.DefaultReceivableAccountId = recvAcc.Id;
             company.DefaultIncomeAccountId = incAcc.Id;
+            company.DefaultInventoryAccountId = stockAcc.Id;
+            company.DefaultExpenseAccountId = cogsAcc.Id;
             company.DefaultCostCenterId = costCenter.Id;
             await companyRepo.UpdateAsync(company, autoSave: true);
 

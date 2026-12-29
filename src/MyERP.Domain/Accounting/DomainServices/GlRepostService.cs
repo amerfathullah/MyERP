@@ -109,10 +109,16 @@ public class GlRepostService : DomainService
             case "SalesInvoice":
                 await _postingOrchestrator.ReversePleForDocumentAsync(voucherType, voucherId);
                 await _postingOrchestrator.ReverseGlForDocumentAsync(voucherType, voucherId);
+                var salesInvoice = (SalesInvoice)document;
                 // Its original invoices carry the ledger entries, so there is nothing to rebuild.
-                return ((SalesInvoice)document).IsEInvoiceOnly
-                    ? null
-                    : await RebuildSalesInvoiceGlAsync((SalesInvoice)document);
+                if (salesInvoice.IsEInvoiceOnly) return null;
+                // The reversal above took the cost of sales entry with it.
+                if (salesInvoice.UpdateStock)
+                {
+                    await _postingOrchestrator.PostCostOfSalesFromLedgerAsync(
+                        salesInvoice, salesInvoice.InvoiceNumber, salesInvoice.ProjectId);
+                }
+                return await RebuildSalesInvoiceGlAsync(salesInvoice);
 
             case "PurchaseInvoice":
                 await _postingOrchestrator.ReversePleForDocumentAsync(voucherType, voucherId);
@@ -373,9 +379,14 @@ public class GlRepostService : DomainService
     /// <summary>Company-default-account GL build for voucher types with no dedicated account
     /// resolution or PLE handling (PurchaseReceipt, DeliveryNote) — same rule-engine call
     /// DocumentPostingOrchestrator's own bare (non-warehouse-specific) overloads use.</summary>
-    private async Task<JournalEntry> RebuildGenericGlAsync(IAccountableDocument document)
+    private async Task<JournalEntry?> RebuildGenericGlAsync(IAccountableDocument document)
     {
-        var journal = await _ruleEngine.PostDocumentAsync(document);
+        var journal = await _ruleEngine.BuildDocumentJournalAsync(document);
+        // Goods that cost nothing leave nothing to post.
+        if (journal.Lines.Count == 0) return null;
+
+        journal.Validate();
+        journal.Post();
         await _journalRepository.InsertAsync(journal);
         return journal;
     }
