@@ -291,29 +291,118 @@ public abstract class SalesCostPostingTests<TStartupModule> : MyERPApplicationTe
         await ShouldHoldAsync(f, 400m, 0m);
     }
 
-    [Fact]
-    public async Task Invoice_Credits_The_Stock_Account_Of_Its_Warehouse()
+    private Task<Guid> GiveOwnStockAccountAsync(Fixture f, Guid warehouseId) => WithUnitOfWorkAsync(async () =>
+    {
+        var created = await GetRequiredService<IRepository<Account, Guid>>().InsertAsync(
+            new Account(Guid.NewGuid(), f.Company.Id, "1140-SHOP", "Stock in Shop", AccountType.Asset), autoSave: true);
+        var warehouses = GetRequiredService<IRepository<Warehouse, Guid>>();
+        var warehouse = await warehouses.GetAsync(warehouseId);
+        warehouse.DefaultAccountId = created.Id;
+        await warehouses.UpdateAsync(warehouse, autoSave: true);
+        return created.Id;
+    });
+
+    private Task RepostAsync(SalesCostDocument type, Fixture f, Guid id) => WithUnitOfWorkAsync(async () =>
+    {
+        IAccountableDocument saved = type == SalesCostDocument.DeliveryNote
+            ? await GetRequiredService<IRepository<DeliveryNote, Guid>>().GetAsync(id)
+            : await GetRequiredService<IRepository<SalesInvoice, Guid>>().GetAsync(id);
+        await GetRequiredService<GlRepostService>().RepostForVoucherAsync(f.Company.Id, type.ToString(), id, saved);
+    });
+
+    [Theory]
+    [InlineData(SalesCostDocument.DeliveryNote)]
+    [InlineData(SalesCostDocument.SalesInvoice)]
+    public async Task Sale_Credits_The_Stock_Account_Of_Its_Warehouse(SalesCostDocument type)
     {
         var f = await SeedAsync();
-        var account = await WithUnitOfWorkAsync(async () =>
-        {
-            var created = await GetRequiredService<IRepository<Account, Guid>>().InsertAsync(
-                new Account(Guid.NewGuid(), f.Company.Id, "1140-SHOP", "Stock in Shop", AccountType.Asset), autoSave: true);
-            var warehouses = GetRequiredService<IRepository<Warehouse, Guid>>();
-            var warehouse = await warehouses.GetAsync(f.Warehouse.Id);
-            warehouse.DefaultAccountId = created.Id;
-            await warehouses.UpdateAsync(warehouse, autoSave: true);
-            return created.Id;
-        });
+        var account = await GiveOwnStockAccountAsync(f, f.Warehouse.Id);
         await ReceiveAsync(f, 10m, 10m);
 
-        var sale = await SellAsync(SalesCostDocument.SalesInvoice, f, 4m);
+        var sale = await SellAsync(type, f, 4m);
         await ShouldHoldAsync(f, 60m, 40m, account);
-        (await BalanceAsync(f, f.Stock)).ShouldBe(0m);
+        if (type == SalesCostDocument.SalesInvoice) await PostInvoiceAsync(sale);
+        await RepostAsync(type, f, sale);
+        await ShouldHoldAsync(f, 60m, 40m, account);
 
-        await CancelAsync(SalesCostDocument.SalesInvoice, sale);
+        var goodsReturn = await SellAsync(type, f, 1m, returnAgainst: sale);
+        await ShouldHoldAsync(f, 70m, 30m, account);
+
+        await CancelAsync(type, goodsReturn);
+        await CancelAsync(type, sale);
         await ShouldHoldAsync(f, 100m, 0m, account);
+        (await BalanceAsync(f, f.Stock)).ShouldBe(0m);
     }
+
+    [Fact]
+    public async Task Delivery_From_Two_Warehouses_Credits_Each_Ones_Account()
+    {
+        var f = await SeedAsync();
+        await ReceiveAsync(f, 10m, 10m);
+        var store = await WithUnitOfWorkAsync(() => GetRequiredService<IRepository<Warehouse, Guid>>()
+            .InsertAsync(new Warehouse(Guid.NewGuid(), f.Company.Id, "Store"), autoSave: true));
+        var storeAccount = await GiveOwnStockAccountAsync(f, store.Id);
+        await ReceiveAsync(f with { Warehouse = store }, 10m, 25m);
+
+        var note = new DeliveryNote(Guid.NewGuid(), f.Company.Id, f.Customer.Id, f.Warehouse.Id, $"S-{Guid.NewGuid():N}"[..16], Day);
+        note.AddItem(f.Item.Id, "Widget", 3m, SellingPrice, 0m);
+        note.AddItem(f.Item.Id, "Widget", 2m, SellingPrice, 0m);
+        note.Items[1].WarehouseId = store.Id;
+        await WithUnitOfWorkAsync(() => GetRequiredService<IRepository<DeliveryNote, Guid>>().InsertAsync(note, autoSave: true));
+        await WithUnitOfWorkAsync(() => GetRequiredService<IDeliveryNoteAppService>().SubmitAsync(note.Id));
+
+        (await BalanceAsync(f, f.Stock)).ShouldBe(70m);
+        (await BalanceAsync(f, storeAccount)).ShouldBe(200m);
+        (await BalanceAsync(f, f.Cogs)).ShouldBe(80m);
+
+        await CancelAsync(SalesCostDocument.DeliveryNote, note.Id);
+        (await BalanceAsync(f, f.Stock)).ShouldBe(100m);
+        (await BalanceAsync(f, storeAccount)).ShouldBe(250m);
+        (await BalanceAsync(f, f.Cogs)).ShouldBe(0m);
+    }
+
+    [Theory]
+    [InlineData(SalesCostDocument.DeliveryNote)]
+    [InlineData(SalesCostDocument.SalesInvoice)]
+    public async Task Backdated_Receipt_Moves_The_Cost_Of_A_Sale(SalesCostDocument type)
+    {
+        var f = await SeedAsync();
+        await ReceiveAsync(f, 10m, 10m);
+        var sale = await SellAsync(type, f, 4m);
+        if (type == SalesCostDocument.SalesInvoice) await PostInvoiceAsync(sale);
+
+        await ReceiveAsync(f, 10m, 30m, Day.AddDays(-1));
+        await RepostValuationAsync(f);
+
+        await ShouldHoldAsync(f, 320m, 80m);
+        await CancelAsync(type, sale);
+        (await BalanceAsync(f, f.Cogs)).ShouldBe(400m - await BalanceAsync(f, f.Stock));
+    }
+
+    [Fact]
+    public async Task Reposting_A_Delivery_Without_Perpetual_Inventory_Leaves_Its_Entries()
+    {
+        var f = await SeedAsync();
+        await ReceiveAsync(f, 10m, 10m);
+        var sale = await SellAsync(SalesCostDocument.DeliveryNote, f, 4m);
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var companies = GetRequiredService<IRepository<Company, Guid>>();
+            var company = await companies.GetAsync(f.Company.Id);
+            company.EnablePerpetualInventory = false;
+            await companies.UpdateAsync(company, autoSave: true);
+        });
+
+        await RepostAsync(SalesCostDocument.DeliveryNote, f, sale);
+
+        await ShouldHoldAsync(f, 60m, 40m);
+    }
+
+    private Task RepostValuationAsync(Fixture f) => WithUnitOfWorkAsync(() =>
+        GetRequiredService<RepostItemValuationJob>().ExecuteAsync(new RepostItemValuationArgs
+        {
+            CompanyId = f.Company.Id, ItemId = f.Item.Id, WarehouseId = f.Warehouse.Id, FromDate = Day.AddDays(-1),
+        }));
 
     [Fact]
     public async Task Invoice_Posts_No_Cost_Without_Perpetual_Inventory()
@@ -338,13 +427,7 @@ public abstract class SalesCostPostingTests<TStartupModule> : MyERPApplicationTe
         var sale = await SellAsync(type, f, 4m);
         if (type == SalesCostDocument.SalesInvoice) await PostInvoiceAsync(sale);
 
-        await WithUnitOfWorkAsync(async () =>
-        {
-            IAccountableDocument saved = type == SalesCostDocument.DeliveryNote
-                ? await GetRequiredService<IRepository<DeliveryNote, Guid>>().GetAsync(sale)
-                : await GetRequiredService<IRepository<SalesInvoice, Guid>>().GetAsync(sale);
-            await GetRequiredService<GlRepostService>().RepostForVoucherAsync(f.Company.Id, type.ToString(), sale, saved);
-        });
+        await RepostAsync(type, f, sale);
         await ShouldHoldAsync(f, 60m, 40m);
 
         await CancelAsync(type, sale);
@@ -508,10 +591,7 @@ public abstract class SalesCostPostingTests<TStartupModule> : MyERPApplicationTe
         await ShouldHoldAsync(f, 60m, 40m);
 
         await ReceiveAsync(f, 10m, 30m, Day.AddDays(-1));
-        await WithUnitOfWorkAsync(() => GetRequiredService<RepostItemValuationJob>().ExecuteAsync(new RepostItemValuationArgs
-        {
-            CompanyId = f.Company.Id, ItemId = f.Item.Id, WarehouseId = f.Warehouse.Id, FromDate = Day.AddDays(-1),
-        }));
+        await RepostValuationAsync(f);
 
         // 20 units worth 400 were there when the 4 were sold.
         await ShouldHoldAsync(f, 320m, 80m);
