@@ -36,6 +36,7 @@ import { extractAbpErrorMessage, extractAbpErrorOrNull } from '../../shared/util
   styleUrls: ['./delivery-note-detail.component.scss'],
 })
 export class DeliveryNoteDetailComponent implements OnInit, OnDestroy {
+  private loadSub?: Subscription;
   private routeSub?: Subscription;
   private route = inject(ActivatedRoute);
   private service = inject(DeliveryNoteService);
@@ -143,10 +144,14 @@ export class DeliveryNoteDetailComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.routeSub?.unsubscribe();
+    this.loadSub?.unsubscribe();
   }
 
   private loadDeliveryNote(id: string): void {
-    this.service.get(id).subscribe({
+    // Never leave the previous document, or a late response for it, under the new URL
+    this.loadSub?.unsubscribe();
+    this.deliveryNote = null;
+    this.loadSub = this.service.get(id).subscribe({
       next: (result) => {
         this.deliveryNote = result;
         this.loadCompanyData(result.companyId);

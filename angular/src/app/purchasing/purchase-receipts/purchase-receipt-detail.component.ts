@@ -32,6 +32,7 @@ import { WarehouseService } from '../../proxy/inventory/warehouse.service';
   styleUrls: ['./purchase-receipt-detail.component.scss'],
 })
 export class PurchaseReceiptDetailComponent implements OnInit, OnDestroy {
+  private loadSub?: Subscription;
   private routeSub?: Subscription;
   private route = inject(ActivatedRoute);
   private router = inject(Router);
@@ -114,11 +115,15 @@ export class PurchaseReceiptDetailComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.routeSub?.unsubscribe();
+    this.loadSub?.unsubscribe();
   }
 
   private loadReceipt(id: string): void {
     this.qiStatus.set({});
-    this.service.get(id).subscribe({
+    // Never leave the previous document, or a late response for it, under the new URL
+    this.loadSub?.unsubscribe();
+    this.receipt = null;
+    this.loadSub = this.service.get(id).subscribe({
       next: (r) => {
         this.receipt = r;
         if (r.status !== 'Draft') {

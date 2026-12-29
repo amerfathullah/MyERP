@@ -41,6 +41,7 @@ import { switchMap, type Observable, type Subscription } from 'rxjs';
   styleUrls: ['./purchase-invoice-detail.component.scss'],
 })
 export class PurchaseInvoiceDetailComponent implements OnInit, OnDestroy {
+  private loadSub?: Subscription;
   private routeSub?: Subscription;
   private route = inject(ActivatedRoute);
   private router = inject(Router);
@@ -212,6 +213,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.routeSub?.unsubscribe();
+    this.loadSub?.unsubscribe();
   }
 
   private loadInvoice(id: string): void {
@@ -220,7 +222,10 @@ export class PurchaseInvoiceDetailComponent implements OnInit, OnDestroy {
     this.matchingData.set([]);
     this.taxWithholdingEntries.set([]);
     this.supplierHoldType.set(null);
-    this.service.get(id).subscribe((result) => {
+    // Never leave the previous document, or a late response for it, under the new URL
+    this.loadSub?.unsubscribe();
+    this.invoice = null;
+    this.loadSub = this.service.get(id).subscribe((result) => {
       this.invoice = result;
       this.service.getPaymentSchedule(id)
         .subscribe(schedule => this.paymentSchedule.set(schedule ?? []));

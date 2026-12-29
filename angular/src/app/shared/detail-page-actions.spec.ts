@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { Injector, runInInjectionContext, type Type } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
-import { of, Subject, throwError } from 'rxjs';
+import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
 import { LeadDetailComponent } from '../crm/leads/lead-detail.component';
 import { PurchaseInvoiceDetailComponent } from '../purchasing/purchase-invoices/purchase-invoice-detail.component';
 import { PurchaseOrderDetailComponent } from '../purchasing/purchase-orders/purchase-order-detail.component';
@@ -59,7 +59,7 @@ const pages: Page[] = [
 
 const refused = () => throwError(() => ({ error: { error: { message: 'Refused by server' } } }));
 
-function open(page: Page) {
+function open(page: Page, route: unknown = { snapshot: { paramMap: { get: () => 'doc-1' } } }) {
   const service: Record<string, any> = {
     get: vi.fn().mockReturnValue(of({ id: 'doc-1', status: 'After' })),
     getPayments: vi.fn().mockReturnValue(of([])),
@@ -70,7 +70,7 @@ function open(page: Page) {
     [page.service, service],
     [ToasterService, toaster],
     [Router, router],
-    [ActivatedRoute, { snapshot: { paramMap: { get: () => 'doc-1' } } }],
+    [ActivatedRoute, route],
     [ConfirmationService, { warn: () => of(Confirmation.Status.confirm) }],
   ]);
   // The pages inject many services these actions never touch: anything not listed above is an empty object.
@@ -131,4 +131,63 @@ describe('Detail page actions', () => {
     pending.next();
     expect(router.navigate).toHaveBeenCalledWith(['/crm/leads']);
   });
+});
+
+// Create Return, Create Debit Note and Amend open the new document on the same route, which keeps the component.
+describe('Detail page when only the id in the URL changes', () => {
+  const siblings = [
+    SalesInvoiceDetailComponent, PurchaseInvoiceDetailComponent,
+    DeliveryNoteDetailComponent, PurchaseReceiptDetailComponent,
+  ].map((component) => pages.find((p) => p.component === component)!);
+
+  function openOnRoute(page: Page) {
+    const params = new BehaviorSubject(new Map([['id', 'original']]));
+    const { comp, service } = open(page, { paramMap: params });
+    const replies: Record<string, Subject<unknown>> = { original: new Subject(), copy: new Subject() };
+    service['get'] = vi.fn((id: string) => replies[id]);
+    // Lists the pages load next to the document
+    for (const name of ['loadCompanyData', 'loadLinkedPayments']) if (comp[name]) comp[name] = vi.fn();
+    service['getPaymentSchedule'] = service['getTimesheets'] = () => of([]);
+    comp.warehouseService = { getList: () => of({ items: [] }) };
+    comp.companyContext = { currentCompanyId: () => null };
+    comp.ngOnInit();
+    const reply = (id: string) => replies[id].next({ id, status: 'Draft', items: [] });
+    return { comp, service, reply, show: (id: string) => params.next(new Map([['id', id]])) };
+  }
+
+  for (const page of siblings) {
+    describe(page.component.name, () => {
+      it('shows the new document', () => {
+        const { comp, reply, show } = openOnRoute(page);
+        reply('original');
+        expect(comp[page.field].id).toBe('original');
+
+        show('copy');
+        reply('copy');
+        expect(comp[page.field].id).toBe('copy');
+      });
+
+      it('does not keep the old document while the new one loads', () => {
+        const { comp, reply, show } = openOnRoute(page);
+        reply('original');
+        show('copy');
+        expect(comp[page.field]).toBeNull();
+      });
+
+      it('ignores a late reply for the old document', () => {
+        const { comp, reply, show } = openOnRoute(page);
+        show('copy');
+        reply('copy');
+        reply('original');
+        expect(comp[page.field].id).toBe('copy');
+      });
+
+      it('stops listening when the page closes', () => {
+        const { comp, service, show } = openOnRoute(page);
+        comp.ngOnDestroy();
+        show('copy');
+        expect(service['get']).not.toHaveBeenCalledWith('copy');
+      });
+    });
+  }
 });

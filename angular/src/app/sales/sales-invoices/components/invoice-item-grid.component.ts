@@ -102,6 +102,8 @@ export class InvoiceItemGridComponent {
   @Input() currencyCode: string = '';
   @Input() showStockAvailability: boolean = true;
   @Input() showClassificationCode: boolean = false;
+  /** Returns carry negative quantities; every other document needs a positive one. */
+  @Input() isReturn: boolean = false;
   @Output() rowChanged = new EventEmitter<void>();
 
   classificationCodes = LHDN_CLASSIFICATION_CODES;
@@ -135,7 +137,8 @@ export class InvoiceItemGridComponent {
     this.items.push(this.fb.group({
       itemId: ['', Validators.required],
       itemName: [''],
-      qty: [1, [Validators.required, Validators.min(0.01)]],
+      // The minimum follows isReturn, so the template sets it
+      qty: [1, Validators.required],
       rate: [0, [Validators.required, Validators.min(0)]],
       discountPercent: [0, [Validators.min(0), Validators.max(100)]],
       amount: [{ value: 0, disabled: true }],

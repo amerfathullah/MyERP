@@ -63,6 +63,7 @@ import { downloadPdfFromResult } from '../../shared/utils/pdf-download.util';
   styleUrls: ['./sales-invoice-detail.component.scss'],
 })
 export class SalesInvoiceDetailComponent implements OnInit, OnDestroy {
+  private loadSub?: Subscription;
   private routeSub?: Subscription;
   private route = inject(ActivatedRoute);
   private router = inject(Router);
@@ -257,13 +258,17 @@ export class SalesInvoiceDetailComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.routeSub?.unsubscribe();
+    this.loadSub?.unsubscribe();
   }
 
   private loadInvoice(id: string): void {
     this.paymentSchedule.set([]);
     this.linkedPayments.set([]);
     this.timeLogs.set([]);
-    this.service.get(id).subscribe((result) => {
+    // Never leave the previous document, or a late response for it, under the new URL
+    this.loadSub?.unsubscribe();
+    this.invoice = null;
+    this.loadSub = this.service.get(id).subscribe((result) => {
       this.invoice = result;
       // Load payment schedule
       this.service.getPaymentSchedule(id)
