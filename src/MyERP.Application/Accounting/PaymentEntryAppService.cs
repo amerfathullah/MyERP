@@ -1121,15 +1121,18 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
         {
             try
             {
-                var notifSvc = LazyServiceProvider
+                var notifSvc = LazyServiceProvider?
                     .LazyGetRequiredService<Notification.DomainServices.BusinessNotificationService>();
-                await notifSvc.NotifyPaymentReceivedAsync(
-                    CurrentUser.Id.Value,
-                    pe.PartyType ?? "Customer",
-                    pe.PaidAmount,
-                    pe.CurrencyCode ?? "MYR",
-                    pe.Id,
-                    pe.TenantId);
+                if (notifSvc != null)
+                {
+                    await notifSvc.NotifyPaymentReceivedAsync(
+                        CurrentUser.Id.Value,
+                        pe.PartyType ?? "Customer",
+                        pe.PaidAmount,
+                        pe.CurrencyCode ?? "MYR",
+                        pe.Id,
+                        pe.TenantId);
+                }
             }
             catch (Exception ex) { Logger.LogWarning(ex, "Payment notification failed for PE {Id}", pe.Id); }
         }
