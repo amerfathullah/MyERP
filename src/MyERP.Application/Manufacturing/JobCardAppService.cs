@@ -563,11 +563,13 @@ public class JobCardAppService : ApplicationService, IJobCardAppService
             decimal totalRmCost = 0;
             var productionRatio = wo.Quantity > 0 ? delta / wo.Quantity : 0m;
 
-            // Consume raw materials proportionally
+            // Consume raw materials proportionally from WIP warehouse (when transferred) or Source warehouse (when SkipTransfer)
             foreach (var item in wo.RequiredItems)
             {
                 var issueQty = Math.Round(item.RequiredQuantity * productionRatio, 4);
-                var warehouseId = item.SourceWarehouseId ?? wo.SourceWarehouseId;
+                var warehouseId = (wo.SkipTransfer && !wo.FromWipWarehouse)
+                    ? (item.SourceWarehouseId ?? wo.SourceWarehouseId)
+                    : (wo.WipWarehouseId ?? item.SourceWarehouseId ?? wo.SourceWarehouseId);
                 if (issueQty > 0 && warehouseId.HasValue)
                 {
                     var rmBalance = await valuationService.GetCurrentBalanceAsync(item.ItemId, warehouseId.Value);
@@ -582,9 +584,12 @@ public class JobCardAppService : ApplicationService, IJobCardAppService
                     var releaseQty = item.CalculateProductionReservationReleaseForConsumption(issueQty);
                     if (releaseQty > 0m)
                     {
+                        var reserveWarehouseId = item.SourceWarehouseId ?? wo.SourceWarehouseId ?? warehouseId.Value;
                         await binService.UpdateReservedQtyForProductionAsync(
-                            item.ItemId, warehouseId.Value, -releaseQty, wo.TenantId);
+                            item.ItemId, reserveWarehouseId, -releaseQty, wo.TenantId);
                     }
+
+                    item.ConsumedQuantity += issueQty;
                 }
             }
 

@@ -264,12 +264,29 @@ public class Issue : FullAuditedAggregateRoot<Guid>, IMultiTenant
         }
         else if (Status == IssueStatus.Closed && ResolutionDate.HasValue)
         {
-            // Per ERPNext PR #61466: accumulate closed duration into TotalHoldTime on reopen
-            // so future resolution time excludes the time the issue was closed, regardless of SLA.
+            // Per ERPNext PR #61466 & service_level_agreement.py: accumulate closed duration into TotalHoldTime
+            // and extend SLA deadlines when closed on time so reopened tickets don't falsely breach SLA.
             var closedHours = sla != null
                 ? sla.GetWorkingHoursBetween(ResolutionDate.Value, now, holidays)
                 : Math.Max(0m, (decimal)(now - ResolutionDate.Value).TotalHours);
             TotalHoldTime += closedHours;
+
+            if (closedHours > 0m)
+            {
+                if (!FirstRespondedOn.HasValue && ResponseByDate.HasValue && ResolutionDate.Value <= ResponseByDate.Value)
+                {
+                    ResponseByDate = sla != null
+                        ? sla.ComputeDeadline(ResponseByDate.Value, closedHours, holidays)
+                        : ResponseByDate.Value.AddHours((double)closedHours);
+                }
+
+                if (ResolutionByDate.HasValue && ResolutionDate.Value <= ResolutionByDate.Value)
+                {
+                    ResolutionByDate = sla != null
+                        ? sla.ComputeDeadline(ResolutionByDate.Value, closedHours, holidays)
+                        : ResolutionByDate.Value.AddHours((double)closedHours);
+                }
+            }
         }
 
         Status = IssueStatus.Open;

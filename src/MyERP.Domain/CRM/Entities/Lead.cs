@@ -107,7 +107,12 @@ public class Lead : FullAuditedAggregateRoot<Guid>, IMultiTenant
     /// </summary>
     public void ConvertToCustomer(Guid customerId)
     {
-        if (Status is not (LeadStatus.New or LeadStatus.Open or LeadStatus.Replied or LeadStatus.Interested or LeadStatus.Qualified or LeadStatus.DoNotContact))
+        var canConvertFromOpportunity = Status == LeadStatus.Converted
+            && ConvertedOpportunityId.HasValue
+            && !ConvertedCustomerId.HasValue;
+
+        if (!canConvertFromOpportunity
+            && Status is not (LeadStatus.New or LeadStatus.Open or LeadStatus.Replied or LeadStatus.Interested or LeadStatus.Qualified or LeadStatus.DoNotContact))
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
         Status = LeadStatus.Converted;
         ConvertedCustomerId = customerId;

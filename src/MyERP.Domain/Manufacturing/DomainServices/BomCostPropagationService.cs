@@ -209,13 +209,15 @@ public class BomCostPropagationService : DomainService
         var bom = await _bomRepository.GetAsync(bomId, includeDetails: true);
         foreach (var item in bom.Items)
         {
-            if (item.Rate <= 0m && (!item.SubBomId.HasValue || (!item.SetRateOfSubAssemblyItemBasedOnBom && !item.IsPhantom)))
+            // Refresh live RM rates for all non-sub-BOM items (or sub-BOM items not costing from sub-BOM)
+            if (!item.SubBomId.HasValue || (!item.SetRateOfSubAssemblyItemBasedOnBom && !item.IsPhantom))
             {
                 var resolvedRate = await ResolveBomItemValuationRateAsync(
                     item.ItemId, bom.CompanyId, item.SourceWarehouseId ?? bom.SourceWarehouseId);
                 if (resolvedRate > 0m)
                 {
                     item.Rate = resolvedRate * (item.ConversionFactor > 0 ? item.ConversionFactor : 1m);
+                    item.Recalculate();
                 }
             }
         }
