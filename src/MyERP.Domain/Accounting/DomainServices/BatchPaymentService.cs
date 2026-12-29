@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using MyERP.Accounting.Entities;
 using MyERP.Core;
+using MyERP.Core.DomainServices;
 using MyERP.Core.Entities;
 using Volo.Abp;
 using Volo.Abp.Domain.Repositories;
@@ -136,6 +137,14 @@ public class BatchPaymentService : DomainService
         BatchPaymentInput input, Guid partyId, List<BatchPaymentItem> items)
     {
         var totalAmount = items.Sum(i => i.Amount);
+        var currencyCode = await ResolveCurrencyCodeAsync(input);
+        var paymentNumber = await TryGeneratePaymentNumberAsync(input.CompanyId, input.PostingDate);
+
+        var distinctRates = items
+            .Select(i => i.ExchangeRate > 0m ? i.ExchangeRate : 1m)
+            .Distinct()
+            .ToList();
+        var effectiveRate = distinctRates.Count == 1 ? distinctRates[0] : 1m;
 
         var pe = new PaymentEntry(
             GuidGenerator.Create(),
@@ -145,11 +154,18 @@ public class BatchPaymentService : DomainService
             totalAmount,
             input.PaidFromAccountId,
             input.PaidToAccountId,
-            CurrentTenant.Id);
-
-        pe.PartyType = input.PartyType;
-        pe.PartyId = partyId;
-        pe.ModeOfPaymentId = input.ModeOfPaymentId;
+            CurrentTenant.Id)
+        {
+            PaymentNumber = paymentNumber,
+            CurrencyCode = currencyCode,
+            ReceivedAmount = totalAmount,
+            ExchangeRate = effectiveRate,
+            SourceExchangeRate = effectiveRate,
+            TargetExchangeRate = effectiveRate,
+            PartyType = input.PartyType,
+            PartyId = partyId,
+            ModeOfPaymentId = input.ModeOfPaymentId,
+        };
 
         // Add references for each invoice
         foreach (var item in items)
@@ -162,7 +178,7 @@ public class BatchPaymentService : DomainService
                 item.TotalAmount,
                 item.Outstanding,
                 item.Amount);
-            reference.ExchangeRate = item.ExchangeRate;
+            reference.ExchangeRate = item.ExchangeRate > 0m ? item.ExchangeRate : 1m;
             pe.References.Add(reference);
         }
 
@@ -173,6 +189,10 @@ public class BatchPaymentService : DomainService
     private async Task<PaymentEntry> CreateSinglePaymentEntryAsync(
         BatchPaymentInput input, BatchPaymentItem item)
     {
+        var currencyCode = await ResolveCurrencyCodeAsync(input);
+        var paymentNumber = await TryGeneratePaymentNumberAsync(input.CompanyId, input.PostingDate);
+        var effectiveRate = item.ExchangeRate > 0m ? item.ExchangeRate : 1m;
+
         var pe = new PaymentEntry(
             GuidGenerator.Create(),
             input.CompanyId,
@@ -181,16 +201,57 @@ public class BatchPaymentService : DomainService
             item.Amount,
             input.PaidFromAccountId,
             input.PaidToAccountId,
-            CurrentTenant.Id);
+            CurrentTenant.Id)
+        {
+            PaymentNumber = paymentNumber,
+            CurrencyCode = currencyCode,
+            ReceivedAmount = item.Amount,
+            ExchangeRate = effectiveRate,
+            SourceExchangeRate = effectiveRate,
+            TargetExchangeRate = effectiveRate,
+            PartyType = input.PartyType,
+            PartyId = item.PartyId,
+            ModeOfPaymentId = input.ModeOfPaymentId,
+            AgainstInvoiceType = item.InvoiceType,
+            AgainstInvoiceId = item.InvoiceId,
+        };
 
-        pe.PartyType = input.PartyType;
-        pe.PartyId = item.PartyId;
-        pe.ModeOfPaymentId = input.ModeOfPaymentId;
-        pe.AgainstInvoiceType = item.InvoiceType;
-        pe.AgainstInvoiceId = item.InvoiceId;
+        var reference = new PaymentEntryReference(
+            GuidGenerator.Create(),
+            pe.Id,
+            item.InvoiceType,
+            item.InvoiceId,
+            item.TotalAmount,
+            item.Outstanding,
+            item.Amount);
+        reference.ExchangeRate = effectiveRate;
+        pe.References.Add(reference);
 
         await _paymentEntryRepository.InsertAsync(pe);
         return pe;
+    }
+
+    private async Task<string> ResolveCurrencyCodeAsync(BatchPaymentInput input)
+    {
+        if (!string.IsNullOrWhiteSpace(input.CurrencyCode))
+            return input.CurrencyCode.Trim();
+
+        if (_companyRepository != null && input.CompanyId != Guid.Empty)
+        {
+            var company = await _companyRepository.FindAsync(input.CompanyId);
+            if (!string.IsNullOrWhiteSpace(company?.CurrencyCode))
+                return company.CurrencyCode;
+        }
+
+        return "MYR";
+    }
+
+    private async Task<string?> TryGeneratePaymentNumberAsync(Guid companyId, DateTime postingDate)
+    {
+        var numGen = LazyServiceProvider?.LazyGetService<IDocumentNumberGenerator>();
+        return numGen != null
+            ? await numGen.GenerateAsync("PaymentEntry", companyId, postingDate)
+            : null;
     }
 }
 
@@ -205,6 +266,7 @@ public class BatchPaymentInput
     public Guid PaidToAccountId { get; set; }
     public Guid? ModeOfPaymentId { get; set; }
     public DateTime PostingDate { get; set; } = DateTime.Today;
+    public string? CurrencyCode { get; set; }
 
     /// <summary>If true, combines invoices per party into single PE. If false, one PE per invoice.</summary>
     public bool GroupByParty { get; set; } = true;

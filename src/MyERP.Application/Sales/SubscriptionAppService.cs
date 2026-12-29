@@ -466,6 +466,15 @@ public class SubscriptionAppService : ApplicationService, ISubscriptionAppServic
             ? issueDate.AddDays(sub.DaysUntilDue)
             : (periodEnd ?? issueDate);
 
+        var companyCurrency = "MYR";
+        var companyRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.Company, Guid>>();
+        if (companyRepo != null)
+        {
+            var company = await companyRepo.FindAsync(sub.CompanyId);
+            if (!string.IsNullOrWhiteSpace(company?.CurrencyCode))
+                companyCurrency = company.CurrencyCode;
+        }
+
         if (string.Equals(sub.PartyType, "Supplier", StringComparison.OrdinalIgnoreCase))
         {
             var pi = new PurchaseInvoice(
@@ -473,6 +482,7 @@ public class SubscriptionAppService : ApplicationService, ISubscriptionAppServic
                 issueDate, CurrentTenant.Id)
             {
                 SubscriptionId = sub.Id,
+                CurrencyCode = companyCurrency,
                 FromDate = periodStart,
                 ToDate = periodEnd,
                 DueDate = dueDate,
@@ -481,8 +491,13 @@ public class SubscriptionAppService : ApplicationService, ISubscriptionAppServic
             };
 
             foreach (var item in items)
+            {
                 pi.AddItem(item.ItemId, item.ItemName ?? "Subscription Item",
                     item.Qty, item.Rate, 0m);
+                var added = pi.Items.Last();
+                added.ServiceStartDate = item.ServiceStartDate;
+                added.ServiceEndDate = item.ServiceEndDate;
+            }
 
             await SubmitAndPostPurchaseInvoiceAsync(pi);
 
@@ -503,6 +518,7 @@ public class SubscriptionAppService : ApplicationService, ISubscriptionAppServic
                 issueDate, CurrentTenant.Id)
             {
                 SubscriptionId = sub.Id,
+                CurrencyCode = companyCurrency,
                 FromDate = periodStart,
                 ToDate = periodEnd,
                 DueDate = dueDate,
@@ -511,8 +527,13 @@ public class SubscriptionAppService : ApplicationService, ISubscriptionAppServic
             };
 
             foreach (var item in items)
+            {
                 invoice.AddItem(item.ItemId, item.ItemName ?? "Subscription Item",
                     item.Qty, item.Rate, 0m);
+                var added = invoice.Items.Last();
+                added.ServiceStartDate = item.ServiceStartDate;
+                added.ServiceEndDate = item.ServiceEndDate;
+            }
 
             await SubmitAndPostInvoiceAsync(invoice);
 

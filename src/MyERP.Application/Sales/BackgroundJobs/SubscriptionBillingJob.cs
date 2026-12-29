@@ -27,6 +27,7 @@ public class SubscriptionBillingJob : AsyncBackgroundJob<SubscriptionBillingJobA
     private readonly IRepository<Subscription, Guid> _subscriptionRepository;
     private readonly IRepository<SalesInvoice, Guid> _salesInvoiceRepository;
     private readonly IRepository<PurchaseInvoice, Guid>? _purchaseInvoiceRepository;
+    private readonly IRepository<Company, Guid>? _companyRepository;
     private readonly SubscriptionBillingEngine _billingEngine;
     private readonly MyERP.Accounting.DomainServices.GlRepostService _glRepostService;
     private readonly IGuidGenerator _guidGenerator;
@@ -39,11 +40,10 @@ public class SubscriptionBillingJob : AsyncBackgroundJob<SubscriptionBillingJobA
         MyERP.Accounting.DomainServices.GlRepostService glRepostService,
         IGuidGenerator guidGenerator,
         ILogger<SubscriptionBillingJob> logger)
-        : this(subscriptionRepository, salesInvoiceRepository, null, billingEngine, glRepostService, guidGenerator, logger)
+        : this(subscriptionRepository, salesInvoiceRepository, null, null, billingEngine, glRepostService, guidGenerator, logger)
     {
     }
 
-    [ActivatorUtilitiesConstructor]
     public SubscriptionBillingJob(
         IRepository<Subscription, Guid> subscriptionRepository,
         IRepository<SalesInvoice, Guid> salesInvoiceRepository,
@@ -52,10 +52,25 @@ public class SubscriptionBillingJob : AsyncBackgroundJob<SubscriptionBillingJobA
         MyERP.Accounting.DomainServices.GlRepostService glRepostService,
         IGuidGenerator guidGenerator,
         ILogger<SubscriptionBillingJob> logger)
+        : this(subscriptionRepository, salesInvoiceRepository, purchaseInvoiceRepository, null, billingEngine, glRepostService, guidGenerator, logger)
+    {
+    }
+
+    [ActivatorUtilitiesConstructor]
+    public SubscriptionBillingJob(
+        IRepository<Subscription, Guid> subscriptionRepository,
+        IRepository<SalesInvoice, Guid> salesInvoiceRepository,
+        IRepository<PurchaseInvoice, Guid>? purchaseInvoiceRepository,
+        IRepository<Company, Guid>? companyRepository,
+        SubscriptionBillingEngine billingEngine,
+        MyERP.Accounting.DomainServices.GlRepostService glRepostService,
+        IGuidGenerator guidGenerator,
+        ILogger<SubscriptionBillingJob> logger)
     {
         _subscriptionRepository = subscriptionRepository;
         _salesInvoiceRepository = salesInvoiceRepository;
         _purchaseInvoiceRepository = purchaseInvoiceRepository;
+        _companyRepository = companyRepository;
         _billingEngine = billingEngine;
         _glRepostService = glRepostService;
         _guidGenerator = guidGenerator;
@@ -67,6 +82,14 @@ public class SubscriptionBillingJob : AsyncBackgroundJob<SubscriptionBillingJobA
         _logger.LogInformation("Starting subscription billing for company {CompanyId}", args.CompanyId);
 
         var asOfDate = args.AsOfDate.Date;
+
+        var companyCurrency = "MYR";
+        if (_companyRepository != null)
+        {
+            var company = await _companyRepository.FindAsync(args.CompanyId);
+            if (!string.IsNullOrWhiteSpace(company?.CurrencyCode))
+                companyCurrency = company.CurrencyCode;
+        }
 
         // Load Plans child collection (GetListAsync defaults to includeDetails: false, leaving Plans empty in EF Core).
         var detailsQuery = await _subscriptionRepository.WithDetailsAsync(s => s.Plans);
@@ -141,8 +164,8 @@ public class SubscriptionBillingJob : AsyncBackgroundJob<SubscriptionBillingJobA
                     if (!_billingEngine.IsInvoiceDue(sub, asOfDate))
                         break;
 
-                    // Check late-fire cap (skip if too far past period end)
-                    if (!_billingEngine.IsWithinLateFireCap(sub, asOfDate))
+                    // Check late-fire cap only when not catching up across multiple missed periods
+                    if (missedPeriods <= 1 && !_billingEngine.IsWithinLateFireCap(sub, asOfDate))
                     {
                         _logger.LogWarning("Subscription {SubId} past late-fire cap, skipping", sub.Id);
                         break;
@@ -162,14 +185,22 @@ public class SubscriptionBillingJob : AsyncBackgroundJob<SubscriptionBillingJobA
                     var notes = $"Subscription {sub.SubscriptionNumber} — " +
                                 $"{billedStart:dd/MM/yyyy} to {billedEnd:dd/MM/yyyy}";
 
-                    if (string.Equals(sub.PartyType, "Supplier", StringComparison.OrdinalIgnoreCase)
-                        && _purchaseInvoiceRepository != null)
+                    if (string.Equals(sub.PartyType, "Supplier", StringComparison.OrdinalIgnoreCase))
                     {
+                        if (_purchaseInvoiceRepository == null)
+                        {
+                            _logger.LogWarning(
+                                "Skipping supplier subscription {SubId}: PurchaseInvoice repository is unavailable.",
+                                sub.Id);
+                            break;
+                        }
+
                         var pi = new PurchaseInvoice(
                             _guidGenerator.Create(), sub.CompanyId, sub.PartyId, invoiceRef,
                             billedStart, args.TenantId)
                         {
                             SubscriptionId = sub.Id,
+                            CurrencyCode = companyCurrency,
                             FromDate = billedStart,
                             ToDate = billedEnd,
                             DueDate = dueDate,
@@ -178,8 +209,13 @@ public class SubscriptionBillingJob : AsyncBackgroundJob<SubscriptionBillingJobA
                         };
 
                         foreach (var item in items)
+                        {
                             pi.AddItem(item.ItemId, item.ItemName ?? "Subscription Item",
                                 item.Qty, item.Rate, 0m);
+                            var added = pi.Items.Last();
+                            added.ServiceStartDate = item.ServiceStartDate;
+                            added.ServiceEndDate = item.ServiceEndDate;
+                        }
 
                         pi.Submit();
                         await _purchaseInvoiceRepository.InsertAsync(pi, autoSave: true);
@@ -198,6 +234,7 @@ public class SubscriptionBillingJob : AsyncBackgroundJob<SubscriptionBillingJobA
                             billedStart, args.TenantId)
                         {
                             SubscriptionId = sub.Id,
+                            CurrencyCode = companyCurrency,
                             FromDate = billedStart,
                             ToDate = billedEnd,
                             DueDate = dueDate,
@@ -206,8 +243,13 @@ public class SubscriptionBillingJob : AsyncBackgroundJob<SubscriptionBillingJobA
                         };
 
                         foreach (var item in items)
+                        {
                             invoice.AddItem(item.ItemId, item.ItemName ?? "Subscription Item",
                                 item.Qty, item.Rate, 0m);
+                            var added = invoice.Items.Last();
+                            added.ServiceStartDate = item.ServiceStartDate;
+                            added.ServiceEndDate = item.ServiceEndDate;
+                        }
 
                         invoice.Submit();
                         await _salesInvoiceRepository.InsertAsync(invoice, autoSave: true);
