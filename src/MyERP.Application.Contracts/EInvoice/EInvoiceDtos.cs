@@ -326,3 +326,19 @@ public class GetLhdnSuccessLogsInputDto : PagedAndSortedResultRequestDto
     public DateTime? FromDate { get; set; }
     public DateTime? ToDate { get; set; }
 }
+
+public class SearchLhdnDocumentsDto
+{
+    public string? Uuid { get; set; }
+    public DateTime? SubmissionDateFrom { get; set; }
+    public DateTime? SubmissionDateTo { get; set; }
+    public DateTime? IssueDateFrom { get; set; }
+    public DateTime? IssueDateTo { get; set; }
+    public string? Direction { get; set; }
+    public string? Status { get; set; }
+    public string? DocumentType { get; set; }
+    public string? ReceiverId { get; set; }
+    public string? IssuerId { get; set; }
+    public int PageNo { get; set; } = 1;
+    public int PageSize { get; set; } = 20;
+}

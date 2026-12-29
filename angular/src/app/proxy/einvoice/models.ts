@@ -301,6 +301,21 @@ export interface SearchTaxpayerDto {
   purchaseInvoiceId?: string | null;
 }
 
+export interface SearchLhdnDocumentsDto {
+  uuid?: string | null;
+  submissionDateFrom?: string | null;
+  submissionDateTo?: string | null;
+  issueDateFrom?: string | null;
+  issueDateTo?: string | null;
+  direction?: string | null;
+  status?: string | null;
+  documentType?: string | null;
+  receiverId?: string | null;
+  issuerId?: string | null;
+  pageNo?: number;
+  pageSize?: number;
+}
+
 export interface SubmitEInvoiceDto {
   companyId: string;
   sourceDocumentType: string;

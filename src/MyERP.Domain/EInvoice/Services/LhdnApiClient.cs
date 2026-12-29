@@ -610,6 +610,52 @@ public class LhdnApiClient : ILhdnApiClient, ITransientDependency
             queryParts.Add($"status={Uri.EscapeDataString(status.Trim())}");
 
         var url = $"{GetBaseUrl(environment)}/api/v1.0/documents/recent?{string.Join("&", queryParts)}";
+        return await FetchDocumentListAsync(accessToken, url, environment, "GetRecentDocuments");
+    }
+
+    public async Task<LhdnRecentDocumentsResponse> SearchDocumentsAsync(
+        string accessToken,
+        LhdnSearchDocumentsRequest request,
+        LhdnEnvironment environment)
+    {
+        var safePageNo = Math.Max(1, request.PageNo);
+        var safePageSize = Math.Clamp(request.PageSize, 1, 100);
+        var queryParts = new List<string>
+        {
+            $"pageNo={safePageNo}",
+            $"pageSize={safePageSize}"
+        };
+        if (!string.IsNullOrWhiteSpace(request.Uuid))
+            queryParts.Add($"uuid={Uri.EscapeDataString(request.Uuid.Trim())}");
+        if (request.SubmissionDateFrom.HasValue)
+            queryParts.Add($"submissionDateFrom={Uri.EscapeDataString(request.SubmissionDateFrom.Value.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture))}");
+        if (request.SubmissionDateTo.HasValue)
+            queryParts.Add($"submissionDateTo={Uri.EscapeDataString(request.SubmissionDateTo.Value.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture))}");
+        if (request.IssueDateFrom.HasValue)
+            queryParts.Add($"issueDateFrom={Uri.EscapeDataString(request.IssueDateFrom.Value.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture))}");
+        if (request.IssueDateTo.HasValue)
+            queryParts.Add($"issueDateTo={Uri.EscapeDataString(request.IssueDateTo.Value.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture))}");
+        if (!string.IsNullOrWhiteSpace(request.Direction))
+            queryParts.Add($"direction={Uri.EscapeDataString(request.Direction.Trim())}");
+        if (!string.IsNullOrWhiteSpace(request.Status))
+            queryParts.Add($"status={Uri.EscapeDataString(request.Status.Trim())}");
+        if (!string.IsNullOrWhiteSpace(request.DocumentType))
+            queryParts.Add($"documentType={Uri.EscapeDataString(request.DocumentType.Trim())}");
+        if (!string.IsNullOrWhiteSpace(request.ReceiverId))
+            queryParts.Add($"receiverId={Uri.EscapeDataString(request.ReceiverId.Trim())}");
+        if (!string.IsNullOrWhiteSpace(request.IssuerId))
+            queryParts.Add($"issuerId={Uri.EscapeDataString(request.IssuerId.Trim())}");
+
+        var url = $"{GetBaseUrl(environment)}/api/v1.0/documents/search?{string.Join("&", queryParts)}";
+        return await FetchDocumentListAsync(accessToken, url, environment, "SearchDocuments");
+    }
+
+    private async Task<LhdnRecentDocumentsResponse> FetchDocumentListAsync(
+        string accessToken,
+        string url,
+        LhdnEnvironment environment,
+        string operationLabel)
+    {
         var client = _httpClientFactory.CreateClient(LhdnApiOptions.HttpClientName);
         var request = new HttpRequestMessage(HttpMethod.Get, url);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
@@ -627,7 +673,7 @@ public class LhdnApiClient : ILhdnApiClient, ITransientDependency
                     StatusCode = (int)response.StatusCode,
                     RawJson = rawJson,
                     ErrorMessage = string.IsNullOrWhiteSpace(rawJson)
-                        ? $"LHDN recent documents request failed ({(int)response.StatusCode})."
+                        ? $"LHDN {operationLabel} request failed ({(int)response.StatusCode})."
                         : rawJson.Trim()
                 };
             }
@@ -698,7 +744,7 @@ public class LhdnApiClient : ILhdnApiClient, ITransientDependency
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "LHDN GetRecentDocuments exception");
+            _logger.LogError(ex, "LHDN {Operation} exception", operationLabel);
             return new LhdnRecentDocumentsResponse
             {
                 IsSuccess = false,

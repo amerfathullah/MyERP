@@ -326,4 +326,39 @@ describe('EInvoiceListComponent', () => {
     expect(comp.detailTarget()?.rawResponse).toContain('urn:oasis');
     expect(comp.loadingRawUuid()).toBeNull();
   });
+
+  it('uses searchDocuments API when date range, documentType, or UUID filter is set on Portal tab', () => {
+    const serviceMock = {
+      getList: vi.fn().mockReturnValue(of({ items: [], totalCount: 0 })),
+      getRecentDocuments: vi.fn().mockReturnValue(of({ isSuccess: true, totalCount: 0, documents: [] })),
+      searchDocuments: vi.fn().mockReturnValue(of({
+        isSuccess: true,
+        totalCount: 1,
+        documents: [{ uuid: 'UUID-HIST-1', internalId: 'SI-0001', direction: 'Sent', status: 'Valid' }],
+      })),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: EInvoiceService, useValue: serviceMock },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new EInvoiceListComponent());
+    comp.portalDirection.set('Sent');
+    comp.portalDocumentType.set('01');
+    comp.portalFromDate.set('2026-01-01');
+    comp.portalToDate.set('2026-01-31');
+    comp.loadPortalDocuments();
+
+    expect(serviceMock.searchDocuments).toHaveBeenCalledWith(expect.objectContaining({
+      direction: 'Sent',
+      documentType: '01',
+      submissionDateFrom: '2026-01-01T00:00:00Z',
+      submissionDateTo: '2026-01-31T23:59:59Z',
+    }));
+    expect(serviceMock.getRecentDocuments).not.toHaveBeenCalled();
+    expect(comp.portalDocs().map(d => d.uuid)).toEqual(['UUID-HIST-1']);
+  });
 });

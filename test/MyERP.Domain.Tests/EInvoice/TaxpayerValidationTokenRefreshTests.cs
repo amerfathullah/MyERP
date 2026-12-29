@@ -337,6 +337,50 @@ public class TaxpayerValidationTokenRefreshTests
         handler.LastRequestUri.ShouldContain("/api/v1.0/documents/UUID-RAW-1/raw");
     }
 
+    [Fact]
+    public async Task LhdnApiClient_SearchDocumentsAsync_BuildsSearchQueryAndParsesResults()
+    {
+        var body = """
+        {
+          "metadata": { "totalCount": 1 },
+          "result": [
+            {
+              "uuid": "UUID-SEARCH-1",
+              "longId": "LONG-SEARCH-1",
+              "internalId": "SI-2026-0088",
+              "direction": "Sent",
+              "status": "Valid",
+              "totalPayableAmount": 250.50
+            }
+          ]
+        }
+        """;
+        var handler = new StubHttpMessageHandler(System.Net.HttpStatusCode.OK, body);
+        var factory = Substitute.For<System.Net.Http.IHttpClientFactory>();
+        factory.CreateClient("LhdnApi").Returns(new System.Net.Http.HttpClient(handler));
+        var client = new LhdnApiClient(factory, Substitute.For<Microsoft.Extensions.Logging.ILogger<LhdnApiClient>>());
+
+        var res = await client.SearchDocumentsAsync("tok", new LhdnSearchDocumentsRequest
+        {
+            Direction = "Sent",
+            DocumentType = "01",
+            SubmissionDateFrom = new System.DateTime(2026, 1, 1, 0, 0, 0, System.DateTimeKind.Utc),
+            SubmissionDateTo = new System.DateTime(2026, 1, 31, 23, 59, 59, System.DateTimeKind.Utc),
+            PageNo = 1,
+            PageSize = 50,
+        }, LhdnEnvironment.Sandbox);
+
+        res.IsSuccess.ShouldBeTrue();
+        res.TotalCount.ShouldBe(1);
+        res.Documents.Count.ShouldBe(1);
+        res.Documents[0].Uuid.ShouldBe("UUID-SEARCH-1");
+        res.Documents[0].QrCodeUrl.ShouldBe("https://preprod.myinvois.hasil.gov.my/UUID-SEARCH-1/share/LONG-SEARCH-1");
+        handler.LastRequestUri.ShouldContain("/api/v1.0/documents/search?");
+        handler.LastRequestUri.ShouldContain("documentType=01");
+        handler.LastRequestUri.ShouldContain("direction=Sent");
+        handler.LastRequestUri.ShouldContain("submissionDateFrom=2026-01-01");
+    }
+
     private sealed class StubHttpMessageHandler : System.Net.Http.HttpMessageHandler
     {
         private readonly System.Net.HttpStatusCode _status;

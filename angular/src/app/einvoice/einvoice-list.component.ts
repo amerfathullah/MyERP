@@ -81,7 +81,7 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
         @if (activeTab() === 'portal') {
           <div class="card-body border-bottom py-2">
             <div class="d-flex gap-2 flex-wrap align-items-center justify-content-between">
-              <div class="d-flex gap-2 align-items-center">
+              <div class="d-flex gap-2 flex-wrap align-items-center">
                 <label class="small text-muted mb-0">{{ '::Direction' | abpLocalization }}:</label>
                 <select class="form-select form-select-sm" style="width: auto"
                   [ngModel]="portalDirection()" (ngModelChange)="portalDirection.set($event); loadPortalDocuments()">
@@ -89,6 +89,27 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
                   <option value="Received">{{ '::Received' | abpLocalization }}</option>
                   <option value="Sent">{{ '::Sent' | abpLocalization }}</option>
                 </select>
+                <select class="form-select form-select-sm" style="width: auto"
+                  [ngModel]="portalDocumentType()" (ngModelChange)="portalDocumentType.set($event); loadPortalDocuments()">
+                  <option value="">{{ '::LhdnDocType' | abpLocalization }}: {{ '::All' | abpLocalization }}</option>
+                  <option value="01">01 Invoice</option>
+                  <option value="02">02 Credit Note</option>
+                  <option value="03">03 Debit Note</option>
+                  <option value="04">04 Refund Note</option>
+                  <option value="11">11 Self-Billed Invoice</option>
+                  <option value="12">12 Self-Billed CN</option>
+                  <option value="13">13 Self-Billed DN</option>
+                  <option value="14">14 Self-Billed Refund</option>
+                </select>
+                <input type="date" class="form-control form-control-sm" style="width: auto"
+                  [ngModel]="portalFromDate()" (ngModelChange)="portalFromDate.set($event)"
+                  [title]="'::FromDate' | abpLocalization" />
+                <input type="date" class="form-control form-control-sm" style="width: auto"
+                  [ngModel]="portalToDate()" (ngModelChange)="portalToDate.set($event)"
+                  [title]="'::ToDate' | abpLocalization" />
+                <input type="search" class="form-control form-control-sm" style="width: 190px"
+                  [ngModel]="portalUuidFilter()" (ngModelChange)="portalUuidFilter.set($event)"
+                  (keyup.enter)="loadPortalDocuments()" placeholder="UUID..." />
               </div>
               <button type="button" class="btn btn-outline-primary btn-sm" (click)="loadPortalDocuments()" [disabled]="portalLoading()">
                 <i class="fa fa-refresh me-1" [class.fa-spin]="portalLoading()"></i>{{ '::FetchFromLhdn' | abpLocalization }}
@@ -431,6 +452,10 @@ export class EInvoiceListComponent implements OnInit {
   portalDocs = signal<LhdnRecentDocumentDto[]>([]);
   portalLoading = signal(false);
   portalDirection = signal<string>('Received');
+  portalDocumentType = signal<string>('');
+  portalFromDate = signal<string>('');
+  portalToDate = signal<string>('');
+  portalUuidFilter = signal<string>('');
   loadingRawUuid = signal<string | null>(null);
   rejectPortalUuid = signal<string | null>(null);
   filterStatus = signal('');
@@ -546,11 +571,29 @@ export class EInvoiceListComponent implements OnInit {
 
   loadPortalDocuments(): void {
     this.portalLoading.set(true);
-    this.service.getRecentDocuments({
-      pageNo: 1,
-      pageSize: 50,
-      direction: this.portalDirection() || undefined,
-    }).subscribe({
+    const uuid = this.portalUuidFilter().trim();
+    const docType = this.portalDocumentType().trim();
+    const fromDate = this.portalFromDate().trim();
+    const toDate = this.portalToDate().trim();
+    const useSearchApi = !!(uuid || docType || fromDate || toDate) && typeof this.service.searchDocuments === 'function';
+
+    const req$ = useSearchApi
+      ? this.service.searchDocuments({
+          pageNo: 1,
+          pageSize: 50,
+          direction: this.portalDirection() || undefined,
+          documentType: docType || undefined,
+          uuid: uuid || undefined,
+          submissionDateFrom: fromDate ? `${fromDate}T00:00:00Z` : undefined,
+          submissionDateTo: toDate ? `${toDate}T23:59:59Z` : undefined,
+        })
+      : this.service.getRecentDocuments({
+          pageNo: 1,
+          pageSize: 50,
+          direction: this.portalDirection() || undefined,
+        });
+
+    req$.subscribe({
       next: res => {
         this.portalLoading.set(false);
         if (res.isSuccess === false) {

@@ -41,6 +41,12 @@ public interface ILhdnApiClient
         string? direction = null,
         string? status = null);
 
+    /// <summary>Search historical sent/received documents on LHDN MyInvois portal by date range, type, status, or UUID.</summary>
+    Task<LhdnRecentDocumentsResponse> SearchDocumentsAsync(
+        string accessToken,
+        LhdnSearchDocumentsRequest request,
+        LhdnEnvironment environment);
+
     /// <summary>Fetch the raw LHDN-validated document (UBL XML/JSON) by UUID.</summary>
     Task<LhdnDocumentRawResponse> GetDocumentRawAsync(string accessToken, string documentUuid, LhdnEnvironment environment);
 }
@@ -132,6 +138,22 @@ public class LhdnRecentDocumentItem
     public string? Direction { get; set; }
     public string? DocumentStatusReason { get; set; }
     public string? QrCodeUrl { get; set; }
+}
+
+public class LhdnSearchDocumentsRequest
+{
+    public string? Uuid { get; set; }
+    public DateTime? SubmissionDateFrom { get; set; }
+    public DateTime? SubmissionDateTo { get; set; }
+    public DateTime? IssueDateFrom { get; set; }
+    public DateTime? IssueDateTo { get; set; }
+    public string? Direction { get; set; }
+    public string? Status { get; set; }
+    public string? DocumentType { get; set; }
+    public string? ReceiverId { get; set; }
+    public string? IssuerId { get; set; }
+    public int PageNo { get; set; } = 1;
+    public int PageSize { get; set; } = 20;
 }
 
 public class LhdnDocumentRawResponse

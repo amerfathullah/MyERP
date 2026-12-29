@@ -39,5 +39,14 @@ describe('AssetRepairListComponent', () => {
 
     comp.cancelRepair({ id: 'r-1' } as any);
     expect(toaster.error).toHaveBeenCalledWith('Cancel failed');
+
+    comp.statusFilter.set('Completed');
+    comp.searchTerm.set('  motor  ');
+    comp.loadData();
+    expect(service.getList).toHaveBeenLastCalledWith(expect.objectContaining({
+      companyId: 'co-1',
+      status: 'Completed',
+      filter: 'motor',
+    }));
   });
 });

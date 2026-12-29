@@ -7,6 +7,7 @@ import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme
 import { DocumentWorkflowComponent, WorkflowAction } from '../../shared/components/document-workflow/document-workflow.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { FormsModule } from '@angular/forms';
 import { AssetService } from '../../proxy/assets/asset.service';
 import type { AssetActivityDto, AssetDto, AssetMaintenanceDto, AssetMaintenanceLogDto } from '../../proxy/assets/models';
@@ -28,7 +29,7 @@ import { Subscription } from 'rxjs';
 @Component({
   selector: 'app-asset-detail',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, PageModule, LocalizationPipe, DocumentWorkflowComponent, BreadcrumbComponent, ActivityLogComponent, StatusBadgeComponent],
+  imports: [CommonModule, FormsModule, RouterLink, PageModule, LocalizationPipe, DocumentWorkflowComponent, BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent, StatusBadgeComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-breadcrumb />
@@ -383,6 +384,10 @@ import { Subscription } from 'rxjs';
               }
             }
           </div>
+        </div>
+
+        <div class="mb-3">
+          <app-document-connections documentType="Asset" [documentId]="asset()!.id!" />
         </div>
 
         <app-activity-log documentType="Asset" [documentId]="asset()!.id!" />

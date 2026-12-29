@@ -1,4 +1,4 @@
-import type { BatchSubmitEInvoiceDto, BatchSubmitResultDto, CancelEInvoiceDto, ConsolidateInvoicesDto, ConsolidationCandidateDto, EInvoiceConsolidationDto, EInvoiceSubmissionDto, GetConsolidationCandidatesInputDto, GetConsolidationsInputDto, GetEInvoiceSubmissionListDto, GetLhdnSuccessLogsInputDto, GetRecentLhdnDocumentsDto, LhdnDashboardStatsDto, LhdnDocumentRawDto, LhdnMonthlyTrendDto, LhdnRecentDocumentDto, LhdnRecentDocumentsResultDto, LhdnStatusReportItemDto, LhdnStatusReportRequestDto, LhdnSuccessLogDto, LhdnVatReportDto, LhdnVatReportRequestDto, RejectEInvoiceDto, RejectLhdnDocumentByUuidDto, SearchTaxpayerDto, SubmitEInvoiceDto, TaxpayerSearchResultDto, TaxpayerTinValidationResultDto, ValidateTaxpayerTinDto } from './models';
+import type { BatchSubmitEInvoiceDto, BatchSubmitResultDto, CancelEInvoiceDto, ConsolidateInvoicesDto, ConsolidationCandidateDto, EInvoiceConsolidationDto, EInvoiceSubmissionDto, GetConsolidationCandidatesInputDto, GetConsolidationsInputDto, GetEInvoiceSubmissionListDto, GetLhdnSuccessLogsInputDto, GetRecentLhdnDocumentsDto, LhdnDashboardStatsDto, LhdnDocumentRawDto, LhdnMonthlyTrendDto, LhdnRecentDocumentDto, LhdnRecentDocumentsResultDto, LhdnStatusReportItemDto, LhdnStatusReportRequestDto, LhdnSuccessLogDto, LhdnVatReportDto, LhdnVatReportRequestDto, RejectEInvoiceDto, RejectLhdnDocumentByUuidDto, SearchLhdnDocumentsDto, SearchTaxpayerDto, SubmitEInvoiceDto, TaxpayerSearchResultDto, TaxpayerTinValidationResultDto, ValidateTaxpayerTinDto } from './models';
 import { RestService, Rest } from '@abp/ng.core';
 import type { PagedResultDto } from '@abp/ng.core';
 import { Injectable, inject } from '@angular/core';
@@ -198,6 +198,15 @@ export class EInvoiceService {
   
 
   
+  searchDocuments = (input: SearchLhdnDocumentsDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, LhdnRecentDocumentsResultDto>({
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      url: '/api/app/e-invoice/search-documents',
+      body: input,
+    },
+      { apiName: this.apiName,...config });
+
   searchTaxpayer = (input: SearchTaxpayerDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, TaxpayerSearchResultDto>({
       method: 'POST',

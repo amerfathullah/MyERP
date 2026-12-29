@@ -1,5 +1,6 @@
 import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
@@ -14,16 +15,32 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 @Component({
   selector: 'app-asset-repair-list',
   standalone: true,
-  imports: [CommonModule, RouterLink, PageModule, LocalizationPipe, PaginationComponent],
+  imports: [CommonModule, FormsModule, RouterLink, PageModule, LocalizationPipe, PaginationComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <abp-page [title]="'::AssetRepairs' | abpLocalization">
       <div class="card">
-        <div class="card-header d-flex justify-content-between align-items-center">
+        <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
           <h5 class="mb-0">{{ '::AssetRepairs' | abpLocalization }}</h5>
-          <a class="btn btn-primary btn-sm" routerLink="/assets/repairs/new">
-            <i class="fa fa-plus me-1"></i>{{ '::NewRepair' | abpLocalization }}
-          </a>
+          <div class="d-flex gap-2 align-items-center flex-wrap">
+            <select class="form-select form-select-sm" style="width: auto"
+              [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event); currentPage = 0; loadData()">
+              <option value="">{{ '::All' | abpLocalization }}</option>
+              <option value="Pending">{{ '::Pending' | abpLocalization }}</option>
+              <option value="Completed">{{ '::Completed' | abpLocalization }}</option>
+              <option value="Cancelled">{{ '::Cancelled' | abpLocalization }}</option>
+            </select>
+            <div class="input-group input-group-sm" style="width: 220px">
+              <input type="search" class="form-control" [ngModel]="searchTerm()" (ngModelChange)="searchTerm.set($event)"
+                (keyup.enter)="currentPage = 0; loadData()" [placeholder]="'::Search' | abpLocalization" />
+              <button type="button" class="btn btn-outline-secondary" (click)="currentPage = 0; loadData()">
+                <i class="fa fa-search"></i>
+              </button>
+            </div>
+            <a class="btn btn-primary btn-sm" routerLink="/assets/repairs/new">
+              <i class="fa fa-plus me-1"></i>{{ '::NewRepair' | abpLocalization }}
+            </a>
+          </div>
         </div>
         <div class="card-body">
           @if (isLoading()) {
@@ -50,8 +67,14 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
               <tbody>
                 @for (r of items(); track r.id) {
                   <tr>
-                    <td>{{ assetNames()[r.assetId ?? ''] || '—' }}</td>
-                    <td class="text-truncate" style="max-width:200px">{{ r.repairDescription ?? '—' }}</td>
+                    <td>
+                      @if (r.assetId) {
+                        <a [routerLink]="['/assets', r.assetId]" class="text-decoration-none">{{ assetNames()[r.assetId] || '—' }}</a>
+                      } @else { — }
+                    </td>
+                    <td class="text-truncate" style="max-width:200px">
+                      <a [routerLink]="['/assets/repairs', r.id]" class="text-decoration-none">{{ r.repairDescription || '—' }}</a>
+                    </td>
                     <td>{{ r.failureDate ? (r.failureDate | date:'dd/MM/yyyy') : '—' }}</td>
                     <td class="text-end fw-semibold">{{ r.repairCost | number:'1.2-2' }}</td>
                     <td>
@@ -71,6 +94,9 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                     </td>
                     <td>
                       <div class="btn-group btn-group-sm">
+                        <a class="btn btn-outline-secondary" [routerLink]="['/assets/repairs', r.id]" [title]="'::View' | abpLocalization">
+                          <i class="fa fa-eye"></i>
+                        </a>
                         @if (r.status === 0) {
                           <button class="btn btn-outline-success" (click)="completeRepair(r)">
                             <i class="fa fa-check"></i>
@@ -105,6 +131,8 @@ export class AssetRepairListComponent implements OnInit {
   items = signal<AssetRepairDto[]>([]);
   totalCount = signal(0);
   isLoading = signal(false);
+  statusFilter = signal('');
+  searchTerm = signal('');
   currentPage = 0;
   pageSize = 20;
 
@@ -122,7 +150,13 @@ export class AssetRepairListComponent implements OnInit {
     this.isLoading.set(true);
     const cid = this.companyContext.currentCompanyId();
 
-    this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize, companyId: cid ?? undefined } as any).subscribe({
+    this.service.getList({
+      skipCount: this.currentPage * this.pageSize,
+      maxResultCount: this.pageSize,
+      companyId: cid ?? undefined,
+      status: this.statusFilter() || undefined,
+      filter: this.searchTerm().trim() || undefined,
+    }).subscribe({
       next: r => { this.items.set(r.items ?? []); this.totalCount.set(r.totalCount); this.isLoading.set(false); },
       error: (err: any) => {
         this.isLoading.set(false);

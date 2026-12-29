@@ -1025,7 +1025,56 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             }
         }
 
-        return new LhdnRecentDocumentsResultDto
+        return MapRecentDocumentsResult(response);
+    }
+
+    [Authorize(MyERPPermissions.EInvoice.Default)]
+    public async Task<LhdnRecentDocumentsResultDto> SearchDocumentsAsync(SearchLhdnDocumentsDto input)
+    {
+        var lhdnApiClient = LazyServiceProvider?.LazyGetService<ILhdnApiClient>();
+        if (lhdnApiClient == null)
+        {
+            return new LhdnRecentDocumentsResultDto
+            {
+                IsSuccess = false,
+                ErrorMessage = "LHDN API client is not configured."
+            };
+        }
+
+        var environment = TaxpayerValidationService.ParseEnvironment(await _settingProvider.GetOrNullAsync("EInvoice.Environment"));
+        var accessToken = await ResolveAccessTokenAsync(environment);
+
+        var request = new LhdnSearchDocumentsRequest
+        {
+            Uuid = input.Uuid,
+            SubmissionDateFrom = input.SubmissionDateFrom,
+            SubmissionDateTo = input.SubmissionDateTo,
+            IssueDateFrom = input.IssueDateFrom,
+            IssueDateTo = input.IssueDateTo,
+            Direction = input.Direction,
+            Status = input.Status,
+            DocumentType = input.DocumentType,
+            ReceiverId = input.ReceiverId,
+            IssuerId = input.IssuerId,
+            PageNo = input.PageNo,
+            PageSize = input.PageSize,
+        };
+
+        var response = await lhdnApiClient.SearchDocumentsAsync(accessToken, request, environment);
+        if (!response.IsSuccess && response.StatusCode is 401 or 500)
+        {
+            var refreshedToken = await ForceRefreshAccessTokenAsync(environment);
+            if (!string.IsNullOrWhiteSpace(refreshedToken))
+            {
+                response = await lhdnApiClient.SearchDocumentsAsync(refreshedToken, request, environment);
+            }
+        }
+
+        return MapRecentDocumentsResult(response);
+    }
+
+    private static LhdnRecentDocumentsResultDto MapRecentDocumentsResult(LhdnRecentDocumentsResponse response) =>
+        new()
         {
             IsSuccess = response.IsSuccess,
             TotalCount = response.TotalCount,
@@ -1052,7 +1101,6 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                 QrCodeUrl = d.QrCodeUrl,
             }).ToList()
         };
-    }
 
     [Authorize(MyERPPermissions.EInvoice.Cancel)]
     public async Task<LhdnRecentDocumentDto> RejectDocumentByUuidAsync(RejectLhdnDocumentByUuidDto input)

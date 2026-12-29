@@ -11,6 +11,7 @@ using MyERP.Core.DomainServices;
 using MyERP.Core.Entities;
 using MyERP.Inventory.DomainServices;
 using MyERP.Permissions;
+using MyERP.Shared;
 using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Application.Services;
@@ -149,9 +150,34 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
         }
     }
 
-    public async Task<PagedResultDto<AssetRepairDto>> GetListAsync(PagedAndSortedResultRequestDto input)
+    public async Task<PagedResultDto<AssetRepairDto>> GetListAsync(CompanyFilteredPagedRequestDto input)
     {
         var query = await _repository.WithDetailsAsync(r => r.StockItems, r => r.Invoices);
+
+        if (input.CompanyId.HasValue)
+            query = query.Where(r => r.CompanyId == input.CompanyId.Value);
+
+        if (!string.IsNullOrWhiteSpace(input.Status) && Enum.TryParse<AssetRepairStatus>(input.Status, ignoreCase: true, out var status))
+            query = query.Where(r => r.Status == status);
+
+        if (input.FromDate.HasValue)
+            query = query.Where(r => r.FailureDate >= input.FromDate.Value.Date);
+
+        if (input.ToDate.HasValue)
+            query = query.Where(r => r.FailureDate < input.ToDate.Value.Date.AddDays(1));
+
+        if (!string.IsNullOrWhiteSpace(input.Filter))
+        {
+            var term = input.Filter.Trim().ToLower();
+            var matchingAssetIds = (await _assetRepository.GetQueryableAsync())
+                .Where(a => a.AssetName.ToLower().Contains(term) || a.AssetNumber.ToLower().Contains(term))
+                .Select(a => a.Id)
+                .ToList();
+            query = query.Where(r =>
+                (r.RepairDescription != null && r.RepairDescription.ToLower().Contains(term))
+                || matchingAssetIds.Contains(r.AssetId));
+        }
+
         var totalCount = await AsyncExecuter.CountAsync(query);
         var items = await AsyncExecuter.ToListAsync(
             query.OrderByDescending(r => r.CreationTime)

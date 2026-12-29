@@ -8,12 +8,13 @@ import { WarrantyClaimService } from '../../proxy/maintenance/warranty-claim.ser
 import type { WarrantyClaimDto } from '../../proxy/maintenance/models';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-warranty-claim-detail',
   standalone: true,
-  imports: [CommonModule, RouterModule, PageModule, LocalizationPipe, BreadcrumbComponent, ActivityLogComponent],
+  imports: [CommonModule, RouterModule, PageModule, LocalizationPipe, BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-breadcrumb />
@@ -156,6 +157,10 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
             </button>
           </div></div>
         }
+
+        <div class="mb-3">
+          <app-document-connections documentType="WarrantyClaim" [documentId]="claimId" />
+        </div>
 
         <!-- Activity Log -->
         <app-activity-log documentType="WarrantyClaim" [documentId]="claimId" />
