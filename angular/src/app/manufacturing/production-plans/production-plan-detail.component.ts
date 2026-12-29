@@ -1,6 +1,7 @@
-import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, OnDestroy, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, RouterModule } from '@angular/router';
+import { finalize, type Observable } from 'rxjs';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { ProductionPlanStore } from '../store/production-plan.store';
@@ -23,7 +24,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./production-plan-detail.component.scss'],
 })
-export class ProductionPlanDetailComponent implements OnInit {
+export class ProductionPlanDetailComponent implements OnInit, OnDestroy {
   readonly store = inject(ProductionPlanStore);
   private planService = inject(ProductionPlanService);
   private route = inject(ActivatedRoute);
@@ -36,6 +37,7 @@ export class ProductionPlanDetailComponent implements OnInit {
   visualizerData = signal<ProductionPlanVisualizerDto | null>(null);
   pooledBins = signal<Record<string, PooledBinDetailsDto>>({});
   loadingBinItemId = signal<string | null>(null);
+  private destroyed = false;
 
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('id');
@@ -44,6 +46,10 @@ export class ProductionPlanDetailComponent implements OnInit {
       this.loadSummary(id);
       this.loadVisualizer(id);
     }
+  }
+
+  ngOnDestroy(): void {
+    this.destroyed = true;
   }
 
   loadVisualizer(id?: string): void {
@@ -142,35 +148,19 @@ export class ProductionPlanDetailComponent implements OnInit {
   }
 
   submit(): void {
-    if (!this.plan?.id || this.actionLoading()) return;
-    this.actionLoading.set(true);
-    this.store.submit(this.plan.id);
-    this.actionLoading.set(false);
-    this.loadSummary();
+    this.runAction(this.plan?.id, (id) => this.planService.submit(id), '::SuccessfullySubmitted', '::SubmitFailed');
   }
 
   calculateMaterials(): void {
-    if (!this.plan?.id || this.actionLoading()) return;
-    this.actionLoading.set(true);
-    this.store.calculateMaterials(this.plan.id);
-    this.actionLoading.set(false);
-    this.loadSummary();
+    this.runAction(this.plan?.id, (id) => this.planService.calculateMaterialRequirements(id), '::SuccessfullyCalculated', '::CalculationFailed');
   }
 
   generateWorkOrders(): void {
-    if (!this.plan?.id || this.actionLoading()) return;
-    this.actionLoading.set(true);
-    this.store.generateWorkOrders(this.plan.id);
-    this.actionLoading.set(false);
-    this.loadSummary();
+    this.runAction(this.plan?.id, (id) => this.planService.generateWorkOrders(id), '::SuccessfullyGenerated', '::GenerationFailed');
   }
 
   generateMaterialRequests(): void {
-    if (!this.plan?.id || this.actionLoading()) return;
-    this.actionLoading.set(true);
-    this.store.generateMaterialRequests(this.plan.id);
-    this.actionLoading.set(false);
-    this.loadSummary();
+    this.runAction(this.plan?.id, (id) => this.planService.generateMaterialRequests(id), '::SuccessfullyGenerated', '::GenerationFailed');
   }
 
   cancel(): void {
@@ -178,10 +168,7 @@ export class ProductionPlanDetailComponent implements OnInit {
     const planId = this.plan.id;
     this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe((status) => {
       if (status !== Confirmation.Status.confirm) return;
-      this.actionLoading.set(true);
-      this.store.cancel(planId);
-      this.actionLoading.set(false);
-      this.loadSummary();
+      this.runAction(planId, (id) => this.planService.cancel(id), '::SuccessfullyCancelled', '::CancelFailed');
     });
   }
 
@@ -190,10 +177,7 @@ export class ProductionPlanDetailComponent implements OnInit {
     const planId = this.plan.id;
     this.confirmation.warn('::CloseConfirmation', '::AreYouSure').subscribe((status) => {
       if (status !== Confirmation.Status.confirm) return;
-      this.actionLoading.set(true);
-      this.store.close(planId);
-      this.actionLoading.set(false);
-      this.loadSummary();
+      this.runAction(planId, (id) => this.planService.close(id), '::SuccessfullyClosed', '::CloseFailed');
     });
   }
 
@@ -202,10 +186,28 @@ export class ProductionPlanDetailComponent implements OnInit {
     const planId = this.plan.id;
     this.confirmation.warn('::ReopenConfirmation', '::AreYouSure').subscribe((status) => {
       if (status !== Confirmation.Status.confirm) return;
-      this.actionLoading.set(true);
-      this.store.reopen(planId);
-      this.actionLoading.set(false);
-      this.loadSummary();
+      this.runAction(planId, (id) => this.planService.reopen(id), '::SuccessfullyReopened', '::ReopenFailed');
+    });
+  }
+
+  /** Reloads only once the action is done, so the page never shows the plan or summary from before it. */
+  private runAction(
+    id: string | undefined,
+    request: (id: string) => Observable<unknown>,
+    done: string,
+    failed: string,
+  ): void {
+    if (!id || this.actionLoading()) return;
+    this.actionLoading.set(true);
+    request(id).pipe(finalize(() => this.actionLoading.set(false))).subscribe({
+      next: () => {
+        this.toaster.success(done);
+        // The store is shared: once this page is closed it may already hold another plan.
+        if (this.destroyed) return;
+        this.store.loadOne(id);
+        this.loadSummary(id);
+      },
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, failed)),
     });
   }
 
