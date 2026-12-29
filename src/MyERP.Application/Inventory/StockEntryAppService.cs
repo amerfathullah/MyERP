@@ -1066,10 +1066,12 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
                     Manufacturing.DomainServices.WorkOrderManager.DistributeConsumedQuantity(
                         producingWorkOrder, seItem.ItemId, seItem.SourceWarehouseId, seItem.StockQty, isDeduction: true);
 
-                    // Per ERPNext PR #59424 & PR #60647: revert consumption on work order reservations with batch matching
+                    // Per ERPNext PR #59424, #60647 & #70337: revert consumption on work order reservations with batch & required-item matching
+                    var matchedReqItem = producingWorkOrder.RequiredItems.FirstOrDefault(ri => ri.ItemId == (seItem.OriginalItemId ?? seItem.ItemId));
                     var sreManager = LazyServiceProvider.LazyGetRequiredService<StockReservationManager>();
                     await sreManager.RevertWorkOrderConsumptionAsync(
-                        producingWorkOrder.Id, seItem.ItemId, seItem.SourceWarehouseId!.Value, seItem.StockQty, seItem.BatchId);
+                        producingWorkOrder.Id, seItem.ItemId, seItem.SourceWarehouseId!.Value, seItem.StockQty, seItem.BatchId,
+                        workOrderItemId: matchedReqItem?.Id);
                 }
 
                 producingWorkOrder.ReverseProduction(fgQty, processLoss: processLoss);
@@ -1159,13 +1161,10 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
             var wo = await woRepo.FindAsync(entry.WorkOrderId.Value, includeDetails: true);
             if (wo != null)
             {
-                foreach (var seItem in entry.Items)
+                foreach (var seItem in entry.Items.Where(i => i.SourceWarehouseId.HasValue && !i.IsFinishedItem && !i.TargetWarehouseId.HasValue))
                 {
-                    var reqItem = wo.RequiredItems.FirstOrDefault(ri => ri.ItemId == seItem.ItemId);
-                    if (reqItem != null)
-                    {
-                        reqItem.ConsumedQuantity = Math.Max(0, reqItem.ConsumedQuantity - seItem.StockQty);
-                    }
+                    Manufacturing.DomainServices.WorkOrderManager.DistributeConsumedQuantity(
+                        wo, seItem.ItemId, seItem.SourceWarehouseId, seItem.StockQty, isDeduction: true);
                 }
                 wo.ReverseMaterialConsumptionStatus();
                 await woRepo.UpdateAsync(wo);

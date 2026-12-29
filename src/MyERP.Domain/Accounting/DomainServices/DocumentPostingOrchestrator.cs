@@ -816,8 +816,9 @@ public class DocumentPostingOrchestrator : DomainService
             }
 
             // Per ERPNext PR #57190 & PR #57519 (stock_entry/services/gl_composer.py: book_expenses_added_to_stock = True):
-            // append balanced Expenses Added To Stock pair per item with non-zero net stock value difference.
-            if (await IsBookStockExpenseGlEntriesEnabledAsync())
+            // append balanced Expenses Added To Stock pair per item with non-zero net stock value difference,
+            // skipping Opening Stock Entries (ERPNext BaseStockGLComposer).
+            if (!stockEntry.ShouldSkipExpensePairGl() && await IsBookStockExpenseGlEntriesEnabledAsync())
             {
                 var stockExpenseGl = ResolveStockExpenseGlService();
                 if (stockExpenseGl != null)

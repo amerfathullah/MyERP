@@ -290,15 +290,33 @@ public class PickListAppService : ApplicationService, IPickListAppService
     public async Task<PickListDto> CancelAsync(Guid id)
     {
         var pl = (await _repository.WithDetailsAsync()).First(p => p.Id == id);
-        pl.Cancel();
-        await _repository.UpdateAsync(pl);
+        if (pl.Status != DocumentStatus.Submitted)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
+        }
+        if (pl.Items.Any(i => i.TransferredQty > 0 || i.DeliveredQty > 0))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("detail", "Cannot cancel: items already transferred or delivered.");
+        }
 
-        // Release any stock reservations and submitted Serial/Batch Bundles tied to this Pick List
+        // Release any stock reservations originating from this Pick List BEFORE pl.Cancel()
+        // (ERPNext pick_list.py: on_cancel calls cancel_open_stock_reservation_entries with from_voucher_type="Pick List").
         var sreManager = LazyServiceProvider?.LazyGetService<Inventory.DomainServices.StockReservationManager>();
         if (sreManager != null)
         {
-            await sreManager.CancelReservationsForVoucherAsync(pl.Id);
+            await sreManager.CancelReservationsFromVoucherAsync("Pick List", pl.Id);
+            foreach (var item in pl.Items)
+            {
+                if (item.StockReservedQty > 0m)
+                {
+                    item.SetStockReservedQty(0m);
+                }
+            }
         }
+
+        pl.Cancel();
+        await _repository.UpdateAsync(pl);
 
         var bundleIds = pl.Items
             .Where(i => i.SerialAndBatchBundleId.HasValue)

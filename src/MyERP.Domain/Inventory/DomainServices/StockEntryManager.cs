@@ -1607,6 +1607,14 @@ public class StockEntryManager : DomainService
         if (entry.EntryType == StockEntryType.Repack || entry.EntryType == StockEntryType.Manufacture)
         {
             incomingRows = entry.Items.Where(i => i.IsFinishedItem).ToList();
+            if (incomingRows.Count == 0)
+            {
+                incomingRows = entry.Items
+                    .Where(i => i.TargetWarehouseId.HasValue
+                        && !i.SourceWarehouseId.HasValue
+                        && string.IsNullOrWhiteSpace(i.SecondaryItemType))
+                    .ToList();
+            }
         }
         else
         {

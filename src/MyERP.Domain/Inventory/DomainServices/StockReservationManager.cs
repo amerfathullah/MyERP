@@ -241,6 +241,7 @@ public class StockReservationManager : DomainService
             .ThenBy(s => s.CreationTime)
             .ToList();
 
+        var binQueryable = _binRepository != null ? await _binRepository.GetQueryableAsync() : null;
         var consumed = new System.Collections.Generic.List<ReservationConsumption>();
         var remaining = deliveredQty;
 
@@ -254,6 +255,16 @@ public class StockReservationManager : DomainService
             var consume = GetQtyUpToRounding(Math.Min(remaining, available), available);
             sre.RecordDelivery(consume);
             await _sreRepository.UpdateAsync(sre);
+
+            if (consume > 0m && _binRepository != null && binQueryable != null)
+            {
+                var bin = binQueryable.FirstOrDefault(b => b.ItemId == sre.ItemId && b.WarehouseId == sre.WarehouseId);
+                if (bin != null)
+                {
+                    bin.ReservedQty = Math.Max(0m, bin.ReservedQty - consume);
+                    await _binRepository.UpdateAsync(bin);
+                }
+            }
 
             consumed.Add(new ReservationConsumption
             {
@@ -288,6 +299,7 @@ public class StockReservationManager : DomainService
             .OrderByDescending(s => s.CreationTime)
             .ToList();
 
+        var binQueryable = _binRepository != null ? await _binRepository.GetQueryableAsync() : null;
         var restored = new System.Collections.Generic.List<ReservationConsumption>();
         var remaining = deliveredQty;
 
@@ -300,6 +312,16 @@ public class StockReservationManager : DomainService
 
             sre.RevertDelivery(canRestore);
             await _sreRepository.UpdateAsync(sre);
+
+            if (canRestore > 0m && _binRepository != null && binQueryable != null)
+            {
+                var bin = binQueryable.FirstOrDefault(b => b.ItemId == sre.ItemId && b.WarehouseId == sre.WarehouseId);
+                if (bin != null)
+                {
+                    bin.ReservedQty += canRestore;
+                    await _binRepository.UpdateAsync(bin);
+                }
+            }
 
             restored.Add(new ReservationConsumption
             {

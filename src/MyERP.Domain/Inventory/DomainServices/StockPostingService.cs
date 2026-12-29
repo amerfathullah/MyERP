@@ -178,7 +178,10 @@ public class StockPostingService : DomainService
                 else
                 {
                     var rate = item.ValuationRate ?? 0m;
-                    if (rate <= 0)
+                    var isTransferWithAdditionalCost = item.TargetWarehouseId.HasValue
+                        && !item.SetBasicRateManually
+                        && item.AdditionalCost > 0m;
+                    if (rate <= 0 || isTransferWithAdditionalCost)
                     {
                         rate = await _valuationService.GetValuationRateAsync(
                             item.ItemId, item.SourceWarehouseId.Value, item.BatchId,
@@ -229,7 +232,14 @@ public class StockPostingService : DomainService
                 .Where(d => d.TargetWarehouseId.HasValue && !d.SourceWarehouseId.HasValue && d.StockQty > 0)
                 .ToList();
 
-            if (producedOutputs.Count > 0 && (!stockEntry.WorkOrderId.HasValue || stockEntry.EntryType == StockEntryType.Repack))
+            var hasUnpricedWorkOrderOutput = stockEntry.WorkOrderId.HasValue
+                && producedOutputs.Any(o =>
+                    (o.IsFinishedItem || (!o.SourceWarehouseId.HasValue && string.IsNullOrWhiteSpace(o.SecondaryItemType)))
+                    && !o.AllowZeroValuationRate
+                    && !o.SetBasicRateManually
+                    && ((o.ValuationRate ?? 0m) - (o.StockQty > 0m ? o.AdditionalCost / o.StockQty : 0m)) <= 0m);
+
+            if (producedOutputs.Count > 0 && (!stockEntry.WorkOrderId.HasValue || stockEntry.EntryType == StockEntryType.Repack || hasUnpricedWorkOrderOutput))
             {
                 var bomSecIds = producedOutputs
                     .Where(d => d.BomSecondaryItemId.HasValue && !StockEntryManager.IsCostedOutOfFinishedItem(d))

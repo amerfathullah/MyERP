@@ -305,6 +305,49 @@ public class SubcontractingInwardOrderAppService : ApplicationService, ISubcontr
         var entity = await _repository.GetAsync(id);
         var previousStatus = entity.Status.ToString();
         entity.Cancel();
+
+        // Reverse any stock received against this SCIO so cancellation never strands phantom inventory.
+        if (entity.Items.Any(i => i.ReceivedQty > 0m))
+        {
+            var sleRepo = LazyServiceProvider?.LazyGetService<IRepository<Inventory.Entities.StockLedgerEntry, Guid>>();
+            if (sleRepo != null)
+            {
+                var receivedSles = await sleRepo.GetListAsync(s =>
+                    s.VoucherType == "SubcontractingInwardOrder"
+                    && s.VoucherId == entity.Id
+                    && !s.IsCancelled);
+                foreach (var sle in receivedSles)
+                {
+                    var revRate = sle.QuantityChange != 0m
+                        ? Math.Abs(sle.StockValueDifference / sle.QuantityChange)
+                        : sle.ValuationRate;
+                    var revSle = await _stockValuationService.CreateLedgerEntryAsync(
+                        entity.CompanyId, sle.ItemId, sle.WarehouseId, DateTime.UtcNow,
+                        -sle.QuantityChange, revRate, "SubcontractingInwardOrder", entity.Id, entity.TenantId);
+                    await _binService.ApplyStockMovementAsync(
+                        sle.ItemId, sle.WarehouseId, -sle.QuantityChange, revSle.StockValueDifference, entity.TenantId);
+                }
+            }
+            else
+            {
+                foreach (var item in entity.Items.Where(i => i.ReceivedQty > 0m && i.WarehouseId.HasValue))
+                {
+                    var revSle = await _stockValuationService.CreateLedgerEntryAsync(
+                        entity.CompanyId, item.ItemId, item.WarehouseId!.Value, DateTime.UtcNow,
+                        -item.ReceivedQty, item.ServiceCostPerQty, "SubcontractingInwardOrder", entity.Id, entity.TenantId);
+                    await _binService.ApplyStockMovementAsync(
+                        item.ItemId, item.WarehouseId.Value, -item.ReceivedQty,
+                        revSle != null ? revSle.StockValueDifference : -(item.ReceivedQty * item.ServiceCostPerQty),
+                        entity.TenantId);
+                }
+            }
+
+            foreach (var item in entity.Items)
+            {
+                item.ReceivedQty = 0m;
+            }
+        }
+
         await _repository.UpdateAsync(entity);
 
         var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
@@ -501,7 +544,7 @@ public class SubcontractingInwardOrderAppService : ApplicationService, ISubcontr
                 receiveItem.Qty, item.ServiceCostPerQty, "SubcontractingInwardOrder", entity.Id, entity.TenantId);
 
             await _binService.ApplyStockMovementAsync(
-                item.ItemId, warehouseId, receiveItem.Qty, receiveItem.Qty * item.ServiceCostPerQty);
+                item.ItemId, warehouseId, receiveItem.Qty, receiveItem.Qty * item.ServiceCostPerQty, entity.TenantId);
 
             item.ReceivedQty += receiveItem.Qty;
             receivedAny = true;
