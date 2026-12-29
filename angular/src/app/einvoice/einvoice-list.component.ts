@@ -140,13 +140,23 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
                           } @else { <span class="text-muted">—</span> }
                         </td>
                         <td>
-                          @if (canCancelEInvoice() && doc.direction === 'Received' && doc.status === 'Valid' && doc.uuid) {
-                            <button type="button" class="btn btn-outline-warning btn-sm"
-                              [title]="'::RejectEInvoice' | abpLocalization"
-                              (click)="openPortalRejectModal(doc)">
-                              <i class="fa fa-ban"></i>
-                            </button>
-                          }
+                          <div class="btn-group btn-group-sm">
+                            @if (doc.uuid) {
+                              <button type="button" class="btn btn-outline-secondary"
+                                [disabled]="loadingRawUuid() === doc.uuid"
+                                [title]="'::ViewRawDocument' | abpLocalization"
+                                (click)="viewRawDocument(doc)">
+                                <i class="fa" [class]="loadingRawUuid() === doc.uuid ? 'fa-spinner fa-spin' : 'fa-code'"></i>
+                              </button>
+                            }
+                            @if (canCancelEInvoice() && doc.direction === 'Received' && doc.status === 'Valid' && doc.uuid) {
+                              <button type="button" class="btn btn-outline-warning"
+                                [title]="'::RejectEInvoice' | abpLocalization"
+                                (click)="openPortalRejectModal(doc)">
+                                <i class="fa fa-ban"></i>
+                              </button>
+                            }
+                          </div>
                         </td>
                       </tr>
                     }
@@ -421,6 +431,7 @@ export class EInvoiceListComponent implements OnInit {
   portalDocs = signal<LhdnRecentDocumentDto[]>([]);
   portalLoading = signal(false);
   portalDirection = signal<string>('Received');
+  loadingRawUuid = signal<string | null>(null);
   rejectPortalUuid = signal<string | null>(null);
   filterStatus = signal('');
   searchTerm = signal('');
@@ -552,6 +563,36 @@ export class EInvoiceListComponent implements OnInit {
       error: (err: any) => {
         this.portalLoading.set(false);
         this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::FailedToLoadEInvoices')));
+      },
+    });
+  }
+
+  viewRawDocument(doc: LhdnRecentDocumentDto): void {
+    if (!doc.uuid || this.loadingRawUuid() === doc.uuid) return;
+    this.loadingRawUuid.set(doc.uuid);
+    this.service.getDocumentRaw(doc.uuid).subscribe({
+      next: res => {
+        this.loadingRawUuid.set(null);
+        if (res.isSuccess === false) {
+          this.toaster.error(res.errorMessage || this.l.instant('::OperationFailed'));
+          return;
+        }
+        this.detailTarget.set({
+          id: doc.uuid!,
+          sourceDocumentType: doc.typeName || 'LhdnDocument',
+          sourceDocumentNumber: res.internalId ?? doc.internalId ?? doc.uuid,
+          documentUuid: res.uuid ?? doc.uuid,
+          submissionUid: doc.submissionUid,
+          longId: doc.longId,
+          status: res.status ?? doc.status,
+          submittedAt: doc.dateTimeIssued,
+          validatedAt: doc.dateTimeValidated,
+          rawResponse: res.document || res.rawJson || '',
+        } as EInvoiceSubmissionDto);
+      },
+      error: (err: any) => {
+        this.loadingRawUuid.set(null);
+        this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::OperationFailed')));
       },
     });
   }

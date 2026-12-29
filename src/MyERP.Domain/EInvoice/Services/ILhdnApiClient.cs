@@ -40,6 +40,9 @@ public interface ILhdnApiClient
         int pageSize = 20,
         string? direction = null,
         string? status = null);
+
+    /// <summary>Fetch the raw LHDN-validated document (UBL XML/JSON) by UUID.</summary>
+    Task<LhdnDocumentRawResponse> GetDocumentRawAsync(string accessToken, string documentUuid, LhdnEnvironment environment);
 }
 
 public class LhdnSubmissionResponse
@@ -129,4 +132,16 @@ public class LhdnRecentDocumentItem
     public string? Direction { get; set; }
     public string? DocumentStatusReason { get; set; }
     public string? QrCodeUrl { get; set; }
+}
+
+public class LhdnDocumentRawResponse
+{
+    public bool IsSuccess { get; set; }
+    public int StatusCode { get; set; }
+    public string? Uuid { get; set; }
+    public string? InternalId { get; set; }
+    public string? Status { get; set; }
+    public string? Document { get; set; }
+    public string? RawJson { get; set; }
+    public string? ErrorMessage { get; set; }
 }

@@ -9,5 +9,5 @@ public interface IEInvoiceSettingsAppService : IApplicationService
     Task SaveCredentialsAsync(SaveEInvoiceCredentialsDto input);
     Task<EInvoiceConnectResultDto> ConnectAsync();
     Task SaveCertificateAsync(SaveEInvoiceCertificateDto input);
-    Task<TaxpayerSearchResultDto> SearchTaxpayerAsync(string idType, string idValue);
+    Task<TaxpayerSearchResultDto> SearchTaxpayerAsync(string? idType, string? idValue, string? taxpayerName = null);
 }

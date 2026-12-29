@@ -25,6 +25,7 @@ public class BomDto : AuditedEntityDto<Guid>
     public decimal OperatingCostPerBomQuantity { get; set; }
     public decimal TotalMaterialCost { get; set; }
     public decimal OperatingCost { get; set; }
+    public decimal SecondaryItemsCost { get; set; }
     public decimal TotalCost { get; set; }
     public decimal ProcessLossPercentage { get; set; }
     public decimal FgCostAllocationPercentage { get; set; }

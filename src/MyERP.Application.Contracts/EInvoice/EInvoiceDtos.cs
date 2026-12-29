@@ -119,6 +119,17 @@ public class RejectLhdnDocumentByUuidDto
     [Required][StringLength(300)] public string Reason { get; set; } = null!;
 }
 
+public class LhdnDocumentRawDto
+{
+    public bool IsSuccess { get; set; }
+    public string? Uuid { get; set; }
+    public string? InternalId { get; set; }
+    public string? Status { get; set; }
+    public string? Document { get; set; }
+    public string? RawJson { get; set; }
+    public string? ErrorMessage { get; set; }
+}
+
 public class BatchSubmitEInvoiceDto
 {
     [Required] public Guid CompanyId { get; set; }

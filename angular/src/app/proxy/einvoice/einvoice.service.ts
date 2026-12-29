@@ -1,4 +1,4 @@
-import type { BatchSubmitEInvoiceDto, BatchSubmitResultDto, CancelEInvoiceDto, ConsolidateInvoicesDto, ConsolidationCandidateDto, EInvoiceConsolidationDto, EInvoiceSubmissionDto, GetConsolidationCandidatesInputDto, GetConsolidationsInputDto, GetEInvoiceSubmissionListDto, GetLhdnSuccessLogsInputDto, GetRecentLhdnDocumentsDto, LhdnDashboardStatsDto, LhdnMonthlyTrendDto, LhdnRecentDocumentDto, LhdnRecentDocumentsResultDto, LhdnStatusReportItemDto, LhdnStatusReportRequestDto, LhdnSuccessLogDto, LhdnVatReportDto, LhdnVatReportRequestDto, RejectEInvoiceDto, RejectLhdnDocumentByUuidDto, SearchTaxpayerDto, SubmitEInvoiceDto, TaxpayerSearchResultDto, TaxpayerTinValidationResultDto, ValidateTaxpayerTinDto } from './models';
+import type { BatchSubmitEInvoiceDto, BatchSubmitResultDto, CancelEInvoiceDto, ConsolidateInvoicesDto, ConsolidationCandidateDto, EInvoiceConsolidationDto, EInvoiceSubmissionDto, GetConsolidationCandidatesInputDto, GetConsolidationsInputDto, GetEInvoiceSubmissionListDto, GetLhdnSuccessLogsInputDto, GetRecentLhdnDocumentsDto, LhdnDashboardStatsDto, LhdnDocumentRawDto, LhdnMonthlyTrendDto, LhdnRecentDocumentDto, LhdnRecentDocumentsResultDto, LhdnStatusReportItemDto, LhdnStatusReportRequestDto, LhdnSuccessLogDto, LhdnVatReportDto, LhdnVatReportRequestDto, RejectEInvoiceDto, RejectLhdnDocumentByUuidDto, SearchTaxpayerDto, SubmitEInvoiceDto, TaxpayerSearchResultDto, TaxpayerTinValidationResultDto, ValidateTaxpayerTinDto } from './models';
 import { RestService, Rest } from '@abp/ng.core';
 import type { PagedResultDto } from '@abp/ng.core';
 import { Injectable, inject } from '@angular/core';
@@ -166,6 +166,15 @@ export class EInvoiceService {
       headers: { Accept: 'application/json' },
       url: '/api/app/e-invoice/recent-documents',
       params: { pageNo: input.pageNo, pageSize: input.pageSize, direction: input.direction, status: input.status },
+    },
+      { apiName: this.apiName,...config });
+
+  getDocumentRaw = (documentUuid: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, LhdnDocumentRawDto>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: '/api/app/e-invoice/document-raw',
+      params: { documentUuid },
     },
       { apiName: this.apiName,...config });
 

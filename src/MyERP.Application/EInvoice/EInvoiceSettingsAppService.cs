@@ -249,21 +249,24 @@ public class EInvoiceSettingsAppService : ApplicationService, IEInvoiceSettingsA
     /// Useful for validating customer/supplier TIN before invoice submission.
     /// Per myinvois search_taxpayer.py: validates inputs, refreshes expired tokens, and retries once on HTTP 401/500.
     /// </summary>
-    public async Task<TaxpayerSearchResultDto> SearchTaxpayerAsync(string idType, string idValue)
+    public async Task<TaxpayerSearchResultDto> SearchTaxpayerAsync(string? idType, string? idValue, string? taxpayerName = null)
     {
-        if (string.IsNullOrWhiteSpace(idType) || string.IsNullOrWhiteSpace(idValue))
+        var hasIdPair = !string.IsNullOrWhiteSpace(idType) && !string.IsNullOrWhiteSpace(idValue);
+        var hasName = !string.IsNullOrWhiteSpace(taxpayerName);
+        if (!hasIdPair && !hasName)
         {
             return new TaxpayerSearchResultDto
             {
                 IsSuccess = false,
                 IdType = idType,
                 IdValue = idValue,
-                ErrorMessage = "ID Type and ID Value are required to search taxpayer TIN.",
+                ErrorMessage = "ID Type and ID Value (or Taxpayer Name) are required to search taxpayer TIN.",
             };
         }
 
-        var normalizedIdType = idType.Trim();
-        var normalizedIdValue = idValue.Trim();
+        var normalizedIdType = hasIdPair ? idType!.Trim() : null;
+        var normalizedIdValue = hasIdPair ? idValue!.Trim() : null;
+        var normalizedName = hasName ? taxpayerName!.Trim() : null;
         var environment = TaxpayerValidationService.ParseEnvironment(await _settingProvider.GetOrNullAsync("EInvoice.Environment"));
 
         var accessToken = await _settingProvider.GetOrNullAsync("EInvoice.AccessToken");
@@ -293,7 +296,7 @@ public class EInvoiceSettingsAppService : ApplicationService, IEInvoiceSettingsA
 
         try
         {
-            var response = await _lhdnApiClient.SearchTaxpayerAsync(accessToken, normalizedIdType, normalizedIdValue, environment);
+            var response = await _lhdnApiClient.SearchTaxpayerAsync(accessToken, normalizedIdType, normalizedIdValue, environment, normalizedName);
 
             // Per myinvois search_taxpayer.py lines 60-65 & 138-143: retry once with refreshed token on HTTP 401/500
             if (!response.IsFound && (response.StatusCode == 401 || response.StatusCode == 500))
@@ -301,7 +304,7 @@ public class EInvoiceSettingsAppService : ApplicationService, IEInvoiceSettingsA
                 var refreshed = await TryRefreshAccessTokenAsync(environment);
                 if (!string.IsNullOrEmpty(refreshed))
                 {
-                    response = await _lhdnApiClient.SearchTaxpayerAsync(refreshed, normalizedIdType, normalizedIdValue, environment);
+                    response = await _lhdnApiClient.SearchTaxpayerAsync(refreshed, normalizedIdType, normalizedIdValue, environment, normalizedName);
                 }
             }
 

@@ -90,6 +90,52 @@ public abstract class OpportunityToQuotationConversionTests<TStartupModule> : My
         });
     }
 
+    [Fact]
+    public async Task ConvertOpportunityToQuotationAsync_LeadOriginatedWithoutCustomer_AutoCreatesCustomerAndAllowsRevisedQuotationAfterRejection()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var companyRepository = GetRequiredService<IRepository<Company, Guid>>();
+            var leadRepository = GetRequiredService<IRepository<Lead, Guid>>();
+            var opportunityRepository = GetRequiredService<IRepository<Opportunity, Guid>>();
+            var quotationRepository = GetRequiredService<IRepository<Quotation, Guid>>();
+            var seriesRepository = GetRequiredService<IRepository<DocumentSeries, Guid>>();
+            var conversionAppService = GetRequiredService<IDocumentConversionAppService>();
+
+            var company = await companyRepository.InsertAsync(new Company(Guid.NewGuid(), "Lead Funnel Co"), autoSave: true);
+            await seriesRepository.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "QTN Lead Series", "Quotation", "QTNL-"), autoSave: true);
+
+            var lead = await leadRepository.InsertAsync(new Lead(Guid.NewGuid(), company.Id, "LEAD-FUN-1", "Aisha")
+            {
+                CompanyName = "Aisha Tech Sdn Bhd",
+                Email = "aisha@tech.my",
+            }, autoSave: true);
+
+            var opp = new Opportunity(Guid.NewGuid(), company.Id, "OPP-LEAD-1", "ERP Rollout")
+            {
+                LeadId = lead.Id,
+                CustomerId = null,
+            };
+            opp.Items.Add(new OpportunityItem(Guid.NewGuid(), opp.Id, "ERP License", 2m, 5000m));
+            await opportunityRepository.InsertAsync(opp, autoSave: true);
+
+            // First conversion auto-creates Customer from Lead and succeeds
+            var q1 = await conversionAppService.ConvertOpportunityToQuotationAsync(opp.Id);
+            q1.CustomerId.ShouldNotBe(Guid.Empty);
+            q1.OpportunityId.ShouldBe(opp.Id);
+
+            // Mark first quotation Lost (Rejected) -> revised quotation from Opportunity (Status=Quotation) succeeds
+            var q1Entity = await quotationRepository.GetAsync(q1.Id, includeDetails: true);
+            q1Entity.Submit();
+            q1Entity.MarkLost("Revised scope");
+            await quotationRepository.UpdateAsync(q1Entity, autoSave: true);
+
+            var q2 = await conversionAppService.ConvertOpportunityToQuotationAsync(opp.Id);
+            q2.Id.ShouldNotBe(q1.Id);
+            q2.CustomerId.ShouldBe(q1.CustomerId);
+        });
+    }
+
     /// <summary>
     /// Separate gap from the one above: QuotationAppService.CreateAsync — the direct/manual path
     /// used when a user creates a Quotation from the standard form and links an Opportunity via

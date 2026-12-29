@@ -27,15 +27,26 @@ public class BomCostAutoUpdateJob : AsyncBackgroundJob<BomCostAutoUpdateJobArgs>
     private readonly IRepository<BillOfMaterials, Guid> _bomRepository;
     private readonly IRepository<ManufacturingSettings, Guid> _settingsRepository;
     private readonly ILogger<BomCostAutoUpdateJob> _logger;
+    private readonly DomainServices.BomCostPropagationService? _costPropagationService;
 
     public BomCostAutoUpdateJob(
         IRepository<BillOfMaterials, Guid> bomRepository,
         IRepository<ManufacturingSettings, Guid> settingsRepository,
         ILogger<BomCostAutoUpdateJob> logger)
+        : this(bomRepository, settingsRepository, logger, null)
+    {
+    }
+
+    public BomCostAutoUpdateJob(
+        IRepository<BillOfMaterials, Guid> bomRepository,
+        IRepository<ManufacturingSettings, Guid> settingsRepository,
+        ILogger<BomCostAutoUpdateJob> logger,
+        DomainServices.BomCostPropagationService? costPropagationService)
     {
         _bomRepository = bomRepository;
         _settingsRepository = settingsRepository;
         _logger = logger;
+        _costPropagationService = costPropagationService;
     }
 
     public override async Task ExecuteAsync(BomCostAutoUpdateJobArgs args)
@@ -100,17 +111,33 @@ public class BomCostAutoUpdateJob : AsyncBackgroundJob<BomCostAutoUpdateJobArgs>
             {
                 var previousCost = bom.TotalCost;
 
-                // Update sub-BOM item rates from child BOM costs
-                foreach (var item in bom.Items.Where(i => i.SubBomId.HasValue))
+                // Refresh raw-material rates and sub-BOM item rates respecting UnitCost, ProcessLossQty, and ConversionFactor
+                foreach (var item in bom.Items)
                 {
-                    if (item.SubBomId.HasValue && bomDict.TryGetValue(item.SubBomId.Value, out var childBom))
+                    var factor = item.ConversionFactor > 0 ? item.ConversionFactor : 1m;
+                    if (item.SubBomId.HasValue
+                        && bomDict.TryGetValue(item.SubBomId.Value, out var childBom)
+                        && (item.SetRateOfSubAssemblyItemBasedOnBom || item.IsPhantom))
                     {
-                        // Sub-assembly rate = child BOM total cost / child BOM quantity
-                        var newRate = childBom.Quantity > 0 ? childBom.TotalCost / childBom.Quantity : 0;
+                        var newRate = childBom.UnitCost * factor;
                         if (newRate != item.Rate)
                         {
                             item.Rate = newRate;
-                            item.Amount = item.Quantity * newRate;
+                            item.Recalculate();
+                        }
+                    }
+                    else if (_costPropagationService != null)
+                    {
+                        var resolvedRate = await _costPropagationService.ResolveBomItemValuationRateAsync(
+                            item.ItemId, bom.CompanyId, item.SourceWarehouseId ?? bom.SourceWarehouseId);
+                        if (resolvedRate > 0m)
+                        {
+                            var newRate = resolvedRate * factor;
+                            if (newRate != item.Rate)
+                            {
+                                item.Rate = newRate;
+                                item.Recalculate();
+                            }
                         }
                     }
                 }

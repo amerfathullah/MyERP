@@ -95,6 +95,16 @@ export interface RejectLhdnDocumentByUuidDto {
   reason: string;
 }
 
+export interface LhdnDocumentRawDto {
+  isSuccess?: boolean;
+  uuid?: string | null;
+  internalId?: string | null;
+  status?: string | null;
+  document?: string | null;
+  rawJson?: string | null;
+  errorMessage?: string | null;
+}
+
 export interface ConsolidateInvoicesDto {
   companyId: string;
   invoiceIds: string[];

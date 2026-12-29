@@ -320,6 +320,23 @@ public class TaxpayerValidationTokenRefreshTests
         handler.LastRequestUri.ShouldContain("/api/v1.0/documents/recent?pageNo=1&pageSize=20&direction=Received&status=Valid");
     }
 
+    [Fact]
+    public async Task LhdnApiClient_GetDocumentRawAsync_ReturnsRawValidatedDocument()
+    {
+        var payload = """{"uuid":"UUID-RAW-1","internalId":"INV-RAW-1","status":"Valid","document":"<Invoice/>"}""";
+        var handler = new StubHttpMessageHandler(System.Net.HttpStatusCode.OK, payload);
+        var factory = Substitute.For<System.Net.Http.IHttpClientFactory>();
+        factory.CreateClient("LhdnApi").Returns(new System.Net.Http.HttpClient(handler));
+        var client = new LhdnApiClient(factory, Substitute.For<Microsoft.Extensions.Logging.ILogger<LhdnApiClient>>());
+
+        var res = await client.GetDocumentRawAsync("tok", "UUID-RAW-1", LhdnEnvironment.Sandbox);
+        res.IsSuccess.ShouldBeTrue();
+        res.Uuid.ShouldBe("UUID-RAW-1");
+        res.InternalId.ShouldBe("INV-RAW-1");
+        res.Document.ShouldBe("<Invoice/>");
+        handler.LastRequestUri.ShouldContain("/api/v1.0/documents/UUID-RAW-1/raw");
+    }
+
     private sealed class StubHttpMessageHandler : System.Net.Http.HttpMessageHandler
     {
         private readonly System.Net.HttpStatusCode _status;

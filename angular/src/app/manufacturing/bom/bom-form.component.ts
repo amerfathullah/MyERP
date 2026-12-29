@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, FormArray, Validators } from '@angular/forms';
 import { Router, ActivatedRoute, RouterModule } from '@angular/router';
@@ -94,6 +94,14 @@ import { ItemPickerComponent } from '../../shared/components/item-picker/item-pi
                     <td><input type="number" class="form-control form-control-sm text-end" formControlName="rate" min="0" step="0.01" /></td>
                     <td class="text-end font-monospace">{{ ($safeNavigationMigration(mat.get('qty')?.value) * $safeNavigationMigration(mat.get('rate')?.value)) | number:'1.2-2' }}</td>
                     <td class="text-center">
+                      @if (getSubBomsForItem(mat.get('itemId')?.value).length > 0) {
+                        <select class="form-select form-select-sm mb-1" formControlName="subBomId" (change)="onSubBomSelected(i)">
+                          <option [ngValue]="null">— {{ '::None' | abpLocalization }} —</option>
+                          @for (sb of getSubBomsForItem(mat.get('itemId')?.value); track sb.id) {
+                            <option [ngValue]="sb.id">{{ sb.bomNumber || sb.itemName }}</option>
+                          }
+                        </select>
+                      }
                       <div class="form-check form-check-inline form-switch mb-0" [title]="'::SetRateBasedOnSubAssemblyBOM' | abpLocalization">
                         <input class="form-check-input" type="checkbox" formControlName="setRateOfSubAssemblyItemBasedOnBom" id="subRate_{{i}}" />
                         <label class="form-check-label small" for="subRate_{{i}}">{{ '::SetRateBasedOnSubAssemblyBOM' | abpLocalization }}</label>
@@ -121,7 +129,9 @@ import { ItemPickerComponent } from '../../shared/components/item-picker/item-pi
               <thead class="table-light">
                 <tr>
                   <th style="width:60px">{{ '::Sequence' | abpLocalization }}</th>
-                  <th>{{ '::Operation' | abpLocalization }}</th>
+                  <th style="min-width:170px">{{ '::Operation' | abpLocalization }}</th>
+                  <th style="min-width:150px">{{ '::Workstation' | abpLocalization }}</th>
+                  <th>{{ '::Description' | abpLocalization }}</th>
                   <th style="width:100px">{{ '::Time' | abpLocalization }} (min)</th>
                   <th style="width:100px">{{ '::HourRate' | abpLocalization }}</th>
                   <th style="width:90px">{{ '::BatchSize' | abpLocalization }}</th>
@@ -134,6 +144,22 @@ import { ItemPickerComponent } from '../../shared/components/item-picker/item-pi
                 @for (op of operations.controls; track op; let i = $index) {
                   <tr [formGroup]="$any(op)">
                     <td><input type="number" class="form-control form-control-sm" formControlName="sequenceId" min="1" /></td>
+                    <td>
+                      <select class="form-select form-select-sm" formControlName="operationId" (change)="onOperationSelected(i)">
+                        <option value="">— {{ '::SelectOperation' | abpLocalization }} —</option>
+                        @for (masterOp of availableOperations(); track masterOp.id) {
+                          <option [value]="masterOp.id">{{ masterOp.name || masterOp.operationCode }}</option>
+                        }
+                      </select>
+                    </td>
+                    <td>
+                      <select class="form-select form-select-sm" formControlName="workstationId" (change)="onWorkstationSelected(i)">
+                        <option [ngValue]="null">— {{ '::None' | abpLocalization }} —</option>
+                        @for (ws of availableWorkstations(); track ws.id) {
+                          <option [ngValue]="ws.id">{{ ws.name }}</option>
+                        }
+                      </select>
+                    </td>
                     <td><input type="text" class="form-control form-control-sm" formControlName="description" [placeholder]="'::OperationName' | abpLocalization" /></td>
                     <td><input type="number" class="form-control form-control-sm" formControlName="timeInMins" min="0" step="0.5" (change)="recalcOpCost(i)" /></td>
                     <td><input type="number" class="form-control form-control-sm" formControlName="workstationHourRate" min="0" step="1" (change)="recalcOpCost(i)" /></td>
@@ -258,6 +284,9 @@ export class BomFormComponent implements OnInit {
 
   isEditMode = false;
   entityId: string | null = null;
+  availableOperations = signal<any[]>([]);
+  availableWorkstations = signal<any[]>([]);
+  availableSubBoms = signal<any[]>([]);
 
   form = this.fb.group({
     companyId: ['', Validators.required],
@@ -371,6 +400,16 @@ export class BomFormComponent implements OnInit {
     const cid = this.companyContext.currentCompanyId();
     if (cid) this.form.patchValue({ companyId: cid });
 
+    this.manufacturingService.getOperationList?.({ skipCount: 0, maxResultCount: 200 } as any)?.subscribe({
+      next: (r: any) => this.availableOperations.set(r?.items ?? []),
+    });
+    this.manufacturingService.getWorkstationList?.({ companyId: cid || undefined, skipCount: 0, maxResultCount: 200 } as any)?.subscribe({
+      next: (r: any) => this.availableWorkstations.set(r?.items ?? []),
+    });
+    this.manufacturingService.getBomList?.({ companyId: cid || undefined, skipCount: 0, maxResultCount: 500 } as any)?.subscribe({
+      next: (r: any) => this.availableSubBoms.set((r?.items ?? []).filter((b: any) => b.isActive !== false)),
+    });
+
     this.entityId = this.route.snapshot.paramMap.get('id');
     this.isEditMode = !!this.entityId;
     if (this.isEditMode) {
@@ -439,6 +478,7 @@ export class BomFormComponent implements OnInit {
     const defaultTargetWh = this.form.get('targetWarehouseId')?.value ?? null;
     this.operations.push(this.fb.group({
       operationId: [op?.operationId ?? ''],
+      workstationId: [op?.workstationId ?? null],
       sequenceId: [op?.sequenceId ?? nextSeq, [Validators.required, Validators.min(1)]],
       description: [op?.description ?? ''],
       timeInMins: [op?.timeInMins ?? 0, [Validators.required, Validators.min(0)]],
@@ -449,6 +489,53 @@ export class BomFormComponent implements OnInit {
       setCostBasedOnBomQty: [op?.setCostBasedOnBomQty ?? false],
       targetWarehouseId: [op?.targetWarehouseId ?? defaultTargetWh],
     }));
+  }
+
+  getSubBomsForItem(itemId: string | null | undefined): any[] {
+    if (!itemId) return [];
+    return this.availableSubBoms().filter(b => b.itemId === itemId && b.id !== this.entityId);
+  }
+
+  onSubBomSelected(index: number): void {
+    const row = this.materials.at(index);
+    if (!row) return;
+    const subBomId = row.get('subBomId')?.value;
+    if (!subBomId || !row.get('setRateOfSubAssemblyItemBasedOnBom')?.value) return;
+    const sb = this.availableSubBoms().find(b => b.id === subBomId);
+    if (!sb) return;
+    const conv = Number(row.get('conversionFactor')?.value ?? 1);
+    const rate = this.resolveSubAssemblyRateFromBom(sb.totalCost ?? 0, sb.quantity ?? 1, conv);
+    row.patchValue({ rate });
+  }
+
+  onOperationSelected(index: number): void {
+    const row = this.operations.at(index);
+    if (!row) return;
+    const opId = row.get('operationId')?.value;
+    const master = this.availableOperations().find(o => o.id === opId);
+    if (!master) return;
+    const patch: Record<string, unknown> = {};
+    if (!row.get('description')?.value) {
+      patch['description'] = master.name || master.description || '';
+    }
+    if (master.defaultWorkstationId && !row.get('workstationId')?.value) {
+      patch['workstationId'] = master.defaultWorkstationId;
+      const ws = this.availableWorkstations().find(w => w.id === master.defaultWorkstationId);
+      if (ws?.hourRate > 0 && !row.get('workstationHourRate')?.value) {
+        patch['workstationHourRate'] = ws.hourRate;
+      }
+    }
+    if (Object.keys(patch).length > 0) row.patchValue(patch);
+  }
+
+  onWorkstationSelected(index: number): void {
+    const row = this.operations.at(index);
+    if (!row) return;
+    const wsId = row.get('workstationId')?.value;
+    const ws = this.availableWorkstations().find(w => w.id === wsId);
+    if (ws && (ws.hourRate ?? 0) > 0) {
+      row.patchValue({ workstationHourRate: ws.hourRate });
+    }
   }
 
   /**

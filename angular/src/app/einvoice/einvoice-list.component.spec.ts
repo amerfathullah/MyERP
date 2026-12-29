@@ -290,4 +290,40 @@ describe('EInvoiceListComponent', () => {
     expect(comp.portalDocs()[0].status).toBe('Rejected');
     expect(toasterMock.success).toHaveBeenCalledWith('::LhdnRejectedSuccessfully');
   });
+
+  it('fetches raw LHDN document JSON and opens detail modal', () => {
+    const portalDoc = {
+      uuid: 'UUID-RAW-1',
+      internalId: 'INV-RAW-1',
+      direction: 'Received',
+      status: 'Valid',
+      issuerName: 'Vendor Sdn Bhd',
+    };
+    const serviceMock = {
+      getList: vi.fn().mockReturnValue(of({ items: [], totalCount: 0 })),
+      getDocumentRaw: vi.fn().mockReturnValue(of({
+        isSuccess: true,
+        uuid: 'UUID-RAW-1',
+        longId: 'LONG-1',
+        internalId: 'INV-RAW-1',
+        status: 'Valid',
+        document: '{"_D":"urn:oasis"}',
+      })),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: EInvoiceService, useValue: serviceMock },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new EInvoiceListComponent());
+    comp.viewRawDocument(portalDoc as any);
+
+    expect(serviceMock.getDocumentRaw).toHaveBeenCalledWith('UUID-RAW-1');
+    expect(comp.detailTarget()?.documentUuid).toBe('UUID-RAW-1');
+    expect(comp.detailTarget()?.rawResponse).toContain('urn:oasis');
+    expect(comp.loadingRawUuid()).toBeNull();
+  });
 });

@@ -61,18 +61,24 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
               </div>
               <div class="col-md-3">
                 <small class="text-muted">{{ '::MaterialCost' | abpLocalization }}</small>
-                <div class="fw-bold fs-5 text-primary">{{ b.totalCost | number:'1.2-2' }}</div>
+                <div class="fw-bold fs-5 text-primary">{{ (b.totalMaterialCost ?? b.totalCost) | number:'1.2-2' }}</div>
               </div>
               @if ((b.operatingCost ?? 0) > 0) {
                 <div class="col-md-3">
                   <small class="text-muted">{{ '::OperatingCost' | abpLocalization }}</small>
                   <div class="fw-bold fs-5 text-info">{{ b.operatingCost | number:'1.2-2' }}</div>
                 </div>
+              }
+              @if ((b.secondaryItemsCost ?? 0) > 0) {
                 <div class="col-md-3">
-                  <small class="text-muted">{{ '::TotalCost' | abpLocalization }}</small>
-                  <div class="fw-bold fs-5 text-success">{{ ((b.totalCost ?? 0) + (b.operatingCost ?? 0)) | number:'1.2-2' }}</div>
+                  <small class="text-muted">{{ '::SecondaryItemsCost' | abpLocalization }}</small>
+                  <div class="fw-bold fs-5 text-warning">-{{ b.secondaryItemsCost | number:'1.2-2' }}</div>
                 </div>
               }
+              <div class="col-md-3">
+                <small class="text-muted">{{ '::TotalCost' | abpLocalization }}</small>
+                <div class="fw-bold fs-5 text-success">{{ b.totalCost | number:'1.2-2' }}</div>
+              </div>
             </div>
 
             <!-- Materials -->
@@ -104,7 +110,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                 <tfoot>
                   <tr class="table-light">
                     <td colspan="4" class="text-end fw-bold">{{ '::Total' | abpLocalization }}</td>
-                    <td class="text-end fw-bold">{{ b.totalCost | number:'1.2-2' }}</td>
+                    <td class="text-end fw-bold">{{ (b.totalMaterialCost ?? b.totalCost) | number:'1.2-2' }}</td>
                   </tr>
                 </tfoot>
               </table>

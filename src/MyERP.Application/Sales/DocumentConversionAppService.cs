@@ -1370,13 +1370,64 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
         var oppRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Opportunity, Guid>>();
         var opp = await oppRepo.GetAsync(opportunityId);
 
-        if (opp.Status is not (OpportunityStatus.Open or OpportunityStatus.Replied))
+        if (opp.Status is not (OpportunityStatus.Open or OpportunityStatus.Replied or OpportunityStatus.Quotation))
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
-                .WithData("detail", "Opportunity must be Open or Replied to create a Quotation");
+                .WithData("detail", "Opportunity must be Open, Replied, or Quotation to create a Quotation");
 
+        // Per ERPNext PR #60227 (commit 2e7807e09c): refuse quotations for disabled leads
+        Lead? linkedLead = null;
+        if (opp.LeadId.HasValue)
+        {
+            var leadRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Lead, Guid>>();
+            linkedLead = await leadRepo.FindAsync(opp.LeadId.Value);
+            if (linkedLead != null && linkedLead.Disabled)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.LeadIsDisabled)
+                    .WithData("0", linkedLead.LeadNumber)
+                    .WithData("1", "Quotation");
+            }
+        }
+
+        // Per ERPNext opportunity/mapper.py: Lead-originated Opportunities without a Customer yet
+        // resolve or auto-create a Customer from the linked Lead so the CRM funnel never dead-ends.
         if (!opp.CustomerId.HasValue)
-            throw new BusinessException("MyERP:05010")
-                .WithData("detail", "Opportunity must have a Customer/Lead to create a Quotation");
+        {
+            if (linkedLead == null)
+            {
+                throw new BusinessException("MyERP:05010")
+                    .WithData("detail", "Opportunity must have a Customer/Lead to create a Quotation");
+            }
+
+            Customer? resolvedCustomer = null;
+            if (linkedLead.ConvertedCustomerId.HasValue)
+            {
+                resolvedCustomer = await _customerRepository.FindAsync(linkedLead.ConvertedCustomerId.Value);
+            }
+            resolvedCustomer ??= (await _customerRepository.GetQueryableAsync())
+                .FirstOrDefault(c => c.LeadId == linkedLead.Id && c.CompanyId == opp.CompanyId);
+
+            if (resolvedCustomer == null)
+            {
+                var customerName = !string.IsNullOrWhiteSpace(linkedLead.CompanyName)
+                    ? linkedLead.CompanyName.Trim()
+                    : linkedLead.GetFullName();
+                resolvedCustomer = new Customer(GuidGenerator.Create(), opp.CompanyId, customerName, opp.TenantId)
+                {
+                    ContactPerson = linkedLead.GetFullName(),
+                    LeadId = linkedLead.Id,
+                    Email = linkedLead.Email,
+                    Phone = linkedLead.Phone ?? linkedLead.MobileNo,
+                    Website = linkedLead.Website,
+                    City = linkedLead.City,
+                    State = linkedLead.State,
+                    Country = linkedLead.Country,
+                };
+                await _customerRepository.InsertAsync(resolvedCustomer, autoSave: true);
+            }
+
+            opp.CustomerId = resolvedCustomer.Id;
+            await oppRepo.UpdateAsync(opp);
+        }
 
         var customer = await _customerRepository.FindAsync(opp.CustomerId.Value);
         if (customer != null)
@@ -1395,24 +1446,12 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
             }
         }
 
-        // Per ERPNext PR #60227 (commit 2e7807e09c): refuse quotations for disabled leads
-        if (opp.LeadId.HasValue)
-        {
-            var leadRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Lead, Guid>>();
-            var lead = await leadRepo.FindAsync(opp.LeadId.Value);
-            if (lead != null && lead.Disabled)
-            {
-                throw new BusinessException(MyERPDomainErrorCodes.LeadIsDisabled)
-                    .WithData("0", lead.LeadNumber)
-                    .WithData("1", "Quotation");
-            }
-        }
-
-        // Per ERPNext: check if quotation already exists for this opportunity
+        // Per ERPNext: allow revised quotations when previous quotations were Cancelled or Rejected
         var existingQuery = await _quotationRepository.GetQueryableAsync();
         var alreadyExists = existingQuery.Any(q =>
             q.OpportunityId == opportunityId &&
-            q.Status != Core.DocumentStatus.Cancelled);
+            q.Status != Core.DocumentStatus.Cancelled &&
+            q.Status != Core.DocumentStatus.Rejected);
         if (alreadyExists)
             throw new BusinessException(MyERPDomainErrorCodes.DocumentAlreadyConverted)
                 .WithData("reason", "Quotation already exists for this Opportunity");
@@ -1457,9 +1496,12 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
 
         await _quotationRepository.InsertAsync(quotation, autoSave: true);
 
-        // Mark opportunity as Quotation status
-        opp.MarkQuotation();
-        await oppRepo.UpdateAsync(opp, autoSave: true);
+        // Mark opportunity as Quotation status (guard for revised quotations already in Quotation stage)
+        if (opp.Status != OpportunityStatus.Quotation)
+        {
+            opp.MarkQuotation();
+            await oppRepo.UpdateAsync(opp, autoSave: true);
+        }
 
         // Per PR #57507: carry forward communications from opportunity to quotation
         // This links email threads and comments from the opportunity for context continuity

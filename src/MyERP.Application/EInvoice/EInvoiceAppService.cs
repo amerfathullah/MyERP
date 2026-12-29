@@ -1117,6 +1117,45 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         };
     }
 
+    [Authorize(MyERPPermissions.EInvoice.Default)]
+    public async Task<LhdnDocumentRawDto> GetDocumentRawAsync(string documentUuid)
+    {
+        if (string.IsNullOrWhiteSpace(documentUuid))
+        {
+            return new LhdnDocumentRawDto { IsSuccess = false, ErrorMessage = "Document UUID is required." };
+        }
+
+        var lhdnApiClient = LazyServiceProvider?.LazyGetService<ILhdnApiClient>();
+        if (lhdnApiClient == null)
+        {
+            return new LhdnDocumentRawDto { IsSuccess = false, ErrorMessage = "LHDN API client is not configured." };
+        }
+
+        var environment = TaxpayerValidationService.ParseEnvironment(await _settingProvider.GetOrNullAsync("EInvoice.Environment"));
+        var accessToken = await ResolveAccessTokenAsync(environment);
+
+        var response = await lhdnApiClient.GetDocumentRawAsync(accessToken, documentUuid.Trim(), environment);
+        if (!response.IsSuccess && response.StatusCode is 401 or 500)
+        {
+            var refreshedToken = await ForceRefreshAccessTokenAsync(environment);
+            if (!string.IsNullOrWhiteSpace(refreshedToken))
+            {
+                response = await lhdnApiClient.GetDocumentRawAsync(refreshedToken, documentUuid.Trim(), environment);
+            }
+        }
+
+        return new LhdnDocumentRawDto
+        {
+            IsSuccess = response.IsSuccess,
+            Uuid = response.Uuid,
+            InternalId = response.InternalId,
+            Status = response.Status,
+            Document = response.Document,
+            RawJson = response.RawJson,
+            ErrorMessage = response.ErrorMessage,
+        };
+    }
+
     public async Task<PagedResultDto<EInvoiceSubmissionDto>> GetListAsync(GetEInvoiceSubmissionListDto input)
     {
         var query = await _submissionRepository.GetQueryableAsync();

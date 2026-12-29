@@ -22,6 +22,34 @@
               <i class="fa fa-check me-1"></i>{{ '::CRM:Qualify' | abpLocalization }}
             </button>
           }
+          @case (2) { <!-- Replied -->
+            <button class="btn btn-primary btn-sm" (click)="qualify()">
+              <i class="fa fa-check me-1"></i>{{ '::CRM:Qualify' | abpLocalization }}
+            </button>
+            <button class="btn btn-success btn-sm" (click)="convertToOpportunity()">
+              <i class="fa fa-arrow-right me-1"></i>{{ '::CRM:ConvertToOpportunity' | abpLocalization }}
+            </button>
+            <button class="btn btn-outline-success btn-sm" (click)="convertToCustomer()">
+              <i class="fa fa-user-plus me-1"></i>{{ '::CRM:ConvertToCustomer' | abpLocalization }}
+            </button>
+            <button class="btn btn-outline-secondary btn-sm" (click)="createProspect()">
+              <i class="fa fa-building me-1"></i>{{ '::CRM:CreateProspect' | abpLocalization }}
+            </button>
+          }
+          @case (3) { <!-- Interested -->
+            <button class="btn btn-primary btn-sm" (click)="qualify()">
+              <i class="fa fa-check me-1"></i>{{ '::CRM:Qualify' | abpLocalization }}
+            </button>
+            <button class="btn btn-success btn-sm" (click)="convertToOpportunity()">
+              <i class="fa fa-arrow-right me-1"></i>{{ '::CRM:ConvertToOpportunity' | abpLocalization }}
+            </button>
+            <button class="btn btn-outline-success btn-sm" (click)="convertToCustomer()">
+              <i class="fa fa-user-plus me-1"></i>{{ '::CRM:ConvertToCustomer' | abpLocalization }}
+            </button>
+            <button class="btn btn-outline-secondary btn-sm" (click)="createProspect()">
+              <i class="fa fa-building me-1"></i>{{ '::CRM:CreateProspect' | abpLocalization }}
+            </button>
+          }
           @case (4) { <!-- Qualified -->
             <button class="btn btn-success btn-sm" (click)="convertToOpportunity()">
               <i class="fa fa-arrow-right me-1"></i>{{ '::CRM:ConvertToOpportunity' | abpLocalization }}
@@ -39,9 +67,11 @@
             <i class="fa fa-times-circle me-1"></i>{{ '::CRM:MarkLost' | abpLocalization }}
           </button>
         }
-        <button class="btn btn-outline-primary btn-sm" [routerLink]="['edit']">
-          <i class="fa fa-pencil me-1"></i>{{ '::Edit' | abpLocalization }}
-        </button>
+        @if (lead.status !== 5) {
+          <button class="btn btn-outline-primary btn-sm" [routerLink]="['edit']">
+            <i class="fa fa-pencil me-1"></i>{{ '::Edit' | abpLocalization }}
+          </button>
+        }
         <button class="btn btn-outline-danger btn-sm" (click)="delete()">
           <i class="fa fa-trash me-1"></i>{{ '::Delete' | abpLocalization }}
         </button>

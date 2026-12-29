@@ -345,6 +345,19 @@ public class BomCostPropagationService : DomainService
 
         foreach (var bom in leafBoms)
         {
+            foreach (var item in bom.Items)
+            {
+                if (!item.SubBomId.HasValue || (!item.SetRateOfSubAssemblyItemBasedOnBom && !item.IsPhantom))
+                {
+                    var resolvedRate = await ResolveBomItemValuationRateAsync(
+                        item.ItemId, bom.CompanyId, item.SourceWarehouseId ?? bom.SourceWarehouseId);
+                    if (resolvedRate > 0m)
+                    {
+                        item.Rate = resolvedRate * (item.ConversionFactor > 0 ? item.ConversionFactor : 1m);
+                        item.Recalculate();
+                    }
+                }
+            }
             bom.RecalculateCost();
             await _bomRepository.UpdateAsync(bom);
             processed.Add(bom.Id);

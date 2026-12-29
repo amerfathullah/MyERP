@@ -32,11 +32,13 @@ import { ActivityLogComponent } from '../../shared/components/activity-log/activ
             <a class="btn btn-outline-primary btn-sm" [routerLink]="'/crm/opportunities/' + o.id + '/edit'">
               <i class="fa fa-edit me-1"></i>{{ '::Edit' | abpLocalization }}
             </a>
+          }
+          @if (o.status === 0 || o.status === 1 || o.status === 2) {
             <button class="btn btn-primary btn-sm" [disabled]="isConverting()" (click)="convertToQuotation()">
               <i class="fa fa-file-invoice me-1"></i>{{ '::ConvertToQuotation' | abpLocalization }}
             </button>
           }
-          @if (!o.customerId) {
+          @if (!o.customerId && o.status !== 4 && o.status !== 5) {
             <button class="btn btn-outline-success btn-sm" [disabled]="isConverting()" (click)="convertToCustomer()">
               <i class="fa fa-user-plus me-1"></i>{{ '::CRM:ConvertToCustomer' | abpLocalization }}
             </button>

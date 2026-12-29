@@ -8390,6 +8390,10 @@
     "Issuer": "Issuer",
     "Receiver": "Receiver",
     "FetchFromLhdn": "Fetch from LHDN",
-    "NoRecentLhdnDocuments": "No recent LHDN portal documents found."
+    "NoRecentLhdnDocuments": "No recent LHDN portal documents found.",
+    "SelectOperation": "Select Operation",
+    "SecondaryItemsCost": "Secondary Items Cost",
+    "ViewRawDocument": "View Raw Document",
+    "RawLhdnDocument": "Raw LHDN Document"
   }
 }

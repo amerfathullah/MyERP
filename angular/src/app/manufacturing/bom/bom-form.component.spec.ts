@@ -419,5 +419,25 @@ describe('BomFormComponent', () => {
       expect(row.get('uom')?.value).toBe('Unit');
       expect(row.get('doNotExplode')?.value).toBe(true);
     });
+
+    it('auto-fills operation description, default workstation, hour rate, and sub-BOM rate via pickers', () => {
+      const comp = createBomForm();
+      comp.availableWorkstations.set([{ id: 'ws-1', name: 'CNC #1', hourRate: 120 }]);
+      comp.availableOperations.set([{ id: 'op-1', name: 'Milling', defaultWorkstationId: 'ws-1' }]);
+      comp.availableSubBoms.set([{ id: 'sb-1', bomNumber: 'BOM-SUB-1', itemId: 'sub-item', totalCost: 500, quantity: 10 }]);
+
+      comp.addOperation();
+      comp.operations.at(0).patchValue({ operationId: 'op-1' });
+      comp.onOperationSelected(0);
+      expect(comp.operations.at(0).get('description')?.value).toBe('Milling');
+      expect(comp.operations.at(0).get('workstationId')?.value).toBe('ws-1');
+      expect(comp.operations.at(0).get('workstationHourRate')?.value).toBe(120);
+
+      comp.addMaterial({ itemId: 'sub-item', quantity: 1, conversionFactor: 2, setRateOfSubAssemblyItemBasedOnBom: true });
+      expect(comp.getSubBomsForItem('sub-item').map(b => b.id)).toEqual(['sb-1']);
+      comp.materials.at(0).patchValue({ subBomId: 'sb-1' });
+      comp.onSubBomSelected(0);
+      expect(comp.materials.at(0).get('rate')?.value).toBe(100);
+    });
   });
 });

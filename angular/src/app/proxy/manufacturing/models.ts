@@ -1421,6 +1421,7 @@ export interface BomDto extends AuditedEntityDto<string> {
   operatingCostPerBomQuantity?: number;
   totalMaterialCost?: number;
   operatingCost?: number;
+  secondaryItemsCost?: number;
   totalCost?: number;
   processLossPercentage?: number;
   fgCostAllocationPercentage?: number;

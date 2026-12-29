@@ -716,4 +716,67 @@ public class LhdnApiClient : ILhdnApiClient, ITransientDependency
 
     private static decimal? GetJsonDecimal(JsonElement el, string propName) =>
         el.TryGetProperty(propName, out var p) && p.ValueKind == JsonValueKind.Number && p.TryGetDecimal(out var d) ? d : null;
+
+    public async Task<LhdnDocumentRawResponse> GetDocumentRawAsync(
+        string accessToken, string documentUuid, LhdnEnvironment environment)
+    {
+        if (string.IsNullOrWhiteSpace(documentUuid))
+        {
+            return new LhdnDocumentRawResponse
+            {
+                IsSuccess = false,
+                StatusCode = 400,
+                ErrorMessage = "Document UUID is required."
+            };
+        }
+
+        var url = $"{GetBaseUrl(environment)}/api/v1.0/documents/{Uri.EscapeDataString(documentUuid.Trim())}/raw";
+        var client = _httpClientFactory.CreateClient(LhdnApiOptions.HttpClientName);
+        var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+
+        try
+        {
+            var response = await client.SendAsync(request);
+            var rawJson = await response.Content.ReadAsStringAsync();
+
+            if (!response.IsSuccessStatusCode)
+            {
+                return new LhdnDocumentRawResponse
+                {
+                    IsSuccess = false,
+                    StatusCode = (int)response.StatusCode,
+                    Uuid = documentUuid.Trim(),
+                    RawJson = rawJson,
+                    ErrorMessage = string.IsNullOrWhiteSpace(rawJson)
+                        ? $"LHDN raw document fetch failed ({(int)response.StatusCode})."
+                        : rawJson.Trim()
+                };
+            }
+
+            using var doc = JsonDocument.Parse(rawJson);
+            var root = doc.RootElement;
+            return new LhdnDocumentRawResponse
+            {
+                IsSuccess = true,
+                StatusCode = (int)response.StatusCode,
+                Uuid = GetJsonString(root, "uuid") ?? documentUuid.Trim(),
+                InternalId = GetJsonString(root, "internalId"),
+                Status = GetJsonString(root, "status"),
+                Document = GetJsonString(root, "document"),
+                RawJson = rawJson
+            };
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "LHDN GetDocumentRaw exception for {Uuid}", documentUuid);
+            return new LhdnDocumentRawResponse
+            {
+                IsSuccess = false,
+                StatusCode = 500,
+                Uuid = documentUuid.Trim(),
+                ErrorMessage = $"API request failed: {ex.Message}"
+            };
+        }
+    }
 }
