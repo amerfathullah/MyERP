@@ -4,7 +4,6 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using MyERP.Core;
-using MyERP.Core.DomainServices;
 using MyERP.Core.Entities;
 using MyERP.Sales.Entities;
 using Volo.Abp.BackgroundJobs;
@@ -16,26 +15,27 @@ namespace MyERP.Sales.BackgroundJobs;
 /// <summary>
 /// Background job that automatically emails monthly statements of accounts to customers with outstanding balances.
 /// Per ERPNext: process_statement_of_accounts.send_auto_email (daily/monthly scheduler).
+/// Each email carries the PDF statement for the month up to the as-of date.
 /// </summary>
 public class StatementAutoEmailJob : AsyncBackgroundJob<StatementAutoEmailJobArgs>, ITransientDependency
 {
     private readonly IRepository<Customer, Guid> _customerRepository;
     private readonly IRepository<SalesInvoice, Guid> _invoiceRepository;
     private readonly IRepository<Company, Guid> _companyRepository;
-    private readonly DocumentEmailService _emailService;
+    private readonly StatementEmailSender _statementSender;
     private readonly ILogger<StatementAutoEmailJob> _logger;
 
     public StatementAutoEmailJob(
         IRepository<Customer, Guid> customerRepository,
         IRepository<SalesInvoice, Guid> invoiceRepository,
         IRepository<Company, Guid> companyRepository,
-        DocumentEmailService emailService,
+        StatementEmailSender statementSender,
         ILogger<StatementAutoEmailJob> logger)
     {
         _customerRepository = customerRepository;
         _invoiceRepository = invoiceRepository;
         _companyRepository = companyRepository;
-        _emailService = emailService;
+        _statementSender = statementSender;
         _logger = logger;
     }
 
@@ -73,22 +73,14 @@ public class StatementAutoEmailJob : AsyncBackgroundJob<StatementAutoEmailJobArg
 
             try
             {
-                var input = new SendDocumentEmailInput
-                {
-                    RecipientEmail = customer.Email,
-                    AttachPdf = false,
-                    Variables = new Dictionary<string, string>
+                // The email service logs why a send failed
+                if (await _statementSender.SendAsync(company, customer, asOfDate.Date.AddMonths(-1), asOfDate.Date, customer.Email,
+                    extraVariables: new Dictionary<string, string>
                     {
-                        ["customer_name"] = customer.Name,
-                        ["company_name"] = company.Name,
                         ["total_outstanding"] = totalOutstanding.ToString("N2"),
                         ["invoice_count"] = group.Count().ToString(),
                         ["as_of_date"] = asOfDate.ToString("yyyy-MM-dd"),
-                    }
-                };
-
-                // The email service logs why a send failed
-                if (await _emailService.SendSalesInvoiceEmailAsync(input))
+                    }))
                     sentCount++;
             }
             catch (Exception ex)

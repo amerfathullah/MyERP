@@ -31,6 +31,9 @@ public interface IDocumentPdfService
     /// <summary>Generate PDF bytes for a Sales Order.</summary>
     Task<byte[]> GenerateSalesOrderPdfAsync(SalesOrderPdfData data);
 
+    /// <summary>Generate PDF bytes for a customer's Statement of Accounts.</summary>
+    Task<byte[]> GenerateStatementPdfAsync(StatementPdfData data);
+
     /// <summary>Generate PDF bytes for a Proforma Invoice.</summary>
     Task<byte[]> GenerateProformaInvoicePdfAsync(ProformaInvoicePdfData data);
 
@@ -356,6 +359,92 @@ public class DocumentPdfService : IDocumentPdfService, ITransientDependency
         return Task.FromResult(bytes);
     }
 
+    public Task<byte[]> GenerateStatementPdfAsync(StatementPdfData d)
+    {
+        var bytes = Document.Create(container =>
+        {
+            container.Page(page =>
+            {
+                ConfigurePage(page);
+
+                page.Header().Row(row =>
+                {
+                    row.RelativeItem().Column(col =>
+                    {
+                        col.Item().Text(d.CompanyName).FontSize(16).Bold().FontColor(AccentColor);
+                        if (!string.IsNullOrEmpty(d.CompanyTin)) col.Item().Text($"TIN: {d.CompanyTin}").FontSize(8).FontColor(MutedColor);
+                        if (!string.IsNullOrEmpty(d.CompanyAddress)) col.Item().Text(d.CompanyAddress).FontSize(8).FontColor(MutedColor);
+                        if (!string.IsNullOrEmpty(d.CompanyPhone)) col.Item().Text($"Tel: {d.CompanyPhone}").FontSize(8).FontColor(MutedColor);
+                    });
+                    row.RelativeItem().Column(col =>
+                    {
+                        col.Item().AlignRight().Text("STATEMENT OF ACCOUNTS").FontSize(14).Bold();
+                        col.Item().AlignRight().Text($"{d.FromDate:dd/MM/yyyy} to {d.ToDate:dd/MM/yyyy}").FontSize(9);
+                        col.Item().AlignRight().Text($"Amounts in {d.Currency}").FontSize(9);
+                    });
+                });
+
+                page.Content().Column(col =>
+                {
+                    col.Spacing(12);
+
+                    col.Item().PaddingTop(8).Column(party =>
+                    {
+                        party.Item().Text("CUSTOMER").FontSize(8).FontColor(MutedColor);
+                        party.Item().Text(d.CustomerName).Bold();
+                        if (!string.IsNullOrEmpty(d.CustomerTin)) party.Item().Text($"TIN: {d.CustomerTin}").FontSize(9);
+                        if (!string.IsNullOrEmpty(d.CustomerAddress)) party.Item().Text(d.CustomerAddress).FontSize(9);
+                    });
+
+                    col.Item().Table(table =>
+                    {
+                        table.ColumnsDefinition(c =>
+                        {
+                            c.ConstantColumn(62);
+                            c.RelativeColumn(3);
+                            c.RelativeColumn(1.4f);
+                            c.RelativeColumn(1.4f);
+                            c.RelativeColumn(1.4f);
+                        });
+
+                        table.Header(h =>
+                        {
+                            HeaderCell(h, "Date");
+                            HeaderCell(h, "Reference");
+                            HeaderCell(h, "Debit", HorizontalAlignment.Right);
+                            HeaderCell(h, "Credit", HorizontalAlignment.Right);
+                            HeaderCell(h, "Balance", HorizontalAlignment.Right);
+                        });
+
+                        StatementRow("", "Opening Balance", null, null, d.OpeningBalance);
+                        foreach (var entry in d.Entries)
+                        {
+                            StatementRow(entry.Date.ToString("dd/MM/yyyy"), $"{entry.DocumentType} {entry.DocumentNumber}",
+                                entry.Debit, entry.Credit, entry.Balance);
+                        }
+                        StatementRow("", "Total", d.TotalDebit, d.TotalCredit, d.ClosingBalance);
+
+                        void StatementRow(string date, string reference, decimal? debit, decimal? credit, decimal balance)
+                        {
+                            BodyCell(table, date);
+                            BodyCell(table, reference);
+                            BodyCell(table, debit?.ToString("N2") ?? "", HorizontalAlignment.Right);
+                            BodyCell(table, credit?.ToString("N2") ?? "", HorizontalAlignment.Right);
+                            BodyCell(table, balance.ToString("N2"), HorizontalAlignment.Right);
+                        }
+                    });
+
+                    col.Item().AlignRight().Width(220).Column(totals =>
+                        AddGrandTotalRow(totals, d.Currency, d.ClosingBalance, "Closing Balance"));
+                });
+
+                ComposeFooter(page);
+            });
+        }).GeneratePdf();
+
+        return Task.FromResult(bytes);
+    }
+
     /// <summary>
     /// Follows ERPNext's "Proforma Invoice" print format: each line shows the proforma's own amount,
     /// and qty and rate are left out when HideItemQty is set.
@@ -663,6 +752,36 @@ public class SalesOrderPdfData
     public decimal GrandTotal { get; set; }
     public string? Terms { get; set; }
     public List<PdfLineItem> Items { get; set; } = new();
+}
+
+public class StatementPdfData
+{
+    public string CompanyName { get; set; } = "";
+    public string? CompanyTin { get; set; }
+    public string? CompanyAddress { get; set; }
+    public string? CompanyPhone { get; set; }
+    public string CustomerName { get; set; } = "";
+    public string? CustomerTin { get; set; }
+    public string? CustomerAddress { get; set; }
+    public DateTime FromDate { get; set; }
+    public DateTime ToDate { get; set; }
+    public string Currency { get; set; } = "MYR";
+    public decimal OpeningBalance { get; set; }
+    public decimal TotalDebit { get; set; }
+    public decimal TotalCredit { get; set; }
+    public decimal ClosingBalance { get; set; }
+    public List<StatementPdfEntry> Entries { get; set; } = new();
+}
+
+public class StatementPdfEntry
+{
+    public DateTime Date { get; set; }
+    public string DocumentType { get; set; } = "";
+    public string DocumentNumber { get; set; } = "";
+    public decimal Debit { get; set; }
+    public decimal Credit { get; set; }
+    /// <summary>Balance after this entry.</summary>
+    public decimal Balance { get; set; }
 }
 
 public class ProformaInvoicePdfData

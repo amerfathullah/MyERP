@@ -159,6 +159,37 @@ public class DocumentEmailService : DomainService
     }
 
     /// <summary>
+    /// Send a Statement of Accounts to a customer, with the PDF when <see cref="SendStatementEmailInput.PdfData"/> is set.
+    /// </summary>
+    /// <returns>False when the mail server refused the message.</returns>
+    public async Task<bool> SendStatementEmailAsync(SendStatementEmailInput input)
+    {
+        // Wording per ERPNext process_statement_of_accounts, used until the user adds a template
+        var intro = input.PdfData != null ? "Please find attached your" : "This is a summary of your";
+        var fallback = new EmailTemplate(Guid.Empty,
+            "Default Statement of Accounts Template",
+            "Statement of Accounts for {{ party_name }}",
+            $"<p>Dear {{{{ party_name }}}},</p><p>{intro} Statement of Accounts from {{{{ from_date }}}} to {{{{ to_date }}}}.</p>" +
+            "<p>Closing balance: <strong>{{ closing_balance }}</strong></p><p>Best regards,<br/>{{ company_name }}</p>");
+        var template = await ResolveTemplateAsync("StatementOfAccounts", null, fallback);
+
+        var subject = SubstituteVariables(template.Subject, input.Variables);
+        var body = SubstituteVariables(template.Body, input.Variables);
+
+        byte[]? pdfBytes = null;
+        string? attachmentName = null;
+        if (input.PdfData != null)
+        {
+            pdfBytes = await _pdfService.GenerateStatementPdfAsync(input.PdfData);
+            // Party names may hold characters that mail clients refuse in a file name
+            var party = string.Join("_", input.PdfData.CustomerName.Split('\\', '/', ':', '*', '?', '"', '<', '>', '|', '\r', '\n'));
+            attachmentName = PdfFileName($"Statement of Accounts - {party}", "Statement of Accounts");
+        }
+
+        return await SendEmailAsync(input.RecipientEmail, subject, body, pdfBytes, attachmentName, input.CcEmails);
+    }
+
+    /// <summary>
     /// Send a payment reminder email for overdue invoices.
     /// </summary>
     /// <returns>False when the mail server refused the message.</returns>
@@ -182,7 +213,7 @@ public class DocumentEmailService : DomainService
         return await SendEmailAsync(recipientEmail, subject, body, attachment, attachmentName, ccEmails);
     }
 
-    private async Task<EmailTemplate> ResolveTemplateAsync(string documentType, Guid? templateId)
+    private async Task<EmailTemplate> ResolveTemplateAsync(string documentType, Guid? templateId, EmailTemplate? fallback = null)
     {
         if (templateId.HasValue)
         {
@@ -199,7 +230,7 @@ public class DocumentEmailService : DomainService
         if (template == null)
         {
             // Return a fallback template
-            return new EmailTemplate(Guid.Empty,
+            return fallback ?? new EmailTemplate(Guid.Empty,
                 $"Default {documentType} Template",
                 $"{{{{ company_name }}}} - {documentType} {{{{ document_number }}}}",
                 $"<p>Dear {{{{ party_name }}}},</p><p>Please find attached the {documentType}.</p><p>Best regards,<br/>{{{{ company_name }}}}</p>")
@@ -311,6 +342,15 @@ public class SendDeliveryNoteEmailInput
     public Dictionary<string, string> Variables { get; set; } = new();
     public bool AttachPdf { get; set; } = true;
     public DeliveryNotePdfData? PdfData { get; set; }
+}
+
+public class SendStatementEmailInput
+{
+    public string RecipientEmail { get; set; } = "";
+    public string[]? CcEmails { get; set; }
+    public Dictionary<string, string> Variables { get; set; } = new();
+    /// <summary>Null sends the email without a PDF.</summary>
+    public StatementPdfData? PdfData { get; set; }
 }
 
 public class SendPaymentReminderInput

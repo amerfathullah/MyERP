@@ -52,9 +52,11 @@ export function buildBatchStatementCsvRows(
               <i class="fa fa-download me-1"></i>{{ '::ExportCSV' | abpLocalization }}
             </button>
             @if (viewMode === 'single') {
-              <button class="btn btn-outline-success" (click)="openEmailDialog()">
-                <i class="fa fa-envelope me-1"></i>{{ '::SendEmail' | abpLocalization }}
-              </button>
+              @if (canEmailStatement()) {
+                <button class="btn btn-outline-success" (click)="openEmailDialog()">
+                  <i class="fa fa-envelope me-1"></i>{{ '::SendEmail' | abpLocalization }}
+                </button>
+              }
               <button class="btn btn-outline-primary" (click)="printStatement()">
                 <i class="fa fa-print me-1"></i>{{ '::Print' | abpLocalization }}
               </button>
@@ -631,28 +633,33 @@ export class StatementOfAccountsComponent implements OnInit {
       rows, ['Date', 'Type', 'Number', 'Debit', 'Credit', 'Balance']);
   }
 
+  /** Statements are emailed to customers only, as in ERPNext. */
+  canEmailStatement(): boolean {
+    return this.partyType === 'Customer' && !!this.customerResult();
+  }
+
   openEmailDialog(): void {
-    const party = this.partyType === 'Customer'
-      ? this.customers().find(c => c.id === this.partyId)
-      : this.suppliers().find(s => s.id === this.partyId);
-    this.emailRecipient = party?.email ?? '';
+    const customerId = this.customerResult()?.customerId;
+    this.emailRecipient = this.customers().find(c => c.id === customerId)?.email ?? '';
     this.emailCc = '';
     this.attachPdf = true;
     this.showEmailDialog.set(true);
   }
 
   sendEmail(): void {
-    if (!this.emailRecipient) return;
+    // The statement on screen, not the filters: those may have changed since it was generated
+    const statement = this.customerResult();
+    if (!this.emailRecipient || !statement) return;
     this.isSendingEmail.set(true);
     this.emailService.sendStatementEmail({
+      companyId: statement.companyId,
+      customerId: statement.customerId,
+      fromDate: statement.fromDate,
+      toDate: statement.toDate,
       recipientEmail: this.emailRecipient,
-      ccEmails: this.emailCc || undefined,
-      partyType: this.partyType,
-      partyId: this.partyId,
-      fromDate: this.fromDate,
-      toDate: this.toDate,
-      attachPdf: this.attachPdf
-    } as any).subscribe({
+      ccEmails: this.emailCc.split(',').map(e => e.trim()).filter(e => e),
+      attachPdf: this.attachPdf,
+    }).subscribe({
       next: () => {
         this.isSendingEmail.set(false);
         this.showEmailDialog.set(false);
@@ -664,6 +671,7 @@ export class StatementOfAccountsComponent implements OnInit {
       }
     });
   }
+
   printStatement(): void {
     window.print();
   }

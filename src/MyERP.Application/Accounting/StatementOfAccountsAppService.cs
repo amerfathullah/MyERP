@@ -41,18 +41,20 @@ public class StatementOfAccountsAppService : ApplicationService, IStatementOfAcc
         _supplierRepository = supplierRepository;
     }
 
-    private async Task<IQueryable<PaymentEntry>> GetPaymentQueryableWithTaxesAsync()
+    private Task<IQueryable<PaymentEntry>> GetPaymentQueryableWithTaxesAsync() => GetPaymentQueryableWithTaxesAsync(_peRepository);
+
+    private static async Task<IQueryable<PaymentEntry>> GetPaymentQueryableWithTaxesAsync(IRepository<PaymentEntry, Guid> peRepository)
     {
         try
         {
-            var withDetails = await _peRepository.WithDetailsAsync(p => p.Taxes);
+            var withDetails = await peRepository.WithDetailsAsync(p => p.Taxes);
             if (withDetails != null) return withDetails;
         }
         catch
         {
             // Fallback if WithDetailsAsync is not configured or unsupported in mock/provider
         }
-        return await _peRepository.GetQueryableAsync();
+        return await peRepository.GetQueryableAsync();
     }
 
     /// <summary>
@@ -61,7 +63,16 @@ public class StatementOfAccountsAppService : ApplicationService, IStatementOfAcc
     /// Deductions on payments (withholding, bank charges) are fully factored into settlement.
     /// Per ERPNext PR #58437 / commit dbe153a15e.
     /// </summary>
-    public async Task<StatementOfAccountsDto> GetCustomerStatementAsync(
+    public Task<StatementOfAccountsDto> GetCustomerStatementAsync(
+        Guid customerId, Guid companyId, DateTime fromDate, DateTime toDate)
+        => BuildCustomerStatementAsync(_siRepository, _peRepository, customerId, companyId, fromDate, toDate);
+
+    /// <summary>
+    /// The customer statement without the permission check, for <see cref="Sales.StatementEmailSender"/>:
+    /// the scheduled statement run has no user.
+    /// </summary>
+    internal static async Task<StatementOfAccountsDto> BuildCustomerStatementAsync(
+        IRepository<SalesInvoice, Guid> siRepository, IRepository<PaymentEntry, Guid> peRepository,
         Guid customerId, Guid companyId, DateTime fromDate, DateTime toDate)
     {
         if (fromDate.Date > toDate.Date)
@@ -69,8 +80,8 @@ public class StatementOfAccountsAppService : ApplicationService, IStatementOfAcc
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
         }
 
-        var siQuery = await _siRepository.GetQueryableAsync();
-        var peQuery = await GetPaymentQueryableWithTaxesAsync();
+        var siQuery = await siRepository.GetQueryableAsync();
+        var peQuery = await GetPaymentQueryableWithTaxesAsync(peRepository);
         var toDateExclusive = toDate.Date.AddDays(1);
 
         // Get all posted invoices for this customer in the date range

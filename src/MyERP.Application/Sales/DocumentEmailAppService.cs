@@ -427,22 +427,9 @@ public class DocumentEmailAppService : ApplicationService, IDocumentEmailAppServ
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.RecipientEmailRequired)
                 .WithData("reason", "No email address found for customer. Please provide a recipient email.");
 
-        var variables = new Dictionary<string, string>
-        {
-            ["company_name"] = company.Name,
-            ["customer_name"] = customer.Name,
-            ["party_name"] = customer.Name,
-            ["from_date"] = input.FromDate.ToString("dd/MM/yyyy"),
-            ["to_date"] = input.ToDate.ToString("dd/MM/yyyy"),
-        };
-
-        var sent = await _emailService.SendSalesInvoiceEmailAsync(new SendDocumentEmailInput
-        {
-            RecipientEmail = recipientEmail,
-            CcEmails = input.CcEmails,
-            Variables = variables,
-            AttachPdf = input.AttachPdf,
-        });
+        var statementSender = LazyServiceProvider.LazyGetRequiredService<StatementEmailSender>();
+        var sent = await statementSender.SendAsync(company, customer, input.FromDate, input.ToDate,
+            recipientEmail, input.CcEmails, input.AttachPdf);
         EnsureSent(sent, recipientEmail);
     }
 

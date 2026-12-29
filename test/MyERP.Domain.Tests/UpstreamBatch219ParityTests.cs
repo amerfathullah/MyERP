@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using MyERP.Accounting.Entities;
 using MyERP.Core;
 using MyERP.Core.DomainServices;
 using MyERP.Core.Entities;
@@ -17,6 +18,7 @@ using MyERP.Inventory.Entities;
 using MyERP.Manufacturing;
 using MyERP.Manufacturing.Entities;
 using MyERP.Purchasing.Entities;
+using MyERP.Sales;
 using MyERP.Sales.BackgroundJobs;
 using MyERP.Sales.Entities;
 using NSubstitute;
@@ -121,11 +123,11 @@ public class UpstreamBatch219ParityTests
 
         var template = new EmailTemplate(
             Guid.NewGuid(),
-            "DefaultSalesInvoice",
+            "DefaultStatement",
             "Statement {{company_name}}",
             "Outstanding: {{total_outstanding}} ({{invoice_count}})")
         {
-            DocumentType = "SalesInvoice",
+            DocumentType = "StatementOfAccounts",
             IsEnabled = true,
         };
 
@@ -150,8 +152,12 @@ public class UpstreamBatch219ParityTests
         var pdfService = Substitute.For<IDocumentPdfService>();
         var emailService = new DocumentEmailService(emailSender, templateRepo, companyRepo, pdfService);
 
+        var paymentRepo = Substitute.For<IRepository<PaymentEntry, Guid>>();
+        paymentRepo.WithDetailsAsync(Arg.Any<System.Linq.Expressions.Expression<Func<PaymentEntry, object>>[]>())
+            .Returns(Array.Empty<PaymentEntry>().AsQueryable());
+        var statementSender = new StatementEmailSender(siRepo, paymentRepo, emailService);
         var job = new StatementAutoEmailJob(
-            customerRepo, siRepo, companyRepo, emailService, Substitute.For<ILogger<StatementAutoEmailJob>>());
+            customerRepo, siRepo, companyRepo, statementSender, Substitute.For<ILogger<StatementAutoEmailJob>>());
 
         await job.ExecuteAsync(new StatementAutoEmailJobArgs { CompanyId = companyId, AsOfDate = asOfDate });
 

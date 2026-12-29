@@ -32,6 +32,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                 <option value="SalesOrder">{{ '::SalesOrder' | abpLocalization }}</option>
                 <option value="DeliveryNote">{{ '::DeliveryNote' | abpLocalization }}</option>
                 <option value="PaymentEntry">{{ '::PaymentEntry' | abpLocalization }}</option>
+                <option value="StatementOfAccounts">{{ '::StatementOfAccounts' | abpLocalization }}</option>
                 <option value="Dunning">{{ '::Dunning' | abpLocalization }}</option>
               </select>
             </div>
