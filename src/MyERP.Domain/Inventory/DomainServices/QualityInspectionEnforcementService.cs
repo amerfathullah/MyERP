@@ -53,6 +53,26 @@ public class QualityInspectionEnforcementService : DomainService
     }
 
     /// <summary>
+    /// Validates QI for Purchase Invoice with UpdateStock=true (direct purchase without PR).
+    /// </summary>
+    public async Task ValidateForPurchaseInvoiceAsync(
+        Guid invoiceId, Guid[] itemIds, Guid? tenantId)
+    {
+        await ValidateAsync(invoiceId, "PurchaseInvoice", itemIds,
+            InspectionType.Incoming, i => i.InspectionRequiredBeforePurchase, tenantId);
+    }
+
+    /// <summary>
+    /// Validates QI for Subcontracting Receipt primary finished items entering stock.
+    /// </summary>
+    public async Task ValidateForSubcontractingReceiptAsync(
+        Guid receiptId, Guid[] itemIds, Guid? tenantId)
+    {
+        await ValidateAsync(receiptId, "SubcontractingReceipt", itemIds,
+            InspectionType.Incoming, i => i.InspectionRequiredBeforePurchase, tenantId);
+    }
+
+    /// <summary>
     /// Validates that all items requiring QI in a Delivery Note have
     /// a submitted+accepted Quality Inspection linked.
     /// </summary>
@@ -153,7 +173,7 @@ public class QualityInspectionEnforcementService : DomainService
         if (itemIds.Length == 0) return;
 
         // Per ERPNext commit fad1a32e63: allow making quality inspection after purchase or delivery
-        if (referenceType is "PurchaseReceipt" or "PurchaseInvoice" or "SalesInvoice" or "DeliveryNote")
+        if (referenceType is "PurchaseReceipt" or "PurchaseInvoice" or "SubcontractingReceipt" or "SalesInvoice" or "DeliveryNote")
         {
             var allowAfterStr = await _settingProvider.GetOrNullAsync(MyERPSettings.Stock.AllowToMakeQualityInspectionAfterPurchaseOrDelivery);
             if (bool.TryParse(allowAfterStr, out var allowAfter) && allowAfter) return;
@@ -171,6 +191,7 @@ public class QualityInspectionEnforcementService : DomainService
         var submittedQis = qiQueryable
             .Where(qi => qi.ReferenceType == referenceType
                       && qi.ReferenceId == referenceId
+                      && qi.InspectionType == expectedType
                       && qi.DocStatus == Core.DocumentStatus.Submitted)
             .Select(qi => new { qi.ItemId, qi.Status })
             .ToList();

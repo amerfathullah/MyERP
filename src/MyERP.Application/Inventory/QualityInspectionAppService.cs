@@ -321,10 +321,31 @@ public class QualityInspectionAppService : ApplicationService, IQualityInspectio
                         isCancelled = true;
                         docNumber = doc.EntryNumber ?? string.Empty;
                     }
-                    else if (doc.Status == Core.DocumentStatus.Submitted || doc.Status == Core.DocumentStatus.Posted)
+                    else if (doc.Status == Core.DocumentStatus.Posted)
                     {
+                        // StockEntry enforces QI at PostAsync (not SubmitAsync), so QI must be allowed while Draft or Submitted.
                         isSubmitted = true;
                         docNumber = doc.EntryNumber ?? string.Empty;
+                    }
+                }
+                break;
+            }
+            case "SubcontractingReceipt":
+            {
+                var repo = LazyServiceProvider.LazyGetRequiredService<IRepository<Purchasing.Entities.SubcontractingReceipt, Guid>>();
+                var doc = await repo.FindAsync(referenceId);
+                if (doc != null)
+                {
+                    docCompanyId = doc.CompanyId;
+                    if (doc.Status == Purchasing.SubcontractingReceiptStatus.Cancelled)
+                    {
+                        isCancelled = true;
+                        docNumber = doc.ReceiptNumber;
+                    }
+                    else if (doc.Status == Purchasing.SubcontractingReceiptStatus.Submitted)
+                    {
+                        isSubmitted = true;
+                        docNumber = doc.ReceiptNumber;
                     }
                 }
                 break;
@@ -414,7 +435,7 @@ public class QualityInspectionAppService : ApplicationService, IQualityInspectio
             var item = await itemRepo.FindAsync(itemId);
             if (item != null)
             {
-                if ((referenceType == "PurchaseReceipt" || referenceType == "PurchaseInvoice")
+                if ((referenceType == "PurchaseReceipt" || referenceType == "PurchaseInvoice" || referenceType == "SubcontractingReceipt")
                     && !item.InspectionRequiredBeforePurchase)
                 {
                     throw new BusinessException(MyERPDomainErrorCodes.QualityInspectionNotRequired)

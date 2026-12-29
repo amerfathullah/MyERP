@@ -1026,6 +1026,23 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
         await LazyServiceProvider.LazyGetRequiredService<MyERP.Inventory.DomainServices.PutawayService>()
             .ValidatePutawayCapacityAsync(scr.CompanyId, MyERP.Inventory.DomainServices.PutawayMovementBuilder.For(scr));
 
+        if (!scr.IsReturn)
+        {
+            var qiEnforcement = LazyServiceProvider.LazyGetService<MyERP.Inventory.DomainServices.QualityInspectionEnforcementService>();
+            if (qiEnforcement != null)
+            {
+                var primaryItemIds = scr.Items
+                    .Where(i => string.IsNullOrEmpty(i.SecondaryItemType))
+                    .Select(i => i.ItemId)
+                    .Distinct()
+                    .ToArray();
+                if (primaryItemIds.Length > 0)
+                {
+                    await qiEnforcement.ValidateForSubcontractingReceiptAsync(scr.Id, primaryItemIds, scr.TenantId);
+                }
+            }
+        }
+
         scr.Submit();
 
         var sco = await _scoRepository.GetAsync(scr.SubcontractingOrderId);

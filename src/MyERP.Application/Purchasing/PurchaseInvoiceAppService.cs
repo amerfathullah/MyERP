@@ -1923,6 +1923,26 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
         if (invoice.UpdateStock && invoice.WarehouseId.HasValue)
         {
             var itemRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Inventory.Entities.Item, Guid>>();
+
+            if (!invoice.IsReturn)
+            {
+                var qiEnforcement = LazyServiceProvider.LazyGetService<Inventory.DomainServices.QualityInspectionEnforcementService>();
+                if (qiEnforcement != null)
+                {
+                    var stockItemIds = new List<Guid>();
+                    foreach (var line in invoice.Items)
+                    {
+                        var itemEntity = await itemRepo.FindAsync(line.ItemId);
+                        if (itemEntity == null || itemEntity.MaintainStock)
+                            stockItemIds.Add(line.ItemId);
+                    }
+                    if (stockItemIds.Count > 0)
+                    {
+                        await qiEnforcement.ValidateForPurchaseInvoiceAsync(
+                            invoice.Id, stockItemIds.Distinct().ToArray(), invoice.TenantId);
+                    }
+                }
+            }
             PurchaseInvoice? originalPi = null;
             List<PurchaseInvoice> priorSubmittedReturns = new();
             if (invoice.IsReturn && invoice.ReturnAgainstId.HasValue)
