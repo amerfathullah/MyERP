@@ -2151,9 +2151,13 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
 
         // Update linked Purchase Order BilledQty + fulfillment status
         // Per ERPNext PR #61336 / purchase_invoice.py:
-        // non-returns update PO BilledQty; returns/debit notes update PO BilledQty only if UpdateBilledAmountInPurchaseOrder is true.
-        var isCreditOrDebitNote = invoice.IsReturn || invoice.IsDebitNote;
-        if (!isCreditOrDebitNote || invoice.UpdateBilledAmountInPurchaseOrder)
+        // - Normal bills increase PO BilledQty (with over-billing tolerance check).
+        // - Purchase Returns (IsReturn = true) reduce PO BilledQty only when UpdateBilledAmountInPurchaseOrder is true.
+        // - Positive additional-charge Self-Billed Debit Notes (IsDebitNote = true, IsReturn = false) add payable value
+        //   without returning billed quantities, so they must never subtract from PO BilledQty.
+        var isPositiveAdditionalChargeDebitNote = invoice.IsDebitNote && !invoice.IsReturn;
+        var isReturnNote = invoice.IsReturn;
+        if (!isPositiveAdditionalChargeDebitNote && (!isReturnNote || invoice.UpdateBilledAmountInPurchaseOrder))
         {
             var poItemIds = invoice.Items
                 .Where(i => i.PurchaseOrderItemId.HasValue)
@@ -2168,8 +2172,8 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
                     .Where(po => po.Items.Any(poi => poItemIds.Contains(poi.Id)))
                     .ToList();
 
-                // Over-billing tolerance: only check for normal (non-return/non-debit note) invoices
-                if (!isCreditOrDebitNote)
+                // Over-billing tolerance: only check for normal (non-return) invoices
+                if (!isReturnNote)
                 {
                     var billingCompany = await _companyRepository.GetAsync(invoice.CompanyId);
                     var billingAllowancePct = billingCompany.OverBillingAllowance;
@@ -2221,9 +2225,9 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
                                 ? Math.Round(totalStockQty / poItem.ConversionFactor, 4)
                                 : totalStockQty;
 
-                            if (isCreditOrDebitNote)
+                            if (isReturnNote)
                             {
-                                // Order-touching return/debit note reduces billed qty
+                                // Order-touching return reduces billed qty
                                 poItem.BilledQty = Math.Max(0, Math.Round(poItem.BilledQty - Math.Abs(qtyInPoUom), 4));
                             }
                             else
@@ -2249,7 +2253,7 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
         // Per ERPNext commit 00a2402839: debit notes made from a Purchase Return are ALWAYS capped by the
         // return row regardless of UpdateBilledAmountInPurchaseReceipt, so validate PR over-billing for
         // normal invoices AND for return invoices referencing Purchase Return rows.
-        if (prItemIds.Any() && (!isCreditOrDebitNote || invoice.IsReturn))
+        if (prItemIds.Any() && !isPositiveAdditionalChargeDebitNote)
         {
             var prRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<PurchaseReceipt, Guid>>();
             var prQuery = await prRepo.GetQueryableAsync();
@@ -2272,7 +2276,7 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
                     if (prItem == null) continue;
 
                     var isPurchaseReturnRow = pr.IsReturn || prItem.Quantity < 0m;
-                    if (isCreditOrDebitNote && !isPurchaseReturnRow)
+                    if (isReturnNote && !isPurchaseReturnRow)
                     {
                         continue;
                     }
@@ -2683,8 +2687,9 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
         }
 
         // Reverse linked Purchase Order BilledQty
-        var isCreditOrDebitNote = invoice.IsReturn || invoice.IsDebitNote;
-        if (!isCreditOrDebitNote || invoice.UpdateBilledAmountInPurchaseOrder)
+        var isPositiveAdditionalChargeDebitNote = invoice.IsDebitNote && !invoice.IsReturn;
+        var isReturnNote = invoice.IsReturn;
+        if (!isPositiveAdditionalChargeDebitNote && (!isReturnNote || invoice.UpdateBilledAmountInPurchaseOrder))
         {
             var poItemIds = invoice.Items
                 .Where(i => i.PurchaseOrderItemId.HasValue)
@@ -2715,9 +2720,9 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
                                 ? Math.Round(totalStockQty / poItem.ConversionFactor, 4)
                                 : totalStockQty;
 
-                            if (isCreditOrDebitNote)
+                            if (isReturnNote)
                             {
-                                // Reversal of return/debit note restores billed quantity
+                                // Reversal of return restores billed quantity
                                 poItem.BilledQty = Math.Round(poItem.BilledQty + Math.Abs(qtyInPoUom), 4);
                             }
                             else
@@ -3018,7 +3023,7 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
         debitNote.BuyerTin = original.BuyerTin;
         debitNote.IsSubmitToLhdn = original.IsSubmitToLhdn;
         debitNote.UpdateStock = false;
-        debitNote.UpdateBilledAmountInPurchaseOrder = true;
+        debitNote.UpdateBilledAmountInPurchaseOrder = false;
         debitNote.EInvoiceDocType = EInvoiceDocumentType.SelfBilledDebitNote;
 
         foreach (var item in original.Items)

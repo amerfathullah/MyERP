@@ -8377,6 +8377,13 @@
     "ConfirmReject": "Confirm Rejection",
     "LhdnRejectedSuccessfully": "e-Invoice rejected on LHDN.",
     "ViewDetails": "View Details",
-    "SearchSubmissionsPlaceholder": "Search invoice #, UUID, or reason..."
+    "SearchSubmissionsPlaceholder": "Search invoice #, UUID, or reason...",
+    "SalesStatusBreakdown": "Sales Status Breakdown",
+    "RefundNote": "Refund Note",
+    "SelfBilledCreditNote": "Self-Billed Credit Note",
+    "SelfBilledDebitNote": "Self-Billed Debit Note",
+    "SelfBilledRefundNote": "Self-Billed Refund Note",
+    "TaxpayerName": "Taxpayer Name",
+    "LhdnDocType": "LHDN Type"
   }
 }

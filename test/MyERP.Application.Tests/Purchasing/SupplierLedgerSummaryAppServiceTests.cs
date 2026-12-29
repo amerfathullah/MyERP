@@ -165,6 +165,42 @@ public class SupplierLedgerSummaryAppServiceTests
     }
 
     [Fact]
+    public async Task GetReportAsync_PositiveAdditionalChargeDebitNote_IncreasesInvoicedAmountNotReturns()
+    {
+        var inv = new PurchaseInvoice(Guid.NewGuid(), _companyId, _supplierId1, "PINV-DN-1", new DateTime(2026, 1, 10));
+        inv.AddItem(Guid.NewGuid(), "Steel", 1m, 1000m, 0m);
+        inv.Submit();
+
+        // Positive self-billed Debit Note (additional supplier charge, IsReturn = false)
+        var dn = new PurchaseInvoice(Guid.NewGuid(), _companyId, _supplierId1, "PDN-001", new DateTime(2026, 1, 15))
+        {
+            IsDebitNote = true,
+            IsReturn = false,
+        };
+        dn.AddItem(Guid.NewGuid(), "Price adjustment", 1m, 150m, 0m);
+        dn.Submit();
+
+        _invoiceRepo.GetQueryableAsync().Returns(Task.FromResult(new List<PurchaseInvoice> { inv, dn }.AsQueryable()));
+        _paymentRepo.GetQueryableAsync().Returns(Task.FromResult(new List<PaymentEntry>().AsQueryable()));
+
+        var appService = new SupplierLedgerSummaryAppService(
+            _supplierRepo, _invoiceRepo, _paymentRepo, _journalRepo, _companyRepo);
+
+        var result = await appService.GetReportAsync(new SupplierLedgerSummaryRequestDto
+        {
+            CompanyId = _companyId,
+            FromDate = new DateTime(2026, 1, 1),
+            ToDate = new DateTime(2026, 1, 31)
+        });
+
+        var row = result.Rows.Single();
+        row.InvoicedAmount.ShouldBe(1150m);
+        row.ReturnAmount.ShouldBe(0m);
+        row.ClosingBalance.ShouldBe(1150m);
+        row.DrOrCr.ShouldBe("Cr");
+    }
+
+    [Fact]
     public async Task GetReportAsync_SupplierIdFilter_RestrictsResults()
     {
         var inv1 = new PurchaseInvoice(Guid.NewGuid(), _companyId, _supplierId1, "PINV-004", new DateTime(2026, 1, 10));

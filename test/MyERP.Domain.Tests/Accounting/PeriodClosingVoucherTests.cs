@@ -484,4 +484,90 @@ public class PeriodClosingVoucherTests
             await service.ValidateForSubmitAsync(pcv));
         ex.Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
     }
+
+    [Fact]
+    public async System.Threading.Tasks.Task GetStockValueOnAsync_DoesNotDoubleCountCumulativeStockValueOnZeroDiffSle()
+    {
+        var companyId = Guid.NewGuid();
+        var postingDate = new DateTime(2026, 7, 15, 0, 0, 0, DateTimeKind.Utc);
+
+        var sle1 = new StockLedgerEntry(Guid.NewGuid(), companyId, Guid.NewGuid(), Guid.NewGuid(),
+            postingDate.AddDays(-2), 10m, 100m, 10m, 1000m)
+        {
+            StockValue = 1000m,
+            StockValueDifference = 1000m,
+        };
+        // Zero-diff entry (e.g., unchanged reconciliation row) still carries cumulative StockValue = 1000m
+        var sle2 = new StockLedgerEntry(Guid.NewGuid(), companyId, Guid.NewGuid(), Guid.NewGuid(),
+            postingDate.AddDays(-1), 0m, 100m, 10m, 1000m)
+        {
+            StockValue = 1000m,
+            StockValueDifference = 0m,
+        };
+
+        var sleRepo = Substitute.For<Volo.Abp.Domain.Repositories.IRepository<MyERP.Inventory.Entities.StockLedgerEntry, Guid>>();
+        sleRepo.GetQueryableAsync().Returns(System.Threading.Tasks.Task.FromResult(new List<StockLedgerEntry> { sle1, sle2 }.AsQueryable()));
+
+        var service = new MyERP.Accounting.DomainServices.PeriodClosingPostingService(
+            Substitute.For<Volo.Abp.Domain.Repositories.IRepository<JournalEntry, Guid>>(),
+            Substitute.For<Volo.Abp.Domain.Repositories.IRepository<JournalEntryLine, Guid>>(),
+            Substitute.For<Volo.Abp.Domain.Repositories.IRepository<Account, Guid>>(),
+            Substitute.For<Volo.Abp.Domain.Repositories.IRepository<FiscalYear, Guid>>(),
+            Substitute.For<Volo.Abp.Domain.Repositories.IRepository<MyERP.Core.Entities.Company, Guid>>(),
+            new MyERP.Accounting.DomainServices.AccountClosingBalanceService(
+                Substitute.For<Volo.Abp.Domain.Repositories.IRepository<AccountClosingBalance, Guid>>(),
+                Substitute.For<Volo.Abp.Domain.Repositories.IRepository<JournalEntry, Guid>>(),
+                Substitute.For<Volo.Abp.Domain.Repositories.IRepository<JournalEntryLine, Guid>>()),
+            sleRepo,
+            Substitute.For<Volo.Abp.Domain.Repositories.IRepository<MyERP.Inventory.Entities.StockClosingEntry, Guid>>());
+
+        var stockValue = await service.GetStockValueOnAsync(companyId, postingDate);
+        stockValue.ShouldBe(1000m);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task CalculateClosingEntriesAsync_ClosesExactOneCentPlBalance()
+    {
+        var companyId = Guid.NewGuid();
+        var expenseId = Guid.NewGuid();
+        var cashId = Guid.NewGuid();
+        var postingDate = new DateTime(2026, 12, 31, 0, 0, 0, DateTimeKind.Utc);
+
+        var je = new JournalEntry(Guid.NewGuid(), companyId, Guid.NewGuid(), postingDate);
+        je.AddLine(expenseId, 0.01m, true);
+        je.AddLine(cashId, 0.01m, false);
+        je.Post();
+
+        var journalRepo = Substitute.For<Volo.Abp.Domain.Repositories.IRepository<JournalEntry, Guid>>();
+        journalRepo.GetListAsync(Arg.Any<System.Linq.Expressions.Expression<Func<JournalEntry, bool>>>())
+            .Returns(new List<JournalEntry> { je });
+
+        var lineRepo = Substitute.For<Volo.Abp.Domain.Repositories.IRepository<JournalEntryLine, Guid>>();
+        lineRepo.GetListAsync(Arg.Any<System.Linq.Expressions.Expression<Func<JournalEntryLine, bool>>>())
+            .Returns(je.Lines.ToList());
+
+        var accountRepo = Substitute.For<Volo.Abp.Domain.Repositories.IRepository<Account, Guid>>();
+        accountRepo.GetListAsync(Arg.Any<System.Linq.Expressions.Expression<Func<Account, bool>>>())
+            .Returns(new List<Account>
+            {
+                new Account(expenseId, companyId, "5001", "Rounding Expense", AccountType.Expense),
+                new Account(cashId, companyId, "1100", "Cash", AccountType.Asset),
+            });
+
+        var service = new MyERP.Accounting.DomainServices.PeriodClosingPostingService(
+            journalRepo,
+            lineRepo,
+            accountRepo,
+            Substitute.For<Volo.Abp.Domain.Repositories.IRepository<FiscalYear, Guid>>(),
+            Substitute.For<Volo.Abp.Domain.Repositories.IRepository<MyERP.Core.Entities.Company, Guid>>(),
+            new MyERP.Accounting.DomainServices.AccountClosingBalanceService(
+                Substitute.For<Volo.Abp.Domain.Repositories.IRepository<AccountClosingBalance, Guid>>(),
+                journalRepo,
+                lineRepo));
+
+        var result = await service.CalculateClosingEntriesAsync(companyId, postingDate);
+        result.Balances.Count.ShouldBe(1);
+        result.Balances[0].NetBalance.ShouldBe(0.01m);
+        result.TotalNetPL.ShouldBe(0.01m);
+    }
 }

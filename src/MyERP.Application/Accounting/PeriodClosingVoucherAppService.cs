@@ -114,12 +114,30 @@ public class PeriodClosingVoucherAppService : ApplicationService, IPeriodClosing
         };
 
         var pcvPostingService = LazyServiceProvider.LazyGetRequiredService<PeriodClosingPostingService>();
+        await ValidatePostingDateWithinFiscalYearAsync(pcv);
         await pcvPostingService.ValidateClosingAccountAsync(pcv);
 
         await _repository.InsertAsync(pcv);
         var dto = ObjectMapper.Map<PeriodClosingVoucher, PeriodClosingVoucherDto>(pcv);
         await PopulateClosingAccountNamesAsync([dto]);
         return dto;
+    }
+
+    private async Task ValidatePostingDateWithinFiscalYearAsync(PeriodClosingVoucher pcv)
+    {
+        if (pcv.FiscalYearId == Guid.Empty) return;
+
+        var fyRepo = LazyServiceProvider?.LazyGetService<IRepository<FiscalYear, Guid>>();
+        if (fyRepo == null) return;
+
+        var fy = await fyRepo.FindAsync(pcv.FiscalYearId);
+        if (fy == null) return;
+
+        if (pcv.PostingDate.Date < fy.StartDate.Date || pcv.PostingDate.Date > fy.EndDate.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Posting date {pcv.PostingDate:yyyy-MM-dd} must fall within Fiscal Year '{fy.Name}' ({fy.StartDate:yyyy-MM-dd} to {fy.EndDate:yyyy-MM-dd}).");
+        }
     }
 
     public async Task<PeriodClosingStockDifferenceDto> GetStockValueDifferenceAsync(Guid id)
@@ -152,7 +170,8 @@ public class PeriodClosingVoucherAppService : ApplicationService, IPeriodClosing
             pcv.SetStockValueDifference(input.StockValueDifference.Value);
         }
 
-        // Validate posting period is not frozen/closed
+        // Validate posting period is not frozen/closed and falls within the selected Fiscal Year
+        await ValidatePostingDateWithinFiscalYearAsync(pcv);
         await _postingOrchestrator.ValidatePostingPeriodAsync(
             pcv.CompanyId, pcv.PostingDate, "PeriodClosingVoucher");
 

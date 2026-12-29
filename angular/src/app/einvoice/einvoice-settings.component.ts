@@ -6,7 +6,8 @@ import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { EInvoiceSettingsService } from '../proxy/einvoice/einvoice-settings.service';
-import type { EInvoiceConnectionStatusDto } from '../proxy/einvoice/models';
+import { EInvoiceService } from '../proxy/einvoice/einvoice.service';
+import type { EInvoiceConnectionStatusDto, TaxpayerTinValidationResultDto } from '../proxy/einvoice/models';
 import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
 
 @Component({
@@ -104,14 +105,18 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
         <div class="card-body">
           <form [formGroup]="certForm" (ngSubmit)="saveCertificate()">
             <div class="row g-3">
-              <div class="col-12">
-                <label class="form-label">{{ '::CertificateBase64Pfx' | abpLocalization }} *</label>
-                <textarea class="form-control font-monospace" formControlName="certificateBase64" rows="4"
-                  [placeholder]="'::Placeholder:Base64PfxCertificate' | abpLocalization"></textarea>
+              <div class="col-md-6">
+                <label class="form-label">{{ '::CertificateFilePfxP12' | abpLocalization }}</label>
+                <input type="file" class="form-control" accept=".pfx,.p12" (change)="onCertificateFileSelected($event)" />
               </div>
-              <div class="col-md-4">
+              <div class="col-md-6">
                 <label class="form-label">{{ '::CertificatePassword' | abpLocalization }}</label>
                 <input type="password" class="form-control" formControlName="certificatePassword" />
+              </div>
+              <div class="col-12">
+                <label class="form-label">{{ '::CertificateBase64Pfx' | abpLocalization }} *</label>
+                <textarea class="form-control font-monospace" formControlName="certificateBase64" rows="3"
+                  [placeholder]="'::Placeholder:Base64PfxCertificate' | abpLocalization"></textarea>
               </div>
             </div>
             <div class="mt-3">
@@ -125,7 +130,7 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
       </div>
 
       <!-- TIN Lookup -->
-      <div class="card">
+      <div class="card mb-4">
         <div class="card-header"><h6 class="mb-0"><i class="fa fa-search me-2"></i>{{ '::TaxpayerTinLookup' | abpLocalization }}</h6></div>
         <div class="card-body">
           <div class="row g-3">
@@ -164,6 +169,50 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
         </div>
       </div>
 
+      <!-- Validate TIN -->
+      <div class="card">
+        <div class="card-header"><h6 class="mb-0"><i class="fa fa-check-circle me-2"></i>{{ '::ValidateTin' | abpLocalization }}</h6></div>
+        <div class="card-body">
+          <p class="text-muted small mb-3">{{ '::ValidateTinHelp' | abpLocalization }}</p>
+          <div class="row g-3">
+            <div class="col-md-3">
+              <label class="form-label">{{ '::Tin' | abpLocalization }}</label>
+              <input class="form-control" [(ngModel)]="validateTinValue" placeholder="C2584563200" />
+            </div>
+            <div class="col-md-2">
+              <label class="form-label">{{ '::IdType' | abpLocalization }}</label>
+              <select class="form-select" [(ngModel)]="validateIdType">
+                <option value="BRN">{{ '::BrnBusinessRegistration' | abpLocalization }}</option>
+                <option value="NRIC">{{ '::NricNationalId' | abpLocalization }}</option>
+                <option value="PASSPORT">{{ '::Passport' | abpLocalization }}</option>
+                <option value="ARMY">{{ '::ArmyId' | abpLocalization }}</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">{{ '::IdValue' | abpLocalization }}</label>
+              <input class="form-control" [(ngModel)]="validateIdValue" [placeholder]="'::Placeholder:TaxpayerIdValueSample' | abpLocalization" />
+            </div>
+            <div class="col-md-3 d-flex align-items-end">
+              <button class="btn btn-outline-success w-100" (click)="validateTaxpayerTin()" [disabled]="!validateTinValue.trim() || !validateIdValue.trim() || tinValidating()">
+                @if (tinValidating()) { <i class="fa fa-spinner fa-spin me-1"></i> }
+                {{ '::ValidateTin' | abpLocalization }}
+              </button>
+            </div>
+          </div>
+          @if (tinValidationResult(); as vr) {
+            <div class="mt-3 p-3 rounded small"
+              [class.bg-success-subtle]="vr.isValid"
+              [class.bg-danger-subtle]="!vr.isValid">
+              @if (vr.isValid) {
+                <span class="text-success"><i class="fa fa-circle-check me-1"></i>{{ '::TinValid' | abpLocalization }} (<code>{{ vr.tin }}</code>)</span>
+              } @else {
+                <span class="text-danger"><i class="fa fa-circle-xmark me-1"></i>{{ vr.errorMessage || ('::TinInvalid' | abpLocalization) }}</span>
+              }
+            </div>
+          }
+        </div>
+      </div>
+
       <div class="mt-3">
         <a class="btn btn-secondary" routerLink="/einvoice">← {{ '::BackToSubmissions' | abpLocalization }}</a>
       </div>
@@ -172,6 +221,7 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
 })
 export class EInvoiceSettingsComponent implements OnInit {
   private settingsService = inject(EInvoiceSettingsService);
+  private eInvoiceApi = inject(EInvoiceService, { optional: true });
   private fb = inject(FormBuilder);
   private toaster = inject(ToasterService);
   private localization = inject(LocalizationService);
@@ -183,8 +233,13 @@ export class EInvoiceSettingsComponent implements OnInit {
   savingCert = signal(false);
   tinSearching = signal(false);
   tinResult = signal<any>(null);
+  tinValidating = signal(false);
+  tinValidationResult = signal<TaxpayerTinValidationResultDto | null>(null);
   tinIdType = 'BRN';
   tinIdValue = '';
+  validateTinValue = '';
+  validateIdType = 'BRN';
+  validateIdValue = '';
 
   credForm = this.fb.group({
     clientId: ['', Validators.required],
@@ -258,6 +313,19 @@ export class EInvoiceSettingsComponent implements OnInit {
     });
   }
 
+  onCertificateFileSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    if (!input.files?.length) return;
+    const file = input.files[0];
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result ?? '');
+      const base64 = result.includes(',') ? result.split(',')[1] : result;
+      this.certForm.patchValue({ certificateBase64: base64 });
+    };
+    reader.readAsDataURL(file);
+  }
+
   saveCertificate(): void {
     if (this.certForm.invalid) return;
     this.savingCert.set(true);
@@ -283,6 +351,26 @@ export class EInvoiceSettingsComponent implements OnInit {
       error: (err: any) => {
         this.tinResult.set({ isSuccess: false, errorMessage: extractAbpErrorMessage(err, this.localization.instant('::LookupFailed')) });
         this.tinSearching.set(false);
+      },
+    });
+  }
+
+  validateTaxpayerTin(): void {
+    if (!this.eInvoiceApi) return;
+    const tin = this.validateTinValue.trim();
+    const idVal = this.validateIdValue.trim();
+    if (!tin || !idVal) return;
+    this.tinValidating.set(true);
+    this.tinValidationResult.set(null);
+    this.eInvoiceApi.validateTaxpayerTin({
+      tin,
+      idType: this.validateIdType,
+      idValue: idVal,
+    }).subscribe({
+      next: r => { this.tinValidationResult.set(r); this.tinValidating.set(false); },
+      error: (err: any) => {
+        this.tinValidationResult.set({ isValid: false, errorMessage: extractAbpErrorMessage(err, this.localization.instant('::OperationFailed')) });
+        this.tinValidating.set(false);
       },
     });
   }

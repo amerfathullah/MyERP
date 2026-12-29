@@ -125,7 +125,111 @@ public class UpstreamBatch233ParityTests
         });
         insertedJe.ShouldNotBeNull();
         insertedJe!.FiscalYearId.ShouldBe(openFy.Id);
+        insertedJe.IsOpening.ShouldBeTrue();
+        insertedJe.EntryNumber.ShouldBe("JE-OPEN-001");
+        result.EntryNumber.ShouldBe("JE-OPEN-001");
         result.TotalDebit.ShouldBe(1000m);
+    }
+
+    [Fact]
+    public async Task OpeningBalanceAppService_PreservesPartyOnOpeningJeLinesAndFiltersDraftsFromOpeningStatus()
+    {
+        var companyId = Guid.NewGuid();
+        var arAccountId = Guid.NewGuid();
+        var customerId = Guid.NewGuid();
+        var company = new Company(companyId, "Opening Party Co") { CurrencyCode = "USD" };
+        var arAccount = new Account(arAccountId, companyId, "1200", "Accounts Receivable", AccountType.Asset);
+        var tempOpening = new Account(Guid.NewGuid(), companyId, "9999", "Temporary Opening", AccountType.Equity)
+        {
+            AccountSubType = AccountSubType.TemporaryOpening
+        };
+        var openFy = new FiscalYear(Guid.NewGuid(), companyId, "FY 2026", new DateTime(2026, 1, 1), new DateTime(2026, 12, 31));
+
+        var companyRepo = Substitute.For<IRepository<Company, Guid>>();
+        companyRepo.GetAsync(companyId, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(company);
+
+        var accountRepo = Substitute.For<IRepository<Account, Guid>>();
+        accountRepo.GetListAsync(Arg.Any<Expression<Func<Account, bool>>>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(new List<Account> { arAccount });
+        accountRepo.FindAsync(Arg.Any<Expression<Func<Account, bool>>>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(tempOpening);
+
+        var fyRepo = Substitute.For<IRepository<FiscalYear, Guid>>();
+        fyRepo.FindAsync(Arg.Any<Expression<Func<FiscalYear, bool>>>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(openFy);
+
+        JournalEntry? insertedJe = null;
+        var postedJe = new JournalEntry(Guid.NewGuid(), companyId, openFy.Id, new DateTime(2026, 1, 1));
+        postedJe.AddLine(arAccountId, 250m, true);
+        postedJe.AddLine(tempOpening.Id, 250m, false);
+        postedJe.Post();
+        var draftJe = new JournalEntry(Guid.NewGuid(), companyId, openFy.Id, new DateTime(2026, 1, 2));
+        draftJe.AddLine(arAccountId, 999m, true);
+        draftJe.AddLine(tempOpening.Id, 999m, false);
+
+        var jeRepo = Substitute.For<IRepository<JournalEntry, Guid>>();
+        jeRepo.InsertAsync(Arg.Any<JournalEntry>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(ci => { insertedJe = ci.Arg<JournalEntry>(); return Task.FromResult(insertedJe); });
+        jeRepo.GetQueryableAsync().Returns(Task.FromResult(new[] { postedJe, draftJe }.AsQueryable()));
+
+        var allTempLines = new[]
+        {
+            new JournalEntryLine(Guid.NewGuid(), postedJe.Id, tempOpening.Id, 250m, false),
+            new JournalEntryLine(Guid.NewGuid(), draftJe.Id, tempOpening.Id, 999m, false),
+        };
+        var lineRepo = Substitute.For<IRepository<JournalEntryLine, Guid>>();
+        lineRepo.GetListAsync(Arg.Any<Expression<Func<JournalEntryLine, bool>>>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(ci =>
+            {
+                var pred = ci.Arg<Expression<Func<JournalEntryLine, bool>>>().Compile();
+                return Task.FromResult(allTempLines.Where(pred).ToList());
+            });
+
+        var numberGen = Substitute.For<IDocumentNumberGenerator>();
+        numberGen.GenerateAsync(Arg.Any<string>(), Arg.Any<Guid>(), Arg.Any<DateTime?>()).Returns("JE-OPEN-002");
+
+        var guidGen = Substitute.For<IGuidGenerator>();
+        guidGen.Create().Returns(_ => Guid.NewGuid());
+        var currentTenant = Substitute.For<ICurrentTenant>();
+        var lazyProvider = Substitute.For<IAbpLazyServiceProvider>();
+        lazyProvider.LazyGetRequiredService<IGuidGenerator>().Returns(guidGen);
+        lazyProvider.LazyGetService<IGuidGenerator>().Returns(guidGen);
+        lazyProvider.LazyGetService<IGuidGenerator>(Arg.Any<Func<IServiceProvider, object>>()).Returns(guidGen);
+        lazyProvider.LazyGetRequiredService<ICurrentTenant>().Returns(currentTenant);
+        lazyProvider.LazyGetService<ICurrentTenant>().Returns(currentTenant);
+        lazyProvider.LazyGetService<ICurrentTenant>(Arg.Any<Func<IServiceProvider, object>>()).Returns(currentTenant);
+
+        var service = new OpeningBalanceAppService(
+            jeRepo, lineRepo, accountRepo, companyRepo, fyRepo,
+            Substitute.For<IRepository<SalesInvoice, Guid>>(),
+            Substitute.For<IRepository<PurchaseInvoice, Guid>>(),
+            numberGen, pleService: null!)
+        {
+            LazyServiceProvider = lazyProvider
+        };
+
+        await service.CreateOpeningJournalEntryAsync(new CreateOpeningJournalEntryDto
+        {
+            CompanyId = companyId,
+            PostingDate = new DateTime(2026, 1, 1),
+            Remarks = "Go-live AR migration",
+            Lines = new List<OpeningJournalLineDto>
+            {
+                new() { AccountId = arAccountId, Debit = 500m, PartyType = "Customer", PartyId = customerId }
+            }
+        });
+
+        insertedJe.ShouldNotBeNull();
+        insertedJe!.IsOpening.ShouldBeTrue();
+        insertedJe.Narration.ShouldBe("Go-live AR migration");
+        var arLine = insertedJe.Lines.Single(l => l.AccountId == arAccountId);
+        arLine.PartyType.ShouldBe("Customer");
+        arLine.PartyId.ShouldBe(customerId);
+        arLine.Description.ShouldBe("Go-live AR migration");
+
+        var status = await service.GetOpeningStatusAsync(companyId);
+        // Draft JE's -999 line must NOT be included in TemporaryOpeningBalance
+        status.TemporaryOpeningBalance.ShouldBe(-250m);
     }
 
     [Fact]

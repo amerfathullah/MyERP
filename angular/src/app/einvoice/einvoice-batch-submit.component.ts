@@ -29,10 +29,14 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
             <div class="col-md-4">
               <label class="form-label">{{ '::DocumentType' | abpLocalization }}</label>
               <select class="form-select" [(ngModel)]="docType">
-                <option value="SalesInvoice">{{ '::SalesInvoice' | abpLocalization }}</option>
-                <option value="CreditNote">{{ '::CreditNote' | abpLocalization }}</option>
-                <option value="DebitNote">{{ '::DebitNote' | abpLocalization }}</option>
-                <option value="PurchaseInvoice">{{ '::PurchaseInvoiceSelfBilled' | abpLocalization }}</option>
+                <option value="SalesInvoice">{{ '::SalesInvoice' | abpLocalization }} (01)</option>
+                <option value="CreditNote">{{ '::CreditNote' | abpLocalization }} (02)</option>
+                <option value="DebitNote">{{ '::DebitNote' | abpLocalization }} (03)</option>
+                <option value="RefundNote">{{ '::RefundNote' | abpLocalization }} (04)</option>
+                <option value="PurchaseInvoice">{{ '::PurchaseInvoiceSelfBilled' | abpLocalization }} (11-14)</option>
+                <option value="SelfBilledCreditNote">{{ '::SelfBilledCreditNote' | abpLocalization }} (12)</option>
+                <option value="SelfBilledDebitNote">{{ '::SelfBilledDebitNote' | abpLocalization }} (13)</option>
+                <option value="SelfBilledRefundNote">{{ '::SelfBilledRefundNote' | abpLocalization }} (14)</option>
               </select>
             </div>
             <div class="col-md-3">
@@ -67,7 +71,8 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
                     <input type="checkbox" [checked]="allSelected()" (change)="toggleAll($event)" />
                   </th>
                   <th>{{ '::DocumentNo' | abpLocalization }}</th>
-                  <th>{{ (docType === 'PurchaseInvoice' ? '::Supplier' : '::Customer') | abpLocalization }}</th>
+                  <th>{{ '::LhdnDocType' | abpLocalization }}</th>
+                  <th>{{ (isPurchaseDocType() ? '::Supplier' : '::Customer') | abpLocalization }}</th>
                   <th class="text-end">{{ '::Amount' | abpLocalization }}</th>
                   <th>{{ '::Date' | abpLocalization }}</th>
                   <th>{{ '::EInvoiceStatus' | abpLocalization }}</th>
@@ -80,6 +85,7 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
                           [disabled]="!isSelectable(inv)" />
                       </td>
                       <td class="fw-semibold small">{{ inv.invoiceNumber || inv.id }}</td>
+                      <td><span class="badge bg-info text-dark">{{ resolveDocTypeCode(inv) }}</span></td>
                       <td class="small">{{ inv.customerName || inv.supplierName || '—' }}</td>
                       <td class="text-end small">{{ (inv.grandTotal ?? 0) | number:'1.2-2' }}</td>
                       <td class="small">{{ (inv.postingDate || inv.issueDate) ? ((inv.postingDate || inv.issueDate) | date:'dd/MM/yy') : '—' }}</td>
@@ -198,6 +204,36 @@ export class EInvoiceBatchSubmitComponent {
     return status !== 'rejected' && status !== 'invalid' && status !== 'failed';
   }
 
+  isPurchaseDocType(): boolean {
+    return this.docType === 'PurchaseInvoice' || this.docType.startsWith('SelfBilled');
+  }
+
+  resolveDocTypeCode(inv: any): string {
+    const raw = inv?.eInvoiceDocType;
+    if (raw !== undefined && raw !== null && raw !== '') {
+      const map: Record<string, string> = {
+        '1': '01', '01': '01', Invoice: '01',
+        '2': '02', '02': '02', CreditNote: '02',
+        '3': '03', '03': '03', DebitNote: '03',
+        '4': '04', '04': '04', RefundNote: '04',
+        '11': '11', SelfBilledInvoice: '11',
+        '12': '12', SelfBilledCreditNote: '12',
+        '13': '13', SelfBilledDebitNote: '13',
+        '14': '14', SelfBilledRefundNote: '14',
+      };
+      const mapped = map[String(raw).trim()];
+      if (mapped) return mapped;
+    }
+    if (this.isPurchaseDocType()) {
+      if (inv?.isReturn) return '12';
+      if (inv?.isDebitNote) return '13';
+      return '11';
+    }
+    if (inv?.isReturn) return '02';
+    if (inv?.isDebitNote) return '03';
+    return '01';
+  }
+
   loadInvoices(): void {
     if (this.fromDate && this.toDate && this.fromDate > this.toDate) {
       this.toaster.error('::MyERP:00011');
@@ -216,10 +252,17 @@ export class EInvoiceBatchSubmitComponent {
       maxResultCount: 200,
     } as any;
 
-    if (this.docType === 'PurchaseInvoice' && this.purchaseInvoiceService) {
+    if (this.isPurchaseDocType() && this.purchaseInvoiceService) {
       this.purchaseInvoiceService.getList(filter).subscribe({
         next: r => {
-          const rows = (r.items ?? []).filter((inv: any) => inv.status === 'Posted' || inv.status === 'Submitted');
+          const rows = (r.items ?? []).filter((inv: any) => {
+            if (inv.status !== 'Posted' && inv.status !== 'Submitted') return false;
+            const code = this.resolveDocTypeCode(inv);
+            if (this.docType === 'SelfBilledCreditNote') return code === '12';
+            if (this.docType === 'SelfBilledDebitNote') return code === '13';
+            if (this.docType === 'SelfBilledRefundNote') return code === '14';
+            return true;
+          });
           this.invoices.set(rows);
           this.loadingInvoices.set(false);
         },
@@ -236,9 +279,11 @@ export class EInvoiceBatchSubmitComponent {
         const rows = (r.items ?? []).filter((inv: any) => {
           if (inv.status !== 'Posted' && inv.status !== 'Submitted') return false;
           if (inv.consolidatedSalesInvoiceId) return false;
-          if (this.docType === 'CreditNote') return !!inv.isReturn;
-          if (this.docType === 'DebitNote') return !!inv.isDebitNote;
-          return !inv.isReturn && !inv.isDebitNote;
+          const code = this.resolveDocTypeCode(inv);
+          if (this.docType === 'RefundNote') return code === '04';
+          if (this.docType === 'CreditNote') return code === '02';
+          if (this.docType === 'DebitNote') return code === '03';
+          return code === '01';
         });
         this.invoices.set(rows);
         this.loadingInvoices.set(false);
@@ -288,7 +333,7 @@ export class EInvoiceBatchSubmitComponent {
     if (!cid) { this.toaster.error('::SelectCompanyFirst'); return; }
     this.submitting.set(true);
     this.results.set(null);
-    const sourceDocumentType = this.docType === 'PurchaseInvoice' ? 'PurchaseInvoice' : 'SalesInvoice';
+    const sourceDocumentType = this.isPurchaseDocType() ? 'PurchaseInvoice' : 'SalesInvoice';
     this.eiService.batchSubmit({
       companyId: cid,
       sourceDocumentType,

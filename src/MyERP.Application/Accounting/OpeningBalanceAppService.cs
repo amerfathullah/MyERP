@@ -118,12 +118,19 @@ public class OpeningBalanceAppService : ApplicationService, IOpeningBalanceAppSe
                 .WithData("reason", $"No open fiscal year found for company covering posting date {input.PostingDate:yyyy-MM-dd}.");
 
         // Create Journal Entry
+        var entryNumber = await _numberGenerator.GenerateAsync("JE", input.CompanyId, input.PostingDate);
         var journalEntry = new JournalEntry(
             GuidGenerator.Create(),
             input.CompanyId,
             fiscalYear.Id,
             input.PostingDate,
-            CurrentTenant.Id);
+            CurrentTenant.Id)
+        {
+            EntryNumber = entryNumber,
+            ReferenceType = "OpeningEntry",
+            IsOpening = true,
+            Narration = string.IsNullOrWhiteSpace(input.Remarks) ? "Opening Balance Entry" : input.Remarks.Trim(),
+        };
 
         // Add account lines
         decimal totalDebit = 0m;
@@ -133,12 +140,20 @@ public class OpeningBalanceAppService : ApplicationService, IOpeningBalanceAppSe
         {
             if (line.Debit > 0)
             {
-                journalEntry.AddLine(line.AccountId, line.Debit, true, line.PartyType);
+                journalEntry.AddLine(
+                    line.AccountId, line.Debit, true,
+                    description: input.Remarks,
+                    partyId: line.PartyId,
+                    partyType: line.PartyType);
                 totalDebit += line.Debit;
             }
             else if (line.Credit > 0)
             {
-                journalEntry.AddLine(line.AccountId, line.Credit, false, line.PartyType);
+                journalEntry.AddLine(
+                    line.AccountId, line.Credit, false,
+                    description: input.Remarks,
+                    partyId: line.PartyId,
+                    partyType: line.PartyType);
                 totalCredit += line.Credit;
             }
         }
@@ -150,33 +165,30 @@ public class OpeningBalanceAppService : ApplicationService, IOpeningBalanceAppSe
             if (difference > 0)
             {
                 // More debits → credit the opening account
-                journalEntry.AddLine(tempOpeningAccount.Id, difference, false);
+                journalEntry.AddLine(tempOpeningAccount.Id, difference, false, description: "Temporary Opening balance");
             }
             else
             {
                 // More credits → debit the opening account
-                journalEntry.AddLine(tempOpeningAccount.Id, Math.Abs(difference), true);
+                journalEntry.AddLine(tempOpeningAccount.Id, Math.Abs(difference), true, description: "Temporary Opening balance");
             }
         }
-
-        // Mark as opening entry
-        journalEntry.ReferenceType = "OpeningEntry";
 
         // Post immediately
         journalEntry.Post();
 
         await _journalRepository.InsertAsync(journalEntry);
 
-        var entryNumber = journalEntry.EntryNumber ?? "";
+        var resolvedEntryNumber = journalEntry.EntryNumber ?? "";
 
         return new OpeningBalanceResultDto
         {
             JournalEntryId = journalEntry.Id,
-            EntryNumber = entryNumber,
+            EntryNumber = resolvedEntryNumber,
             TotalDebit = totalDebit + (difference < 0 ? Math.Abs(difference) : 0),
             TotalCredit = totalCredit + (difference > 0 ? difference : 0),
             TemporaryOpeningAmount = Math.Abs(difference),
-            Message = $"Opening journal entry {entryNumber} created with {input.Lines.Count} lines."
+            Message = $"Opening journal entry {resolvedEntryNumber} created with {input.Lines.Count} lines."
         };
     }
 
@@ -226,6 +238,10 @@ public class OpeningBalanceAppService : ApplicationService, IOpeningBalanceAppSe
 
                 var number = await _numberGenerator.GenerateAsync("SI", input.CompanyId, input.PostingDate);
 
+                var currencyCode = !string.IsNullOrWhiteSpace(input.Currency)
+                    ? input.Currency.Trim().ToUpperInvariant()
+                    : (company.CurrencyCode ?? "MYR");
+
                 var si = new SalesInvoice(
                     GuidGenerator.Create(),
                     input.CompanyId,
@@ -237,6 +253,7 @@ public class OpeningBalanceAppService : ApplicationService, IOpeningBalanceAppSe
                     IsOpening = true,
                     DueDate = invoice.DueDate ?? input.PostingDate,
                     DebitToAccountId = company.DefaultReceivableAccountId.Value,
+                    CurrencyCode = currencyCode,
                 };
 
                 si.AddItem(invoice.ItemId.Value, "Opening Balance", 1m, invoice.OutstandingAmount, 0m);
@@ -244,17 +261,21 @@ public class OpeningBalanceAppService : ApplicationService, IOpeningBalanceAppSe
                 si.Post();
                 await _salesInvoiceRepository.InsertAsync(si);
 
+                var jeNumber = await _numberGenerator.GenerateAsync("JE", input.CompanyId, input.PostingDate);
                 var je = BuildOpeningJournalEntry(input.CompanyId, fiscalYear.Id, input.PostingDate,
                     "SalesInvoice", si.Id,
                     debitAccountId: company.DefaultReceivableAccountId.Value,
                     creditAccountId: tempOpeningAccount.Id,
-                    amount: invoice.OutstandingAmount);
+                    amount: invoice.OutstandingAmount,
+                    entryNumber: jeNumber,
+                    debitPartyType: "Customer",
+                    debitPartyId: invoice.CustomerId.Value);
                 await _journalRepository.InsertAsync(je);
 
                 await _pleService.CreateEntryAsync(
                     input.CompanyId, input.PostingDate, company.DefaultReceivableAccountId.Value,
                     "Customer", invoice.CustomerId.Value, "SalesInvoice", si.Id, "SalesInvoice", si.Id,
-                    invoice.OutstandingAmount, invoice.OutstandingAmount, input.Currency ?? si.CurrencyCode,
+                    invoice.OutstandingAmount, invoice.OutstandingAmount, currencyCode,
                     invoice.DueDate, CurrentTenant.Id);
 
                 created++;
@@ -312,6 +333,10 @@ public class OpeningBalanceAppService : ApplicationService, IOpeningBalanceAppSe
 
                 var number = await _numberGenerator.GenerateAsync("PI", input.CompanyId, input.PostingDate);
 
+                var currencyCode = !string.IsNullOrWhiteSpace(input.Currency)
+                    ? input.Currency.Trim().ToUpperInvariant()
+                    : (company.CurrencyCode ?? "MYR");
+
                 var pi = new PurchaseInvoice(
                     GuidGenerator.Create(),
                     input.CompanyId,
@@ -323,6 +348,7 @@ public class OpeningBalanceAppService : ApplicationService, IOpeningBalanceAppSe
                     IsOpening = true,
                     DueDate = invoice.DueDate ?? input.PostingDate,
                     CreditToAccountId = company.DefaultPayableAccountId.Value,
+                    CurrencyCode = currencyCode,
                     SupplierInvoiceNumber = string.IsNullOrWhiteSpace(invoice.SupplierInvoiceNumber)
                         ? null
                         : invoice.SupplierInvoiceNumber.Trim(),
@@ -333,17 +359,21 @@ public class OpeningBalanceAppService : ApplicationService, IOpeningBalanceAppSe
                 pi.Post();
                 await _purchaseInvoiceRepository.InsertAsync(pi);
 
+                var jeNumber = await _numberGenerator.GenerateAsync("JE", input.CompanyId, input.PostingDate);
                 var je = BuildOpeningJournalEntry(input.CompanyId, fiscalYear.Id, input.PostingDate,
                     "PurchaseInvoice", pi.Id,
                     debitAccountId: tempOpeningAccount.Id,
                     creditAccountId: company.DefaultPayableAccountId.Value,
-                    amount: invoice.OutstandingAmount);
+                    amount: invoice.OutstandingAmount,
+                    entryNumber: jeNumber,
+                    creditPartyType: "Supplier",
+                    creditPartyId: invoice.SupplierId.Value);
                 await _journalRepository.InsertAsync(je);
 
                 await _pleService.CreateEntryAsync(
                     input.CompanyId, input.PostingDate, company.DefaultPayableAccountId.Value,
                     "Supplier", invoice.SupplierId.Value, "PurchaseInvoice", pi.Id, "PurchaseInvoice", pi.Id,
-                    -invoice.OutstandingAmount, -invoice.OutstandingAmount, input.Currency ?? pi.CurrencyCode,
+                    -invoice.OutstandingAmount, -invoice.OutstandingAmount, currencyCode,
                     invoice.DueDate, CurrentTenant.Id);
 
                 created++;
@@ -365,16 +395,20 @@ public class OpeningBalanceAppService : ApplicationService, IOpeningBalanceAppSe
 
     private JournalEntry BuildOpeningJournalEntry(
         Guid companyId, Guid fiscalYearId, DateTime postingDate,
-        string referenceType, Guid referenceId, Guid debitAccountId, Guid creditAccountId, decimal amount)
+        string referenceType, Guid referenceId, Guid debitAccountId, Guid creditAccountId, decimal amount,
+        string? entryNumber = null,
+        string? debitPartyType = null, Guid? debitPartyId = null,
+        string? creditPartyType = null, Guid? creditPartyId = null)
     {
         var je = new JournalEntry(GuidGenerator.Create(), companyId, fiscalYearId, postingDate, CurrentTenant.Id)
         {
+            EntryNumber = entryNumber,
             ReferenceType = referenceType,
             ReferenceId = referenceId,
             IsOpening = true,
         };
-        je.AddLine(debitAccountId, amount, true, "Opening balance");
-        je.AddLine(creditAccountId, amount, false, "Opening balance");
+        je.AddLine(debitAccountId, amount, true, description: "Opening balance", partyId: debitPartyId, partyType: debitPartyType);
+        je.AddLine(creditAccountId, amount, false, description: "Opening balance", partyId: creditPartyId, partyType: creditPartyType);
         je.Validate();
         je.Post();
         return je;
@@ -422,8 +456,12 @@ public class OpeningBalanceAppService : ApplicationService, IOpeningBalanceAppSe
         decimal tempBalance = 0m;
         if (tempOpeningAccount != null)
         {
+            var postedJeIds = (await _journalRepository.GetQueryableAsync())
+                .Where(je => je.CompanyId == companyId && je.Status == DocumentStatus.Posted)
+                .Select(je => je.Id)
+                .ToHashSet();
             var lines = await _lineRepository.GetListAsync(l =>
-                l.AccountId == tempOpeningAccount.Id);
+                l.AccountId == tempOpeningAccount.Id && postedJeIds.Contains(l.JournalEntryId));
             tempBalance = lines.Sum(l => l.IsDebit ? l.Amount : -l.Amount);
         }
 

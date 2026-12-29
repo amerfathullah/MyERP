@@ -188,4 +188,38 @@ describe('EInvoiceBatchSubmitComponent', () => {
     expect(comp.selected()).toEqual([]);
     expect(comp.invoices().find(i => i.id === 'si-posted')?.eInvoiceStatus).toBe('Valid');
   });
+
+  it('filters RefundNote (04) and SelfBilledDebitNote (13) with exact LHDN codes and sourceDocumentType', () => {
+    const { comp, siMock, piMock, eiMock } = createComponent();
+    siMock.getList.mockReturnValue(of({
+      items: [
+        { id: 'si-rn', invoiceNumber: 'RN-1', status: 'Posted', eInvoiceStatus: 'NotSubmitted', isReturn: true, eInvoiceDocType: '04' },
+        { id: 'si-cn', invoiceNumber: 'CN-1', status: 'Posted', eInvoiceStatus: 'NotSubmitted', isReturn: true, eInvoiceDocType: '02' },
+      ],
+    }));
+
+    comp.docType = 'RefundNote';
+    comp.loadInvoices();
+    expect(comp.invoices().map(i => i.id)).toEqual(['si-rn']);
+    expect(comp.resolveDocTypeCode(comp.invoices()[0])).toBe('04');
+
+    piMock.getList.mockReturnValue(of({
+      items: [
+        { id: 'pi-sbdn', invoiceNumber: 'PDN-1', status: 'Posted', eInvoiceStatus: 'NotSubmitted', isDebitNote: true, eInvoiceDocType: '13' },
+        { id: 'pi-std', invoiceNumber: 'PI-9', status: 'Posted', eInvoiceStatus: 'NotSubmitted', isDebitNote: false, eInvoiceDocType: '11' },
+      ],
+    }));
+    comp.docType = 'SelfBilledDebitNote';
+    comp.loadInvoices();
+    expect(comp.invoices().map(i => i.id)).toEqual(['pi-sbdn']);
+    expect(comp.resolveDocTypeCode(comp.invoices()[0])).toBe('13');
+
+    comp.selectAll();
+    comp.submitBatch();
+    expect(eiMock.batchSubmit).toHaveBeenCalledWith({
+      companyId: 'comp-1',
+      sourceDocumentType: 'PurchaseInvoice',
+      documentIds: ['pi-sbdn'],
+    });
+  });
 });

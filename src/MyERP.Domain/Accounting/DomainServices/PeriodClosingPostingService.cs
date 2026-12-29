@@ -247,7 +247,7 @@ public class PeriodClosingPostingService : DomainService
         var sleQuery = await _sleRepository.GetQueryableAsync();
         var delta = sleQuery
             .Where(s => s.CompanyId == companyId && !s.IsCancelled && s.PostingDate < postingDateExclusive)
-            .Select(s => s.StockValueDifference != 0 ? s.StockValueDifference : s.StockValue)
+            .Select(s => s.StockValueDifference)
             .ToList();
 
         return Math.Round(delta.Sum(), 2);
@@ -301,7 +301,7 @@ public class PeriodClosingPostingService : DomainService
                 var netBalance = Math.Round(debit - credit, 2, MidpointRounding.AwayFromZero);
                 return new PcvAccountBalance(g.Key.AccountId, g.Key.CostCenterId, debit, credit, netBalance, g.Key.FinanceBook);
             })
-            .Where(a => Math.Abs(a.NetBalance) > 0.01m) // skip near-zero balances
+            .Where(a => a.NetBalance != 0m) // skip zero balances while still closing exact 0.01 balances
             .ToList();
 
         var totalNetPL = Math.Round(aggregations.Sum(a => a.NetBalance), 2, MidpointRounding.AwayFromZero);
