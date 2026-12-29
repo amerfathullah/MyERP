@@ -63,6 +63,7 @@ public class BilledItemsToBeReceivedAppServiceTests
             ExchangeRate = 1m
         };
         inv.AddItem(_itemId1, "Steel Pipe Grade A", 10m, 50m, 0m, "PCS");
+        inv.Items[0].PurchaseReceiptItemId = Guid.NewGuid(); // submit clears the received qty of rows without a receipt
         inv.Items[0].ReceivedQty = 4m;
         inv.Submit();
 
@@ -116,6 +117,7 @@ public class BilledItemsToBeReceivedAppServiceTests
             UpdateStock = false
         };
         invReceived.AddItem(_itemId1, "Steel Pipe", 5m, 50m, 0m, receivedQty: 5m);
+        invReceived.Items[0].PurchaseReceiptItemId = Guid.NewGuid();
         invReceived.Submit();
 
         // Non-stock item invoice
