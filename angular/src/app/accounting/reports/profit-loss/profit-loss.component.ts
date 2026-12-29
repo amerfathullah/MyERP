@@ -81,6 +81,7 @@ export class ProfitLossComponent implements OnInit {
       fromDate: fromDate!,
       toDate: toDate!,
       includeComparison: includeComparison ?? false,
+      includeDefaultBookEntries: true,
     } as any).subscribe({
       next: (report: any) => {
         this.revenue.set(report.revenueRows ?? []);

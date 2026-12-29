@@ -514,7 +514,8 @@ public class ReportingAppService : ApplicationService, IReportingAppService
                 && je.PostingDate < asOfExclusive);
 
         // Lines are already loaded via AutoInclude — no separate query needed
-        var allLines = journalEntries.SelectMany(je => je.Lines).ToList();
+        var financeBooks = await GetDefaultFinanceBooksAsync(input.CompanyId);
+        var allLines = journalEntries.SelectMany(je => je.Lines).Where(financeBooks.Includes).ToList();
 
         var linesByAccount = allLines.GroupBy(l => l.AccountId)
             .ToDictionary(g => g.Key, g => g.ToList());
@@ -586,7 +587,7 @@ public class ReportingAppService : ApplicationService, IReportingAppService
                 var priorEntries = journalEntries.Where(je => je.PostingDate < currentFy.StartDate).ToList();
                 if (priorEntries.Count > 0)
                 {
-                    var priorLines = priorEntries.SelectMany(je => je.Lines).ToList();
+                    var priorLines = priorEntries.SelectMany(je => je.Lines).Where(financeBooks.Includes).ToList();
                     var priorLinesByAccount = priorLines.GroupBy(l => l.AccountId)
                         .ToDictionary(g => g.Key, g => g.ToList());
 
@@ -676,8 +677,9 @@ public class ReportingAppService : ApplicationService, IReportingAppService
                 && je.PostingDate < yearEndExclusive);
 
         // Flatten with posting date from parent JE
+        var financeBooks = await GetDefaultFinanceBooksAsync(input.CompanyId);
         var linesWithDate = journalEntries
-            .SelectMany(je => je.Lines.Select(l => new { Line = l, je.PostingDate }))
+            .SelectMany(je => je.Lines.Where(financeBooks.Includes).Select(l => new { Line = l, je.PostingDate }))
             .ToList();
 
         // Group by account + month index
@@ -1026,7 +1028,8 @@ public class ReportingAppService : ApplicationService, IReportingAppService
                 && je.Status == DocumentStatus.Posted
                 && je.PostingDate < toDateExclusive);
 
-        var allLines = journalEntries.SelectMany(je => je.Lines).ToList();
+        var financeBooks = await GetDefaultFinanceBooksAsync(companyId);
+        var allLines = journalEntries.SelectMany(je => je.Lines).Where(financeBooks.Includes).ToList();
 
         // Lines grouped by account as of toDate
         var linesUpToClosing = allLines.GroupBy(l => l.AccountId)
@@ -1035,13 +1038,13 @@ public class ReportingAppService : ApplicationService, IReportingAppService
         // Lines within period [fromDate, toDate]
         var fromDateStart = fromDate.Date;
         var periodEntries = journalEntries.Where(je => je.PostingDate >= fromDateStart).ToList();
-        var linesInPeriod = periodEntries.SelectMany(je => je.Lines)
+        var linesInPeriod = periodEntries.SelectMany(je => je.Lines).Where(financeBooks.Includes)
             .GroupBy(l => l.AccountId)
             .ToDictionary(g => g.Key, g => g.ToList());
 
         // Opening lines strictly before fromDateStart so intra-day entries on (fromDate - 1) aren't skipped
         var linesUpToOpening = journalEntries.Where(je => je.PostingDate < fromDateStart)
-            .SelectMany(je => je.Lines)
+            .SelectMany(je => je.Lines).Where(financeBooks.Includes)
             .GroupBy(l => l.AccountId)
             .ToDictionary(g => g.Key, g => g.ToList());
 
@@ -2559,6 +2562,7 @@ public class ReportingAppService : ApplicationService, IReportingAppService
             && je.PostingDate >= input.FromDate.Date
             && je.PostingDate < endExclusive
             && je.ReferenceType != "PeriodClosingVoucher");
+        var financeBooks = await GetDefaultFinanceBooksAsync(input.CompanyId);
 
         var leafAmounts = new Dictionary<Guid, decimal[]>();
         foreach (var acc in accounts.Where(a => !a.IsGroup))
@@ -2573,7 +2577,7 @@ public class ReportingAppService : ApplicationService, IReportingAppService
             var periodIdx = FindPeriodIndex(periods, je.PostingDate.Date);
             if (periodIdx < 0) continue;
 
-            foreach (var line in je.Lines)
+            foreach (var line in je.Lines.Where(financeBooks.Includes))
             {
                 if (!leafAmounts.TryGetValue(line.AccountId, out var arr)) continue;
                 if (input.CostCenterId.HasValue && line.CostCenterId != input.CostCenterId.Value) continue;
@@ -2900,9 +2904,13 @@ public class ReportingAppService : ApplicationService, IReportingAppService
         return allowed;
     }
 
+    private Task<HashSet<string>> GetDefaultFinanceBooksAsync(Guid companyId) =>
+        LedgerFinanceBooks.GetDefaultAsync(
+            _financeBookRepository ?? LazyServiceProvider?.LazyGetService<IRepository<FinanceBook, Guid>>(), companyId);
+
     private async Task<string?> GetDefaultFinanceBookNameAsync(Guid companyId)
     {
-        var repo = _financeBookRepository ?? LazyServiceProvider.LazyGetService<IRepository<FinanceBook, Guid>>();
+        var repo = _financeBookRepository ?? LazyServiceProvider?.LazyGetService<IRepository<FinanceBook, Guid>>();
         if (repo == null) return null;
 
         var list = await repo.GetListAsync(fb => fb.CompanyId == companyId && fb.IsDefault);

@@ -67,15 +67,16 @@ public class AccountClosingBalanceService : DomainService
         // Get all lines for these journals
         var allLines = await _lineRepository.GetListAsync(l => journalIds.Contains(l.JournalEntryId));
 
-        // Aggregate by account (and optionally by cost center)
+        // Aggregate by account, cost center and finance book
         // Per ERPNext PR #70630: track account-currency totals too so rows with only a foreign-currency
         // balance (e.g. zero company-currency balance after FX movements) are preserved.
         var aggregations = allLines
-            .GroupBy(l => new { l.AccountId, l.CostCenterId })
+            .GroupBy(l => new { l.AccountId, l.CostCenterId, l.FinanceBook })
             .Select(g => new
             {
                 g.Key.AccountId,
                 g.Key.CostCenterId,
+                g.Key.FinanceBook,
                 Debit = g.Where(l => l.IsDebit).Sum(l => l.Amount),
                 Credit = g.Where(l => !l.IsDebit).Sum(l => l.Amount),
                 DebitInAccountCurrency = g.Where(l => l.IsDebit).Sum(l => l.AmountInAccountCurrency),
@@ -100,7 +101,10 @@ public class AccountClosingBalanceService : DomainService
                 agg.Debit,
                 agg.Credit,
                 agg.CostCenterId,
-                tenantId: tenantId);
+                tenantId: tenantId)
+            {
+                FinanceBook = agg.FinanceBook,
+            };
 
             await _closingBalanceRepository.InsertAsync(balance);
             count++;

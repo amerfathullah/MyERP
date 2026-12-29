@@ -62,17 +62,17 @@ public class AccountBalanceService : DomainService
         var allowedFinanceBooks = await ResolveAllowedFinanceBooksAsync(companyId, financeBook, includeDefaultFinanceBook);
 
         // Strategy: find latest closing balance ≤ asOfDate, then add delta
-        var closingBalance = await FindLatestClosingBalanceAsync(companyId, accountId, asOfDate, costCenterId, allowedFinanceBooks);
+        var closingRows = await FindLatestClosingBalancesAsync(companyId, accountId, asOfDate, costCenterId, allowedFinanceBooks);
 
         decimal openingDebit = 0m;
         decimal openingCredit = 0m;
         DateTime scanFromDate;
 
-        if (closingBalance != null)
+        if (closingRows.Count > 0)
         {
-            openingDebit = closingBalance.Debit;
-            openingCredit = closingBalance.Credit;
-            scanFromDate = closingBalance.ClosingDate.AddDays(1); // Start AFTER closing date
+            openingDebit = closingRows.Sum(cb => cb.Debit);
+            openingCredit = closingRows.Sum(cb => cb.Credit);
+            scanFromDate = closingRows[0].ClosingDate.Date.AddDays(1); // Start AFTER closing date
         }
         else
         {
@@ -232,38 +232,35 @@ public class AccountBalanceService : DomainService
             allowed.Add(financeBook.Trim());
         }
 
-        if (includeDefaultFinanceBook)
+        // Without a book the figures cover the company's default book.
+        if (includeDefaultFinanceBook || string.IsNullOrWhiteSpace(financeBook))
         {
-            var defaultBook = await GetDefaultFinanceBookNameAsync(companyId);
-            if (!string.IsNullOrWhiteSpace(defaultBook))
-            {
-                allowed.Add(defaultBook.Trim());
-            }
+            allowed.UnionWith(await LedgerFinanceBooks.GetDefaultAsync(
+                LazyServiceProvider?.LazyGetService<IRepository<FinanceBook, Guid>>(), companyId));
         }
 
         return allowed;
     }
 
-    private async Task<string?> GetDefaultFinanceBookNameAsync(Guid companyId)
-    {
-        var repo = LazyServiceProvider.LazyGetService<IRepository<FinanceBook, Guid>>();
-        if (repo == null) return null;
-
-        var list = await repo.GetListAsync(fb => fb.CompanyId == companyId && fb.IsDefault);
-        return list.FirstOrDefault()?.Name;
-    }
-
-    private async Task<AccountClosingBalance?> FindLatestClosingBalanceAsync(
+    /// <summary>
+    /// Rows of the latest closing: one per cost center and finance book, which together make the balance.
+    /// </summary>
+    private async Task<List<AccountClosingBalance>> FindLatestClosingBalancesAsync(
         Guid companyId, Guid accountId, DateTime beforeDate, Guid? costCenterId, HashSet<string> allowedFinanceBooks)
     {
         var balances = await _closingBalanceRepository.GetListAsync(cb =>
             cb.CompanyId == companyId &&
             cb.AccountId == accountId &&
-            cb.CostCenterId == costCenterId &&
-            cb.ClosingDate <= beforeDate &&
-            allowedFinanceBooks.Contains(cb.FinanceBook ?? string.Empty));
+            (costCenterId == null || cb.CostCenterId == costCenterId) &&
+            cb.ClosingDate <= beforeDate);
 
-        return balances.OrderByDescending(cb => cb.ClosingDate).FirstOrDefault();
+        // A row left out by its book still marks the date the other rows were built for.
+        return balances
+            .GroupBy(cb => cb.ClosingDate.Date)
+            .OrderByDescending(g => g.Key)
+            .FirstOrDefault()
+            ?.Where(cb => allowedFinanceBooks.Contains(cb.FinanceBook ?? string.Empty))
+            .ToList() ?? new List<AccountClosingBalance>();
     }
 
     private async Task<(decimal Debit, decimal Credit)> GetGlTotalsAsync(

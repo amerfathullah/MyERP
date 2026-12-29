@@ -185,8 +185,8 @@ public class FinanceBookBalancesAndReconciliationTests
         var balCommon = await _balanceService.GetBalanceOnAsync(_companyId, _bankAccountId, asOfDate, financeBook: null);
         balCommon.Debit.ShouldBe(200m);
 
-        // Query "Alternative Book" -> picks up cbAlt (500)
+        // Query "Alternative Book" -> common + its own rows (700), the same as a scan of the ledger gives
         var balAlt = await _balanceService.GetBalanceOnAsync(_companyId, _bankAccountId, asOfDate, financeBook: "Alternative Book");
-        balAlt.Debit.ShouldBe(500m);
+        balAlt.Debit.ShouldBe(700m);
     }
 }

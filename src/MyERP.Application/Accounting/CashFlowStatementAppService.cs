@@ -496,7 +496,10 @@ public class CashFlowStatementAppService : ApplicationService, ICashFlowStatemen
         var journalIds = journals.Select(j => j.Id).ToHashSet();
         var lines = await _lineRepository.GetListAsync(l => journalIds.Contains(l.JournalEntryId));
 
-        return lines.GroupBy(l => l.AccountId).ToDictionary(
+        var financeBooks = await LedgerFinanceBooks.GetDefaultAsync(
+            LazyServiceProvider?.LazyGetService<IRepository<FinanceBook, Guid>>(), companyId);
+
+        return lines.Where(financeBooks.Includes).GroupBy(l => l.AccountId).ToDictionary(
             g => g.Key,
             g => (g.Where(l => l.IsDebit).Sum(l => l.Amount), g.Where(l => !l.IsDebit).Sum(l => l.Amount)));
     }

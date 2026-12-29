@@ -142,11 +142,19 @@ public class GeneralLedgerAppService : ApplicationService, IGeneralLedgerAppServ
                       && je.Status == Core.DocumentStatus.Posted)
             .ToList();
 
+        // Looking up one voucher shows it whichever finance book it is in.
+        var financeBooks = string.IsNullOrWhiteSpace(input.VoucherNumber)
+            ? await LedgerFinanceBooks.GetDefaultAsync(
+                LazyServiceProvider?.LazyGetService<IRepository<FinanceBook, Guid>>(), input.CompanyId)
+            : null;
+
         decimal openingBalance = 0m;
         foreach (var je in priorJournals)
         {
             foreach (var line in je.Lines)
             {
+                if (financeBooks != null && !financeBooks.Includes(line))
+                    continue;
                 if (input.AccountId.HasValue && line.AccountId != input.AccountId.Value)
                     continue;
                 if (input.CostCenterId.HasValue)
@@ -217,6 +225,9 @@ public class GeneralLedgerAppService : ApplicationService, IGeneralLedgerAppServ
         {
             foreach (var line in je.Lines)
             {
+                if (financeBooks != null && !financeBooks.Includes(line))
+                    continue;
+
                 // Apply account filter
                 if (input.AccountId.HasValue && line.AccountId != input.AccountId.Value)
                     continue;

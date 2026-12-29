@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
+using MyERP.Accounting.DomainServices;
 using MyERP.Accounting.Entities;
 using MyERP.Permissions;
 using Volo.Abp.Application.Services;
@@ -55,13 +56,16 @@ public class ProfitLossByCostCenterAppService : ApplicationService, IProfitLossB
         // Get all posted JEs in the period — use server-side projection to avoid loading full entities
         // CRITICAL: Previous implementation loaded ALL JEs into memory causing OOM on large datasets
         var toDateExclusive = toDate.Date.AddDays(1);
+        var financeBooks = await LedgerFinanceBooks.GetDefaultAsync(
+            LazyServiceProvider?.LazyGetService<IRepository<FinanceBook, Guid>>(), companyId);
         var journalLines = jeQuery
             .Where(je => je.CompanyId == companyId
                 && je.Status == Core.DocumentStatus.Posted
                 && je.PostingDate >= fromDate && je.PostingDate < toDateExclusive)
             .SelectMany(je => je.Lines)
-            .Select(line => new { line.AccountId, line.CostCenterId, line.IsDebit, line.Amount })
-            .ToList();
+            .Select(line => new { line.AccountId, line.CostCenterId, line.IsDebit, line.Amount, line.FinanceBook })
+            .ToList()
+            .Where(line => financeBooks.Contains(line.FinanceBook?.Trim() ?? string.Empty));
 
         // Get all leaf cost centers for this company
         var costCenters = ccQuery

@@ -286,20 +286,20 @@ public class PeriodClosingPostingService : DomainService
             .Select(a => a.Id)
             .ToHashSet();
 
-        // Aggregate P&L entries by (account, cost_center).
+        // Aggregate P&L entries by (account, cost_center, finance_book), so each book is closed on its own.
         // Per ERPNext PR #70281: round each P&L account row's debit/credit to currency precision first
         // and derive the closing account total from the sum of rounded P&L rows so rounding differences
         // never create a debit/credit imbalance on the Period Closing Voucher JE.
         var plLines = allLines.Where(l => plAccountIds.Contains(l.AccountId));
 
         var aggregations = plLines
-            .GroupBy(l => new { l.AccountId, l.CostCenterId })
+            .GroupBy(l => new { l.AccountId, l.CostCenterId, l.FinanceBook })
             .Select(g =>
             {
                 var debit = Math.Round(g.Where(l => l.IsDebit).Sum(l => l.Amount), 2, MidpointRounding.AwayFromZero);
                 var credit = Math.Round(g.Where(l => !l.IsDebit).Sum(l => l.Amount), 2, MidpointRounding.AwayFromZero);
                 var netBalance = Math.Round(debit - credit, 2, MidpointRounding.AwayFromZero);
-                return new PcvAccountBalance(g.Key.AccountId, g.Key.CostCenterId, debit, credit, netBalance);
+                return new PcvAccountBalance(g.Key.AccountId, g.Key.CostCenterId, debit, credit, netBalance, g.Key.FinanceBook);
             })
             .Where(a => Math.Abs(a.NetBalance) > 0.01m) // skip near-zero balances
             .ToList();
@@ -342,13 +342,15 @@ public class PeriodClosingPostingService : DomainService
             if (balance.NetBalance > 0)
             {
                 // Debit balance (expense) → credit to zero it (preserve cost center dimension)
-                je.AddLine(balance.AccountId, balance.NetBalance, false, costCenterId: balance.CostCenterId);
+                je.AddLineWithDimensions(balance.AccountId, balance.NetBalance, false,
+                    costCenterId: balance.CostCenterId, financeBook: balance.FinanceBook);
                 totalClosingDebit += balance.NetBalance;
             }
             else
             {
                 // Credit balance (income) → debit to zero it (preserve cost center dimension)
-                je.AddLine(balance.AccountId, Math.Abs(balance.NetBalance), true, costCenterId: balance.CostCenterId);
+                je.AddLineWithDimensions(balance.AccountId, Math.Abs(balance.NetBalance), true,
+                    costCenterId: balance.CostCenterId, financeBook: balance.FinanceBook);
                 totalClosingCredit += Math.Abs(balance.NetBalance);
             }
         }
@@ -356,15 +358,12 @@ public class PeriodClosingPostingService : DomainService
         // Add the closing account (retained earnings) contra entry
         // Net P&L positive = net expense > income → credit closing account (loss)
         // Net P&L negative = income > expense → debit closing account (profit)
-        if (result.TotalNetPL > 0)
+        foreach (var book in result.Balances.GroupBy(b => b.FinanceBook))
         {
-            // Net loss → debit closing account
-            je.AddLine(pcv.ClosingAccountId, result.TotalNetPL, true);
-        }
-        else if (result.TotalNetPL < 0)
-        {
-            // Net profit → credit closing account
-            je.AddLine(pcv.ClosingAccountId, Math.Abs(result.TotalNetPL), false);
+            // Net loss → debit closing account, net profit → credit it
+            var netPL = book.Sum(b => b.NetBalance);
+            if (netPL != 0m)
+                je.AddLineWithDimensions(pcv.ClosingAccountId, Math.Abs(netPL), netPL > 0m, financeBook: book.Key);
         }
 
         // Post immediately (PCV JEs are system-generated)
@@ -438,4 +437,4 @@ public record PcvAccountBalance(
     Guid? CostCenterId,
     decimal TotalDebit,
     decimal TotalCredit,
-    decimal NetBalance);
+    decimal NetBalance, string? FinanceBook = null);
