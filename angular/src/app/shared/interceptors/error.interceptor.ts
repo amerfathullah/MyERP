@@ -5,27 +5,21 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { extractAbpErrorOrNull } from '../utils/abp-error.util';
 
 /**
- * Global HTTP error interceptor that shows business exception messages as toast notifications.
- * ABP business exceptions return structured error objects:
- * { error: { code: "MyERP:XXXXX", message: "...", details: "..." } }
- *
- * This interceptor catches 400/403/422/500 responses and shows the message.
- * Auth (401) and not-found (404) are handled by ABP's built-in interceptors.
+ * Shows a toast for failed requests that carry no ABP error, such as a gateway or rate limit response.
+ * Errors in ABP's format are reported by ApiErrorHandlerService, auth (401) and not-found (404) by ABP.
  */
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const toaster = inject(ToasterService);
 
   return next(req).pipe(
     catchError((error: HttpErrorResponse) => {
-      if (error.status === 401 || error.status === 404) {
-        // Let ABP handle auth and not-found
+      if (error.status === 401 || error.status === 404 || error.headers.has('_AbpErrorFormat')) {
         return throwError(() => error);
       }
 
       const abpError = error.error?.error;
       const abpMessage = extractAbpErrorOrNull(error);
       if (abpMessage) {
-        // ABP business exception with structured message / nested data.detail / data.reason
         toaster.error(abpMessage, abpError?.code ?? '::Error');
       } else if (error.status === 403) {
         toaster.warn('::AccessDenied', '::Error');

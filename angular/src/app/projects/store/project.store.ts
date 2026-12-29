@@ -33,7 +33,7 @@ export const ProjectStore = signalStore(
           }),
           catchError((err) => {
             patchState(store, { isLoading: false });
-            toaster.error('::FailedToLoad');
+            toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
             return EMPTY;
           }),
         )),

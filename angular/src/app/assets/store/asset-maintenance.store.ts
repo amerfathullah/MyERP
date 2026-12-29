@@ -27,9 +27,9 @@ export const AssetMaintenanceStore = signalStore(
             patchState(store, setAllEntities((result.items ?? []) as AssetMaintenanceEntity[], { selectId: (e) => e.id! }));
             patchState(store, { totalCount: result.totalCount ?? 0, isLoading: false });
           }),
-          catchError(() => {
+          catchError((err) => {
             patchState(store, { isLoading: false });
-            toaster.error('::FailedToLoad');
+            toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
             return EMPTY;
           }),
         )),

@@ -5,6 +5,7 @@ import { pipe, switchMap, tap, catchError, EMPTY } from 'rxjs';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { EInvoiceService } from '../../proxy/einvoice/einvoice.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 export interface StatusCounts {
   valid: number;
@@ -87,9 +88,9 @@ export const LhdnDashboardStore = signalStore(
                 isLoading: false,
               });
             }),
-            catchError(() => {
+            catchError((err) => {
               patchState(store, { isLoading: false });
-              toaster.error('::FailedToLoad');
+              toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
               return EMPTY;
             }),
           );
@@ -113,8 +114,8 @@ export const LhdnDashboardStore = signalStore(
                 })),
               });
             }),
-            catchError(() => {
-              toaster.error('::FailedToLoad');
+            catchError((err) => {
+              toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
               return EMPTY;
             }),
           );

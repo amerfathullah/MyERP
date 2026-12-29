@@ -46,7 +46,7 @@ export const OpportunityStore = signalStore(
           }),
           catchError((err) => {
             patchState(store, { isLoading: false, error: extractAbpErrorMessage(err, 'Load failed') });
-            toaster.error('::FailedToLoad');
+            toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
             return EMPTY;
           }),
         )),

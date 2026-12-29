@@ -2,7 +2,7 @@ import { provideAbpCore, withOptions } from '@abp/ng.core';
 import { provideAbpOAuth } from '@abp/ng.oauth';
 import { provideSettingManagementConfig } from '@abp/ng.setting-management/config';
 import { provideFeatureManagementConfig } from '@abp/ng.feature-management';
-import { provideAbpThemeShared,} from '@abp/ng.theme.shared';
+import { AbpFormatErrorHandlerService, ToasterService, provideAbpThemeShared } from '@abp/ng.theme.shared';
 import { provideIdentityConfig } from '@abp/ng.identity/config';
 import { provideAccountConfig } from '@abp/ng.account/config';
 import { provideTenantManagementConfig } from '@abp/ng.tenant-management/config';
@@ -20,6 +20,8 @@ import { APP_ROUTE_PROVIDER } from './route.provider';
 import { FOOTER_PROVIDER } from './footer/footer.config';
 import { TOOLBAR_ITEMS_PROVIDER } from './shared/providers/toolbar-items.provider';
 import { errorInterceptor } from './shared/interceptors/error.interceptor';
+import { ApiErrorHandlerService } from './shared/services/api-error-handler.service';
+import { AppToasterService } from './shared/services/app-toaster.service';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -44,5 +46,7 @@ export const appConfig: ApplicationConfig = {
     provideAccountConfig(),
     provideTenantManagementConfig(),
     provideAbpThemeShared(),
+    { provide: ToasterService, useExisting: AppToasterService },
+    { provide: AbpFormatErrorHandlerService, useExisting: ApiErrorHandlerService },
     provideHttpClient(withXhr(), withInterceptors([errorInterceptor]))]
 };

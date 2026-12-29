@@ -23,7 +23,7 @@ export const AssetRepairStore = signalStore(
             patchState(store, setAllEntities((result.items ?? []) as AssetRepairEntity[], { selectId: (e) => e.id! }));
             patchState(store, { totalCount: result.totalCount ?? 0, isLoading: false });
           }),
-          catchError(() => { patchState(store, { isLoading: false }); toaster.error('::FailedToLoad'); return EMPTY; }),
+          catchError((err) => { patchState(store, { isLoading: false }); toaster.error(extractAbpErrorMessage(err, '::FailedToLoad')); return EMPTY; }),
         )),
       )
     ),
