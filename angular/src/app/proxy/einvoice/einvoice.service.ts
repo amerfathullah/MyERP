@@ -1,4 +1,4 @@
-import type { BatchSubmitEInvoiceDto, BatchSubmitResultDto, CancelEInvoiceDto, ConsolidateInvoicesDto, ConsolidationCandidateDto, EInvoiceConsolidationDto, EInvoiceSubmissionDto, GetConsolidationCandidatesInputDto, GetConsolidationsInputDto, GetEInvoiceSubmissionListDto, GetLhdnSuccessLogsInputDto, GetRecentLhdnDocumentsDto, LhdnDashboardStatsDto, LhdnDocumentDetailsDto, LhdnDocumentRawDto, LhdnMonthlyTrendDto, LhdnRecentDocumentDto, LhdnRecentDocumentsResultDto, LhdnStatusReportItemDto, LhdnStatusReportRequestDto, LhdnSuccessLogDto, LhdnVatReportDto, LhdnVatReportRequestDto, RejectEInvoiceDto, RejectLhdnDocumentByUuidDto, SearchLhdnDocumentsDto, SearchTaxpayerDto, SubmitEInvoiceDto, TaxpayerSearchResultDto, TaxpayerTinValidationResultDto, ValidateTaxpayerTinDto } from './models';
+import type { BatchSubmitEInvoiceDto, BatchSubmitResultDto, CancelEInvoiceDto, ConsolidateInvoicesDto, ConsolidationCandidateDto, EInvoiceConsolidationDto, EInvoiceSubmissionDto, GetConsolidationCandidatesInputDto, GetConsolidationsInputDto, GetEInvoiceSubmissionListDto, GetLhdnNotificationsDto, GetLhdnSuccessLogsInputDto, GetRecentLhdnDocumentsDto, LhdnDashboardStatsDto, LhdnDocumentDetailsDto, LhdnDocumentRawDto, LhdnMonthlyTrendDto, LhdnNotificationsResultDto, LhdnRecentDocumentDto, LhdnRecentDocumentsResultDto, LhdnStatusReportItemDto, LhdnStatusReportRequestDto, LhdnSuccessLogDto, LhdnVatReportDto, LhdnVatReportRequestDto, RejectEInvoiceDto, RejectLhdnDocumentByUuidDto, SearchLhdnDocumentsDto, SearchTaxpayerDto, SubmitEInvoiceDto, TaxpayerSearchResultDto, TaxpayerTinValidationResultDto, ValidateTaxpayerTinDto } from './models';
 import { RestService, Rest } from '@abp/ng.core';
 import type { PagedResultDto } from '@abp/ng.core';
 import { Injectable, inject } from '@angular/core';
@@ -184,6 +184,24 @@ export class EInvoiceService {
       headers: { Accept: 'application/json' },
       url: '/api/app/e-invoice/document-details',
       params: { documentUuid },
+    },
+      { apiName: this.apiName,...config });
+
+  getNotifications = (input: GetLhdnNotificationsDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, LhdnNotificationsResultDto>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: '/api/app/e-invoice/notifications',
+      params: {
+        dateFrom: input.dateFrom,
+        dateTo: input.dateTo,
+        type: input.type,
+        language: input.language,
+        status: input.status,
+        channel: input.channel,
+        pageNo: input.pageNo,
+        pageSize: input.pageSize,
+      },
     },
       { apiName: this.apiName,...config });
 

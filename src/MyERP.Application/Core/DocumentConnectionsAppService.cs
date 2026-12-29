@@ -56,6 +56,7 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
             "WarrantyClaim" => await GetWarrantyClaimConnectionsAsync(documentId),
             "MaintenanceSchedule" => await GetMaintenanceScheduleConnectionsAsync(documentId),
             "SubcontractingOrder" => await GetSubcontractingOrderConnectionsAsync(documentId),
+            "QualityInspection" => await GetQualityInspectionConnectionsAsync(documentId),
             _ => new DocumentConnectionsDto()
         };
     }
@@ -2277,6 +2278,181 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
             fulfillGroup.Items.Add(new ConnectionItemDto { DocumentType = "Subcontracting Receipt", Count = receipts.Count, Route = "/purchasing/subcontracting", Documents = receipts });
 
         if (fulfillGroup.Items.Any()) result.Groups.Add(fulfillGroup);
+        return result;
+    }
+
+    private async Task<DocumentConnectionsDto> GetQualityInspectionConnectionsAsync(Guid id)
+    {
+        var result = new DocumentConnectionsDto();
+        var qiRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<QualityInspection, Guid>>();
+        var qi = await qiRepo.FindAsync(id);
+        if (qi == null || !qi.ReferenceId.HasValue || string.IsNullOrWhiteSpace(qi.ReferenceType))
+            return result;
+
+        var refId = qi.ReferenceId.Value;
+        ConnectionItemDto? item = null;
+
+        switch (qi.ReferenceType)
+        {
+            case "PurchaseReceipt":
+            {
+                var repo = LazyServiceProvider.LazyGetRequiredService<IRepository<PurchaseReceipt, Guid>>();
+                var doc = await repo.FindAsync(refId);
+                if (doc != null)
+                {
+                    item = new ConnectionItemDto
+                    {
+                        DocumentType = "Purchase Receipt",
+                        Count = 1,
+                        Route = "/purchasing/receipts",
+                        Documents = new List<ConnectionDocumentDto>
+                        {
+                            new() { Id = doc.Id, DocumentNumber = doc.ReceiptNumber, Status = doc.Status.ToString(), Date = doc.PostingDate, Route = "/purchasing/receipts/" + doc.Id }
+                        }
+                    };
+                }
+                break;
+            }
+            case "PurchaseInvoice":
+            {
+                var repo = LazyServiceProvider.LazyGetRequiredService<IRepository<PurchaseInvoice, Guid>>();
+                var doc = await repo.FindAsync(refId);
+                if (doc != null)
+                {
+                    item = new ConnectionItemDto
+                    {
+                        DocumentType = "Purchase Invoice",
+                        Count = 1,
+                        Route = "/purchasing/invoices",
+                        Documents = new List<ConnectionDocumentDto>
+                        {
+                            new() { Id = doc.Id, DocumentNumber = doc.InvoiceNumber, Status = doc.Status.ToString(), Amount = ToBaseAmount(doc.GrandTotal, doc.ExchangeRate), Date = doc.IssueDate, Route = "/purchasing/invoices/" + doc.Id }
+                        }
+                    };
+                }
+                break;
+            }
+            case "DeliveryNote":
+            {
+                var repo = LazyServiceProvider.LazyGetRequiredService<IRepository<DeliveryNote, Guid>>();
+                var doc = await repo.FindAsync(refId);
+                if (doc != null)
+                {
+                    item = new ConnectionItemDto
+                    {
+                        DocumentType = "Delivery Note",
+                        Count = 1,
+                        Route = "/sales/deliveries",
+                        Documents = new List<ConnectionDocumentDto>
+                        {
+                            new() { Id = doc.Id, DocumentNumber = doc.DeliveryNumber, Status = doc.Status.ToString(), Date = doc.PostingDate, Route = "/sales/deliveries/" + doc.Id }
+                        }
+                    };
+                }
+                break;
+            }
+            case "SalesInvoice":
+            {
+                var repo = LazyServiceProvider.LazyGetRequiredService<IRepository<SalesInvoice, Guid>>();
+                var doc = await repo.FindAsync(refId);
+                if (doc != null)
+                {
+                    item = new ConnectionItemDto
+                    {
+                        DocumentType = "Sales Invoice",
+                        Count = 1,
+                        Route = "/sales/invoices",
+                        Documents = new List<ConnectionDocumentDto>
+                        {
+                            new() { Id = doc.Id, DocumentNumber = doc.InvoiceNumber, Status = doc.Status.ToString(), Amount = ToBaseAmount(doc.GrandTotal, doc.ExchangeRate), Date = doc.IssueDate, Route = "/sales/invoices/" + doc.Id }
+                        }
+                    };
+                }
+                break;
+            }
+            case "StockEntry":
+            {
+                var repo = LazyServiceProvider.LazyGetRequiredService<IRepository<StockEntry, Guid>>();
+                var doc = await repo.FindAsync(refId);
+                if (doc != null)
+                {
+                    item = new ConnectionItemDto
+                    {
+                        DocumentType = "Stock Entry",
+                        Count = 1,
+                        Route = "/inventory/stock-entries",
+                        Documents = new List<ConnectionDocumentDto>
+                        {
+                            new() { Id = doc.Id, DocumentNumber = doc.EntryNumber ?? doc.Id.ToString(), Status = doc.Status.ToString(), Date = doc.PostingDate, Route = "/inventory/stock-entries/" + doc.Id }
+                        }
+                    };
+                }
+                break;
+            }
+            case "SubcontractingReceipt":
+            {
+                var repo = LazyServiceProvider.LazyGetRequiredService<IRepository<SubcontractingReceipt, Guid>>();
+                var doc = await repo.FindAsync(refId);
+                if (doc != null)
+                {
+                    item = new ConnectionItemDto
+                    {
+                        DocumentType = "Subcontracting Receipt",
+                        Count = 1,
+                        Route = "/purchasing/subcontracting",
+                        Documents = new List<ConnectionDocumentDto>
+                        {
+                            new() { Id = doc.Id, DocumentNumber = doc.ReceiptNumber, Status = doc.Status.ToString(), Amount = doc.NetTotal, Date = doc.PostingDate, Route = "/purchasing/subcontracting/" + doc.SubcontractingOrderId }
+                        }
+                    };
+                }
+                break;
+            }
+            case "WorkOrder":
+            {
+                var repo = LazyServiceProvider.LazyGetRequiredService<IRepository<WorkOrder, Guid>>();
+                var doc = await repo.FindAsync(refId);
+                if (doc != null)
+                {
+                    item = new ConnectionItemDto
+                    {
+                        DocumentType = "Work Order",
+                        Count = 1,
+                        Route = "/manufacturing/work-orders",
+                        Documents = new List<ConnectionDocumentDto>
+                        {
+                            new() { Id = doc.Id, DocumentNumber = doc.WorkOrderNumber, Status = doc.Status.ToString(), Date = doc.PlannedStartDate, Route = "/manufacturing/work-orders/" + doc.Id }
+                        }
+                    };
+                }
+                break;
+            }
+            case "JobCard":
+            {
+                var repo = LazyServiceProvider.LazyGetRequiredService<IRepository<JobCard, Guid>>();
+                var doc = await repo.FindAsync(refId);
+                if (doc != null)
+                {
+                    item = new ConnectionItemDto
+                    {
+                        DocumentType = "Job Card",
+                        Count = 1,
+                        Route = "/manufacturing/job-cards",
+                        Documents = new List<ConnectionDocumentDto>
+                        {
+                            new() { Id = doc.Id, DocumentNumber = doc.SequenceId.ToString(), Status = doc.Status.ToString(), Date = doc.CreationTime, Route = "/manufacturing/job-cards/" + doc.Id }
+                        }
+                    };
+                }
+                break;
+            }
+        }
+
+        if (item != null)
+        {
+            result.Groups.Add(new ConnectionGroupDto { Label = "Reference", Items = new List<ConnectionItemDto> { item } });
+        }
+
         return result;
     }
 }

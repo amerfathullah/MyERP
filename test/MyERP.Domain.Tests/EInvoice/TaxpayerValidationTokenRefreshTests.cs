@@ -423,6 +423,57 @@ public class TaxpayerValidationTokenRefreshTests
         handler.LastRequestUri.ShouldContain("/api/v1.0/documents/UUID-DET-1/details");
     }
 
+    [Fact]
+    public async Task LhdnApiClient_GetNotificationsAsync_BuildsQueryAndParsesNotifications()
+    {
+        var body = """
+        {
+          "metadata": { "hasNext": true },
+          "result": [
+            {
+              "notificationId": "NOTIF-001",
+              "receiverName": "Acme Sdn Bhd",
+              "notificationDeliveryId": "DEL-001",
+              "creationDateTime": "2026-03-01T10:00:00Z",
+              "deliveredDateTime": "2026-03-01T10:01:00Z",
+              "notificationSubject": "Document Validated",
+              "typeId": 3,
+              "typeName": "Document Validated",
+              "finalMessage": "Invoice SI-001 validated",
+              "address": "tax@acme.my",
+              "language": "en",
+              "status": "delivered"
+            }
+          ]
+        }
+        """;
+        var handler = new StubHttpMessageHandler(System.Net.HttpStatusCode.OK, body);
+        var factory = Substitute.For<System.Net.Http.IHttpClientFactory>();
+        factory.CreateClient("LhdnApi").Returns(new System.Net.Http.HttpClient(handler));
+        var client = new LhdnApiClient(factory, Substitute.For<Microsoft.Extensions.Logging.ILogger<LhdnApiClient>>());
+
+        var res = await client.GetNotificationsAsync("tok", new LhdnNotificationsRequest
+        {
+            Type = "3",
+            Status = "delivered",
+            DateFrom = new System.DateTime(2026, 3, 1, 0, 0, 0, System.DateTimeKind.Utc),
+            PageNo = 1,
+            PageSize = 50,
+        }, LhdnEnvironment.Sandbox);
+
+        res.IsSuccess.ShouldBeTrue();
+        res.HasNext.ShouldBeTrue();
+        res.Notifications.Count.ShouldBe(1);
+        res.Notifications[0].NotificationId.ShouldBe("NOTIF-001");
+        res.Notifications[0].TypeId.ShouldBe("3");
+        res.Notifications[0].TypeName.ShouldBe("Document Validated");
+        res.Notifications[0].Status.ShouldBe("delivered");
+        handler.LastRequestUri.ShouldContain("/api/v1.0/notifications/get?");
+        handler.LastRequestUri.ShouldContain("type=3");
+        handler.LastRequestUri.ShouldContain("status=delivered");
+        handler.LastRequestUri.ShouldContain("dateFrom=2026-03-01");
+    }
+
     private sealed class StubHttpMessageHandler : System.Net.Http.HttpMessageHandler
     {
         private readonly System.Net.HttpStatusCode _status;

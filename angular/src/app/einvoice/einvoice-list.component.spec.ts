@@ -394,4 +394,40 @@ describe('EInvoiceListComponent', () => {
     expect(comp.detailTarget()?.reason).toBe('Taxpayer check failed');
     expect(comp.loadingDetails()).toBe(false);
   });
+
+  it('switches to Notifications tab and fetches LHDN notifications with filters', () => {
+    const serviceMock = {
+      getList: vi.fn().mockReturnValue(of({ items: [], totalCount: 0 })),
+      getNotifications: vi.fn().mockReturnValue(of({
+        isSuccess: true,
+        hasNext: false,
+        notifications: [
+          { notificationId: 'N-1', typeName: 'Document Validated', notificationSubject: 'Validated', status: 'delivered' },
+        ],
+      })),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: EInvoiceService, useValue: serviceMock },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new EInvoiceListComponent());
+    comp.notifType.set('3');
+    comp.notifStatus.set('delivered');
+    comp.notifFromDate.set('2026-02-01');
+    comp.switchTab('notifications');
+
+    expect(comp.activeTab()).toBe('notifications');
+    expect(serviceMock.getNotifications).toHaveBeenCalledWith(expect.objectContaining({
+      type: '3',
+      status: 'delivered',
+      dateFrom: '2026-02-01T00:00:00Z',
+    }));
+    expect(comp.notifications()).toHaveLength(1);
+    expect(comp.notifications()[0].notificationId).toBe('N-1');
+    expect(comp.notifLoading()).toBe(false);
+  });
 });

@@ -338,6 +338,40 @@ export interface LhdnDocumentDetailsDto {
   errorMessage?: string | null;
 }
 
+export interface GetLhdnNotificationsDto {
+  dateFrom?: string | null;
+  dateTo?: string | null;
+  type?: string | null;
+  language?: string | null;
+  status?: string | null;
+  channel?: string | null;
+  pageNo?: number;
+  pageSize?: number;
+}
+
+export interface LhdnNotificationDto {
+  notificationId?: string | null;
+  receiverName?: string | null;
+  notificationDeliveryId?: string | null;
+  creationDateTime?: string | null;
+  receivedDateTime?: string | null;
+  deliveredDateTime?: string | null;
+  notificationSubject?: string | null;
+  typeId?: string | null;
+  typeName?: string | null;
+  finalMessage?: string | null;
+  address?: string | null;
+  language?: string | null;
+  status?: string | null;
+}
+
+export interface LhdnNotificationsResultDto {
+  isSuccess?: boolean;
+  hasNext?: boolean;
+  notifications?: LhdnNotificationDto[];
+  errorMessage?: string | null;
+}
+
 export interface SubmitEInvoiceDto {
   companyId: string;
   sourceDocumentType: string;

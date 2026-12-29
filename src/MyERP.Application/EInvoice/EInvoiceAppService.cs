@@ -1255,6 +1255,63 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         };
     }
 
+    [Authorize(MyERPPermissions.EInvoice.Default)]
+    public async Task<LhdnNotificationsResultDto> GetNotificationsAsync(GetLhdnNotificationsDto input)
+    {
+        var lhdnApiClient = LazyServiceProvider?.LazyGetService<ILhdnApiClient>();
+        if (lhdnApiClient == null)
+        {
+            return new LhdnNotificationsResultDto { IsSuccess = false, ErrorMessage = "LHDN API client is not configured." };
+        }
+
+        var environment = TaxpayerValidationService.ParseEnvironment(await _settingProvider.GetOrNullAsync("EInvoice.Environment"));
+        var accessToken = await ResolveAccessTokenAsync(environment);
+        var req = new LhdnNotificationsRequest
+        {
+            DateFrom = input?.DateFrom,
+            DateTo = input?.DateTo,
+            Type = input?.Type,
+            Language = input?.Language,
+            Status = input?.Status,
+            Channel = input?.Channel,
+            PageNo = input?.PageNo ?? 1,
+            PageSize = input?.PageSize ?? 20,
+        };
+
+        var response = await lhdnApiClient.GetNotificationsAsync(accessToken, req, environment);
+        if (!response.IsSuccess && response.StatusCode is 401 or 500)
+        {
+            var refreshedToken = await ForceRefreshAccessTokenAsync(environment);
+            if (!string.IsNullOrWhiteSpace(refreshedToken))
+            {
+                response = await lhdnApiClient.GetNotificationsAsync(refreshedToken, req, environment);
+            }
+        }
+
+        return new LhdnNotificationsResultDto
+        {
+            IsSuccess = response.IsSuccess,
+            HasNext = response.HasNext,
+            ErrorMessage = response.ErrorMessage,
+            Notifications = response.Notifications.Select(n => new LhdnNotificationDto
+            {
+                NotificationId = n.NotificationId,
+                ReceiverName = n.ReceiverName,
+                NotificationDeliveryId = n.NotificationDeliveryId,
+                CreationDateTime = n.CreationDateTime,
+                ReceivedDateTime = n.ReceivedDateTime,
+                DeliveredDateTime = n.DeliveredDateTime,
+                NotificationSubject = n.NotificationSubject,
+                TypeId = n.TypeId,
+                TypeName = n.TypeName,
+                FinalMessage = n.FinalMessage,
+                Address = n.Address,
+                Language = n.Language,
+                Status = n.Status,
+            }).ToList(),
+        };
+    }
+
     public async Task<PagedResultDto<EInvoiceSubmissionDto>> GetListAsync(GetEInvoiceSubmissionListDto input)
     {
         var query = await _submissionRepository.GetQueryableAsync();

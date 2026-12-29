@@ -210,8 +210,32 @@ public class QualityInspectionAppService : ApplicationService, IQualityInspectio
             {
                 var repo = LazyServiceProvider?.LazyGetService<IRepository<Inventory.Entities.StockEntry, Guid>>();
                 var doc = repo != null ? await repo.FindAsync(referenceId) : null;
-                return doc != null && (doc.Status == Core.DocumentStatus.Submitted || doc.Status == Core.DocumentStatus.Posted)
+                return doc != null && doc.Status == Core.DocumentStatus.Posted
                     ? (true, doc.EntryNumber ?? string.Empty)
+                    : (false, string.Empty);
+            }
+            case "SubcontractingReceipt":
+            {
+                var repo = LazyServiceProvider?.LazyGetService<IRepository<Purchasing.Entities.SubcontractingReceipt, Guid>>();
+                var doc = repo != null ? await repo.FindAsync(referenceId) : null;
+                return doc != null && doc.Status == Purchasing.SubcontractingReceiptStatus.Submitted
+                    ? (true, doc.ReceiptNumber)
+                    : (false, string.Empty);
+            }
+            case "WorkOrder":
+            {
+                var repo = LazyServiceProvider?.LazyGetService<IRepository<Manufacturing.Entities.WorkOrder, Guid>>();
+                var doc = repo != null ? await repo.FindAsync(referenceId) : null;
+                return doc != null && doc.Status == Manufacturing.WorkOrderStatus.Completed
+                    ? (true, doc.WorkOrderNumber)
+                    : (false, string.Empty);
+            }
+            case "JobCard":
+            {
+                var repo = LazyServiceProvider?.LazyGetService<IRepository<Manufacturing.Entities.JobCard, Guid>>();
+                var doc = repo != null ? await repo.FindAsync(referenceId) : null;
+                return doc != null && doc.Status == Manufacturing.JobCardStatus.Completed
+                    ? (true, doc.Id.ToString())
                     : (false, string.Empty);
             }
             default:

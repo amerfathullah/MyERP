@@ -152,6 +152,10 @@ export interface CreateSalaryStructureDetailDto {
   componentName?: string;
   amount?: number;
   formula?: string | null;
+  componentType?: number | null;
+  isFormulaBasedAmount?: boolean;
+  isStatisticalComponent?: boolean;
+  condition?: string | null;
 }
 
 export interface CreateSalaryStructureDto {
@@ -159,6 +163,7 @@ export interface CreateSalaryStructureDto {
   name?: string;
   isHourlyBased?: boolean;
   payrollFrequency?: string;
+  isActive?: boolean | null;
   description?: string | null;
   details?: CreateSalaryStructureDetailDto[];
 }
@@ -582,6 +587,10 @@ export interface SalaryStructureDetailDto {
   componentName?: string;
   amount?: number;
   formula?: string | null;
+  componentType?: number;
+  isFormulaBasedAmount?: boolean;
+  isStatisticalComponent?: boolean;
+  condition?: string | null;
 }
 
 export interface SalaryStructureDto extends EntityDto<string> {

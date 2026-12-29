@@ -10,7 +10,7 @@ import { EInvoiceService } from '../proxy/einvoice/einvoice.service';
 import { PaginationComponent, type PageEvent } from '../shared/components/pagination/pagination.component';
 import { CompanyContextService } from '../shared/services/company-context.service';
 import { LhdnStatusBadgeComponent } from '../shared/components/lhdn-status-badge/lhdn-status-badge.component';
-import type { EInvoiceSubmissionDto, LhdnRecentDocumentDto, LhdnValidationStepDto } from '../proxy/einvoice/models';
+import type { EInvoiceSubmissionDto, LhdnNotificationDto, LhdnRecentDocumentDto, LhdnValidationStepDto } from '../proxy/einvoice/models';
 import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
 
 @Component({
@@ -65,6 +65,11 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
             <li class="nav-item">
               <button type="button" class="nav-link" [class.active]="activeTab() === 'portal'" (click)="switchTab('portal')">
                 <i class="fa fa-cloud-download-alt me-1"></i>{{ '::LhdnPortalDocuments' | abpLocalization }}
+              </button>
+            </li>
+            <li class="nav-item">
+              <button type="button" class="nav-link" [class.active]="activeTab() === 'notifications'" (click)="switchTab('notifications')">
+                <i class="fa fa-bell me-1"></i>{{ '::LhdnNotifications' | abpLocalization }}
               </button>
             </li>
           </ul>
@@ -179,6 +184,75 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
                             }
                           </div>
                         </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </div>
+        } @else if (activeTab() === 'notifications') {
+          <div class="card-body border-bottom py-2">
+            <div class="d-flex gap-2 flex-wrap align-items-center justify-content-between">
+              <div class="d-flex gap-2 flex-wrap align-items-center">
+                <select class="form-select form-select-sm" style="width: auto"
+                  [ngModel]="notifType()" (ngModelChange)="notifType.set($event); loadNotifications()">
+                  <option value="">{{ '::AllTypes' | abpLocalization }}</option>
+                  <option value="3">Document Validated</option>
+                  <option value="6">Document Cancelled</option>
+                  <option value="7">Document Rejected</option>
+                  <option value="10">Document Received</option>
+                </select>
+                <select class="form-select form-select-sm" style="width: auto"
+                  [ngModel]="notifStatus()" (ngModelChange)="notifStatus.set($event); loadNotifications()">
+                  <option value="">{{ '::Status' | abpLocalization }}: {{ '::All' | abpLocalization }}</option>
+                  <option value="delivered">{{ '::Delivered' | abpLocalization }}</option>
+                  <option value="pending">{{ '::Pending' | abpLocalization }}</option>
+                  <option value="error">Error</option>
+                </select>
+                <input type="date" class="form-control form-control-sm" style="width: auto"
+                  [ngModel]="notifFromDate()" (ngModelChange)="notifFromDate.set($event)"
+                  [title]="'::FromDate' | abpLocalization" />
+                <input type="date" class="form-control form-control-sm" style="width: auto"
+                  [ngModel]="notifToDate()" (ngModelChange)="notifToDate.set($event)"
+                  [title]="'::ToDate' | abpLocalization" />
+              </div>
+              <button type="button" class="btn btn-outline-primary btn-sm" (click)="loadNotifications()" [disabled]="notifLoading()">
+                <i class="fa fa-refresh me-1" [class.fa-spin]="notifLoading()"></i>{{ '::FetchNotifications' | abpLocalization }}
+              </button>
+            </div>
+          </div>
+          <div class="card-body p-0">
+            @if (notifLoading()) {
+              <div class="text-center py-5"><i class="fa fa-spinner fa-spin fa-2x text-muted"></i></div>
+            } @else if (notifications().length === 0) {
+              <div class="text-center py-5">
+                <i class="fa fa-bell-slash fa-3x text-muted mb-3 d-block"></i>
+                <p class="text-muted">{{ '::NoLhdnNotifications' | abpLocalization }}</p>
+              </div>
+            } @else {
+              <div class="table-responsive">
+                <table class="table table-hover mb-0">
+                  <thead class="table-light"><tr>
+                    <th>{{ '::Type' | abpLocalization }}</th>
+                    <th>{{ '::Subject' | abpLocalization }}</th>
+                    <th>{{ '::Message' | abpLocalization }}</th>
+                    <th>{{ '::Status' | abpLocalization }}</th>
+                    <th>{{ '::Date' | abpLocalization }}</th>
+                  </tr></thead>
+                  <tbody>
+                    @for (n of notifications(); track n.notificationId || $index) {
+                      <tr>
+                        <td class="small fw-semibold">{{ n.typeName || n.typeId || '—' }}</td>
+                        <td class="small">{{ n.notificationSubject || '—' }}</td>
+                        <td class="small text-muted">{{ n.finalMessage || n.address || '—' }}</td>
+                        <td>
+                          <span class="badge"
+                            [class]="(n.status || '').toLowerCase() === 'delivered' ? 'bg-success' : ((n.status || '').toLowerCase() === 'error' ? 'bg-danger' : 'bg-secondary')">
+                            {{ n.status || '—' }}
+                          </span>
+                        </td>
+                        <td class="small text-muted">{{ (n.deliveredDateTime || n.receivedDateTime || n.creationDateTime) | date:'dd/MM/yyyy HH:mm' }}</td>
                       </tr>
                     }
                   </tbody>
@@ -484,7 +558,7 @@ export class EInvoiceListComponent implements OnInit {
   items = signal<EInvoiceSubmissionDto[]>([]);
   totalCount = signal(0);
   isLoading = signal(false);
-  activeTab = signal<'local' | 'portal'>('local');
+  activeTab = signal<'local' | 'portal' | 'notifications'>('local');
   portalDocs = signal<LhdnRecentDocumentDto[]>([]);
   portalLoading = signal(false);
   portalDirection = signal<string>('Received');
@@ -492,6 +566,12 @@ export class EInvoiceListComponent implements OnInit {
   portalFromDate = signal<string>('');
   portalToDate = signal<string>('');
   portalUuidFilter = signal<string>('');
+  notifications = signal<LhdnNotificationDto[]>([]);
+  notifLoading = signal(false);
+  notifType = signal<string>('');
+  notifStatus = signal<string>('');
+  notifFromDate = signal<string>('');
+  notifToDate = signal<string>('');
   loadingRawUuid = signal<string | null>(null);
   rejectPortalUuid = signal<string | null>(null);
   filterStatus = signal('');
@@ -631,11 +711,42 @@ export class EInvoiceListComponent implements OnInit {
     }
   }
 
-  switchTab(tab: 'local' | 'portal'): void {
+  switchTab(tab: 'local' | 'portal' | 'notifications'): void {
     this.activeTab.set(tab);
     if (tab === 'portal' && this.portalDocs().length === 0) {
       this.loadPortalDocuments();
+    } else if (tab === 'notifications' && this.notifications().length === 0) {
+      this.loadNotifications();
     }
+  }
+
+  loadNotifications(): void {
+    if (typeof this.service.getNotifications !== 'function') return;
+    this.notifLoading.set(true);
+    const fromDate = this.notifFromDate().trim();
+    const toDate = this.notifToDate().trim();
+    this.service.getNotifications({
+      pageNo: 1,
+      pageSize: 50,
+      type: this.notifType() || undefined,
+      status: this.notifStatus() || undefined,
+      dateFrom: fromDate ? `${fromDate}T00:00:00Z` : undefined,
+      dateTo: toDate ? `${toDate}T23:59:59Z` : undefined,
+    }).subscribe({
+      next: res => {
+        this.notifLoading.set(false);
+        if (res.isSuccess === false) {
+          this.toaster.error(res.errorMessage || this.l.instant('::OperationFailed'));
+          this.notifications.set([]);
+          return;
+        }
+        this.notifications.set(res.notifications ?? []);
+      },
+      error: (err: any) => {
+        this.notifLoading.set(false);
+        this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::OperationFailed')));
+      },
+    });
   }
 
   loadPortalDocuments(): void {

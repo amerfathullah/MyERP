@@ -934,4 +934,116 @@ public class LhdnApiClient : ILhdnApiClient, ITransientDependency
             };
         }
     }
+
+    public async Task<LhdnNotificationsResponse> GetNotificationsAsync(
+        string accessToken,
+        LhdnNotificationsRequest request,
+        LhdnEnvironment environment)
+    {
+        var req = request ?? new LhdnNotificationsRequest();
+        var pageNo = Math.Max(1, req.PageNo);
+        var pageSize = Math.Clamp(req.PageSize, 1, 100);
+        var queryParts = new List<string> { $"pageNo={pageNo}", $"pageSize={pageSize}" };
+
+        if (req.DateFrom.HasValue)
+            queryParts.Add($"dateFrom={Uri.EscapeDataString(req.DateFrom.Value.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture))}");
+        if (req.DateTo.HasValue)
+            queryParts.Add($"dateTo={Uri.EscapeDataString(req.DateTo.Value.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture))}");
+        if (!string.IsNullOrWhiteSpace(req.Type))
+            queryParts.Add($"type={Uri.EscapeDataString(req.Type.Trim())}");
+        if (!string.IsNullOrWhiteSpace(req.Language))
+            queryParts.Add($"language={Uri.EscapeDataString(req.Language.Trim())}");
+        if (!string.IsNullOrWhiteSpace(req.Status))
+            queryParts.Add($"status={Uri.EscapeDataString(req.Status.Trim())}");
+        if (!string.IsNullOrWhiteSpace(req.Channel))
+            queryParts.Add($"channel={Uri.EscapeDataString(req.Channel.Trim())}");
+
+        var url = $"{GetBaseUrl(environment)}/api/v1.0/notifications/get?{string.Join("&", queryParts)}";
+        var client = _httpClientFactory.CreateClient(LhdnApiOptions.HttpClientName);
+        var httpRequest = new HttpRequestMessage(HttpMethod.Get, url);
+        httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+
+        try
+        {
+            var response = await client.SendAsync(httpRequest);
+            var rawJson = await response.Content.ReadAsStringAsync();
+
+            if (!response.IsSuccessStatusCode)
+            {
+                return new LhdnNotificationsResponse
+                {
+                    IsSuccess = false,
+                    StatusCode = (int)response.StatusCode,
+                    RawJson = rawJson,
+                    ErrorMessage = string.IsNullOrWhiteSpace(rawJson)
+                        ? $"LHDN notifications request failed ({(int)response.StatusCode})."
+                        : rawJson.Trim()
+                };
+            }
+
+            var items = new List<LhdnNotificationItem>();
+            var hasNext = false;
+
+            using var doc = JsonDocument.Parse(rawJson);
+            var root = doc.RootElement;
+
+            if (root.TryGetProperty("metadata", out var meta)
+                && meta.ValueKind == JsonValueKind.Object
+                && meta.TryGetProperty("hasNext", out var hn)
+                && (hn.ValueKind == JsonValueKind.True || hn.ValueKind == JsonValueKind.False))
+            {
+                hasNext = hn.GetBoolean();
+            }
+
+            if (root.TryGetProperty("result", out var resultArr) && resultArr.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var el in resultArr.EnumerateArray())
+                {
+                    string? typeId = null;
+                    if (el.TryGetProperty("typeId", out var tid))
+                    {
+                        typeId = tid.ValueKind == JsonValueKind.Number
+                            ? tid.GetRawText()
+                            : (tid.ValueKind == JsonValueKind.String ? tid.GetString() : null);
+                    }
+
+                    items.Add(new LhdnNotificationItem
+                    {
+                        NotificationId = GetJsonString(el, "notificationId"),
+                        ReceiverName = GetJsonString(el, "receiverName"),
+                        NotificationDeliveryId = GetJsonString(el, "notificationDeliveryId"),
+                        CreationDateTime = GetJsonDateTime(el, "creationDateTime"),
+                        ReceivedDateTime = GetJsonDateTime(el, "receivedDateTime"),
+                        DeliveredDateTime = GetJsonDateTime(el, "deliveredDateTime"),
+                        NotificationSubject = GetJsonString(el, "notificationSubject"),
+                        TypeId = typeId,
+                        TypeName = GetJsonString(el, "typeName"),
+                        FinalMessage = GetJsonString(el, "finalMessage"),
+                        Address = GetJsonString(el, "address"),
+                        Language = GetJsonString(el, "language"),
+                        Status = GetJsonString(el, "status"),
+                    });
+                }
+            }
+
+            return new LhdnNotificationsResponse
+            {
+                IsSuccess = true,
+                StatusCode = (int)response.StatusCode,
+                HasNext = hasNext,
+                Notifications = items,
+                RawJson = rawJson,
+            };
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "LHDN GetNotifications exception");
+            return new LhdnNotificationsResponse
+            {
+                IsSuccess = false,
+                StatusCode = 500,
+                ErrorMessage = $"API request failed: {ex.Message}"
+            };
+        }
+    }
 }

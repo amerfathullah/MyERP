@@ -52,6 +52,12 @@ public interface ILhdnApiClient
 
     /// <summary>Fetch LHDN document metadata and per-step validation results by UUID.</summary>
     Task<LhdnDocumentDetailsResponse> GetDocumentDetailsAsync(string accessToken, string documentUuid, LhdnEnvironment environment);
+
+    /// <summary>Fetch LHDN taxpayer notifications (validation, cancellation, rejection, received document alerts).</summary>
+    Task<LhdnNotificationsResponse> GetNotificationsAsync(
+        string accessToken,
+        LhdnNotificationsRequest request,
+        LhdnEnvironment environment);
 }
 
 public class LhdnSubmissionResponse
@@ -193,5 +199,44 @@ public class LhdnValidationStepItem
 {
     public string? Name { get; set; }
     public string? Status { get; set; }
+    public string? ErrorMessage { get; set; }
+}
+
+public class LhdnNotificationsRequest
+{
+    public DateTime? DateFrom { get; set; }
+    public DateTime? DateTo { get; set; }
+    public string? Type { get; set; }
+    public string? Language { get; set; }
+    public string? Status { get; set; }
+    public string? Channel { get; set; }
+    public int PageNo { get; set; } = 1;
+    public int PageSize { get; set; } = 20;
+}
+
+public class LhdnNotificationItem
+{
+    public string? NotificationId { get; set; }
+    public string? ReceiverName { get; set; }
+    public string? NotificationDeliveryId { get; set; }
+    public DateTime? CreationDateTime { get; set; }
+    public DateTime? ReceivedDateTime { get; set; }
+    public DateTime? DeliveredDateTime { get; set; }
+    public string? NotificationSubject { get; set; }
+    public string? TypeId { get; set; }
+    public string? TypeName { get; set; }
+    public string? FinalMessage { get; set; }
+    public string? Address { get; set; }
+    public string? Language { get; set; }
+    public string? Status { get; set; }
+}
+
+public class LhdnNotificationsResponse
+{
+    public bool IsSuccess { get; set; }
+    public int StatusCode { get; set; }
+    public bool HasNext { get; set; }
+    public List<LhdnNotificationItem> Notifications { get; set; } = new();
+    public string? RawJson { get; set; }
     public string? ErrorMessage { get; set; }
 }

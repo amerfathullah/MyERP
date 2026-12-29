@@ -366,3 +366,40 @@ public class LhdnDocumentDetailsDto
     public string? RawJson { get; set; }
     public string? ErrorMessage { get; set; }
 }
+
+public class GetLhdnNotificationsDto
+{
+    public DateTime? DateFrom { get; set; }
+    public DateTime? DateTo { get; set; }
+    public string? Type { get; set; }
+    public string? Language { get; set; }
+    public string? Status { get; set; }
+    public string? Channel { get; set; }
+    public int PageNo { get; set; } = 1;
+    public int PageSize { get; set; } = 20;
+}
+
+public class LhdnNotificationDto
+{
+    public string? NotificationId { get; set; }
+    public string? ReceiverName { get; set; }
+    public string? NotificationDeliveryId { get; set; }
+    public DateTime? CreationDateTime { get; set; }
+    public DateTime? ReceivedDateTime { get; set; }
+    public DateTime? DeliveredDateTime { get; set; }
+    public string? NotificationSubject { get; set; }
+    public string? TypeId { get; set; }
+    public string? TypeName { get; set; }
+    public string? FinalMessage { get; set; }
+    public string? Address { get; set; }
+    public string? Language { get; set; }
+    public string? Status { get; set; }
+}
+
+public class LhdnNotificationsResultDto
+{
+    public bool IsSuccess { get; set; }
+    public bool HasNext { get; set; }
+    public List<LhdnNotificationDto> Notifications { get; set; } = new();
+    public string? ErrorMessage { get; set; }
+}

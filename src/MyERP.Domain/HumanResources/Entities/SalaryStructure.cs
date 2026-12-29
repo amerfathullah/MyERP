@@ -46,6 +46,11 @@ public class SalaryStructure : FullAuditedAggregateRoot<Guid>, IMultiTenant
     {
         _details.Add(detail);
     }
+
+    public void ClearDetails()
+    {
+        _details.Clear();
+    }
 }
 
 /// <summary>

@@ -21,6 +21,10 @@ public class SalaryStructureDetailDto
     public string ComponentName { get; set; } = null!;
     public decimal Amount { get; set; }
     public string? Formula { get; set; }
+    public SalaryComponentType ComponentType { get; set; }
+    public bool IsFormulaBasedAmount { get; set; }
+    public bool IsStatisticalComponent { get; set; }
+    public string? Condition { get; set; }
 }
 
 public class CreateSalaryStructureDto
@@ -29,6 +33,7 @@ public class CreateSalaryStructureDto
     public string Name { get; set; } = null!;
     public bool IsHourlyBased { get; set; }
     public string PayrollFrequency { get; set; } = "Monthly";
+    public bool? IsActive { get; set; }
     public string? Description { get; set; }
     public CreateSalaryStructureDetailDto[] Details { get; set; } = [];
 }
@@ -39,4 +44,8 @@ public class CreateSalaryStructureDetailDto
     public string ComponentName { get; set; } = null!;
     public decimal Amount { get; set; }
     public string? Formula { get; set; }
+    public SalaryComponentType? ComponentType { get; set; }
+    public bool IsFormulaBasedAmount { get; set; }
+    public bool IsStatisticalComponent { get; set; }
+    public string? Condition { get; set; }
 }
