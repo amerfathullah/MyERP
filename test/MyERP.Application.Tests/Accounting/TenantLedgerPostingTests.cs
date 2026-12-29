@@ -5,6 +5,9 @@ using System.Threading.Tasks;
 using MyERP.Accounting.Entities;
 using MyERP.Core;
 using MyERP.Core.Entities;
+using MyERP.HumanResources;
+using MyERP.HumanResources.BackgroundJobs;
+using MyERP.HumanResources.Entities;
 using MyERP.Inventory;
 using MyERP.Inventory.Entities;
 using MyERP.Purchasing;
@@ -149,6 +152,43 @@ public abstract class TenantLedgerPostingTests<TStartupModule> : MyERPApplicatio
         await ShouldBelongToTenantAsync(f, "StockEntry", entry.Id);
         await ShouldHaveTenantRowsAsync<StockLedgerEntry>(e => e.VoucherId == entry.Id);
         await ShouldHaveTenantRowsAsync<Bin>(b => b.ItemId == f.Item.Id);
+    });
+
+    [Fact]
+    public Task Expense_Claim_Reimbursement() => AsTenantAsync(async f =>
+    {
+        var employee = await GetRequiredService<IRepository<Employee, Guid>>().InsertAsync(
+            new Employee(Guid.NewGuid(), f.Company.Id, "EMP-1", "Aisyah", tenantId: _tenantId), autoSave: true);
+        var service = GetRequiredService<IExpenseClaimAppService>();
+        var claim = await RequestAsync(() => service.CreateAsync(new CreateExpenseClaimDto
+        {
+            CompanyId = f.Company.Id,
+            EmployeeId = employee.Id,
+            PostingDate = DateTime.UtcNow.Date,
+            ExpenseType = "Travel",
+            Expenses =
+            [
+                new()
+                {
+                    ExpenseDate = DateTime.UtcNow.Date,
+                    Description = "Flight ticket",
+                    Amount = 1000m,
+                    ExpenseAccountId = f.Company.DefaultExpenseAccountId,
+                },
+            ],
+        }));
+        await RequestAsync(() => service.ApproveAsync(claim.Id));
+        await RequestAsync(() => service.SubmitAsync(claim.Id));
+        var paymentId = await RequestAsync(() => service.ReimburseAsync(claim.Id, Guid.Empty));
+
+        await ShouldHaveTenantRowsAsync<PaymentEntry>(p => p.Id == paymentId);
+        await ShouldBelongToTenantAsync(f, "PaymentEntry", paymentId);
+
+        // The nightly job resets the claim to unpaid when it cannot see the payment.
+        await RequestAsync(() => GetRequiredService<ExpenseClaimPaymentStatusJob>().ExecuteAsync(
+            new ExpenseClaimPaymentStatusJobArgs { CompanyId = f.Company.Id, TenantId = _tenantId }));
+        (await GetRequiredService<IRepository<ExpenseClaim, Guid>>().GetAsync(claim.Id))
+            .TotalAmountReimbursed.ShouldBe(1000m);
     });
 
     [Fact]
