@@ -98,7 +98,7 @@ public class PurchaseAnalyticsAppService : ApplicationService, IPurchaseAnalytic
             var grouped = invoices.GroupBy(pi => pi.SupplierId);
             foreach (var g in grouped)
             {
-                var row = BuildRow(g.Key.ToString(), supplierNames.GetValueOrDefault(g.Key, g.Key.ToString()[..8]),
+                var row = BuildRow(g.Key.ToString(), supplierNames.GetValueOrDefault(g.Key, g.Key.ToShortCode()),
                     g.ToList(), periods, useQty, isBillingDate);
                 rows.Add(row);
             }
@@ -131,7 +131,7 @@ public class PurchaseAnalyticsAppService : ApplicationService, IPurchaseAnalytic
                 rows.Add(new PurchaseAnalyticsRowDto
                 {
                     EntityId = g.Key.ToString(),
-                    EntityName = itemNames.GetValueOrDefault(g.Key, g.Key.ToString()[..8]),
+                    EntityName = itemNames.GetValueOrDefault(g.Key, g.Key.ToShortCode()),
                     PeriodValues = periodValues,
                     Total = periodValues.Sum(),
                     Growth = CalculateGrowth(periodValues),
@@ -189,7 +189,7 @@ public class PurchaseAnalyticsAppService : ApplicationService, IPurchaseAnalytic
             var grouped = invoices.GroupBy(pi => pi.SupplierId);
             foreach (var g in grouped)
             {
-                var row = BuildRow(g.Key.ToString(), supplierNames.GetValueOrDefault(g.Key, g.Key.ToString()[..8]),
+                var row = BuildRow(g.Key.ToString(), supplierNames.GetValueOrDefault(g.Key, g.Key.ToShortCode()),
                     g.ToList(), periods, useQty, isBillingDate);
                 rows.Add(row);
             }

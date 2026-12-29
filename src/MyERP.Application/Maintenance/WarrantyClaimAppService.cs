@@ -128,7 +128,7 @@ public class WarrantyClaimAppService : ApplicationService, IWarrantyClaimAppServ
             input.ComplaintDate,
             CurrentTenant?.Id);
 
-        entity.ClaimNumber = $"WC-{DateTime.UtcNow:yyyyMMdd}-{NewId().ToString()[..6].ToUpperInvariant()}";
+        entity.ClaimNumber = $"WC-{DateTime.UtcNow:yyyyMMdd}-{NewId().ToShortCode()}";
         entity.SerialNoId = input.SerialNoId;
         entity.SalesInvoiceId = input.SalesInvoiceId;
         entity.WarrantyExpiryDate = input.WarrantyExpiryDate ?? serial?.WarrantyExpiryDate;

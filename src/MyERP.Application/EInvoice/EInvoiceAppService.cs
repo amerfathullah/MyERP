@@ -621,7 +621,7 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                 Results = uniqueDocIds.Select(id => new BatchSubmitItemResult
                 {
                     DocumentId = id,
-                    DocumentNumber = id.ToString()[..8],
+                    DocumentNumber = id.ToShortCode(),
                     Success = false,
                     ErrorMessage = "LHDN Invoice Submission is not enabled in company settings.",
                     Status = "NotSubmitted"
@@ -690,7 +690,7 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                     result.Results.Add(new BatchSubmitItemResult
                     {
                         DocumentId = docId,
-                        DocumentNumber = docNumber ?? docId.ToString()[..8],
+                        DocumentNumber = docNumber ?? docId.ToShortCode(),
                         Success = false,
                         ErrorMessage = !string.IsNullOrWhiteSpace(submission.Reason)
                             ? submission.Reason
@@ -705,7 +705,7 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                     result.Results.Add(new BatchSubmitItemResult
                     {
                         DocumentId = docId,
-                        DocumentNumber = docNumber ?? docId.ToString()[..8],
+                        DocumentNumber = docNumber ?? docId.ToShortCode(),
                         Success = false,
                         ErrorMessage = "LHDN submission was skipped.",
                         Status = submission.Status ?? "NotSubmitted",
@@ -717,7 +717,7 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                     result.Results.Add(new BatchSubmitItemResult
                     {
                         DocumentId = docId,
-                        DocumentNumber = docNumber ?? docId.ToString()[..8],
+                        DocumentNumber = docNumber ?? docId.ToShortCode(),
                         Success = true,
                         LhdnUuid = submission.DocumentUuid,
                         Status = submission.Status,
@@ -736,7 +736,7 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                 result.Results.Add(new BatchSubmitItemResult
                 {
                     DocumentId = docId,
-                    DocumentNumber = docNumber ?? docId.ToString()[..8],
+                    DocumentNumber = docNumber ?? docId.ToShortCode(),
                     Success = false,
                     ErrorMessage = errorMessage
                 });
@@ -789,7 +789,7 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         result.Results.Add(new BatchSubmitItemResult
         {
             DocumentId = docId,
-            DocumentNumber = docNumber ?? docId.ToString()[..8],
+            DocumentNumber = docNumber ?? docId.ToShortCode(),
             Success = false,
             ErrorMessage = skipReason,
             Status = status.ToString(),

@@ -1638,7 +1638,7 @@ public class PurchaseOrderAppService : ApplicationService, IPurchaseOrderAppServ
             .Select(pe => new OrderPaymentDto
             {
                 PaymentEntryId = pe.Id,
-                PaymentNumber = pe.PaymentNumber ?? pe.Id.ToString().Substring(0, 8),
+                PaymentNumber = pe.PaymentNumber ?? pe.Id.ToShortCode(),
                 PostingDate = pe.PostingDate,
                 PaidAmount = pe.PaidAmount,
                 PaymentType = pe.PaymentType.ToString(),

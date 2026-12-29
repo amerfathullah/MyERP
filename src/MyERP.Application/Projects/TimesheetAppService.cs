@@ -842,7 +842,7 @@ public class TimesheetAppService : ApplicationService, ITimesheetAppService
 
         return filtered
             .OrderBy(x => x.Detail.FromTime)
-            .ThenBy(x => x.Timesheet.Title ?? x.Timesheet.Id.ToString()[..8])
+            .ThenBy(x => x.Timesheet.Title ?? x.Timesheet.Id.ToShortCode())
             .Select(x =>
             {
                 Project? proj = null;
@@ -861,13 +861,13 @@ public class TimesheetAppService : ApplicationService, ITimesheetAppService
 
                 var label = !string.IsNullOrWhiteSpace(x.Timesheet.Title)
                     ? x.Timesheet.Title!
-                    : x.Timesheet.Id.ToString()[..8];
+                    : x.Timesheet.Id.ToShortCode();
 
                 return new TimesheetDetailLogProjection(
                     x.Timesheet,
                     x.Detail,
                     label,
-                    empName ?? x.Timesheet.EmployeeId.ToString()[..8],
+                    empName ?? x.Timesheet.EmployeeId.ToShortCode(),
                     proj?.ProjectNumber,
                     proj?.ProjectName,
                     task?.TaskNumber,

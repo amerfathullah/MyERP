@@ -126,7 +126,7 @@
               (change)="loadItemsFromSupplierQuotation($any($event.target).value); $any($event.target).value = ''">
               <option value="">{{ '::GetItemsFromSQ' | abpLocalization }}</option>
               @for (sq of supplierQuotations(); track sq.id) {
-                <option [value]="sq.id">{{ sq.quotationNumber || sq.id?.slice(0,8) }}</option>
+                <option [value]="sq.id">{{ sq.quotationNumber || (sq.id | shortId) }}</option>
               }
             </select>
           }

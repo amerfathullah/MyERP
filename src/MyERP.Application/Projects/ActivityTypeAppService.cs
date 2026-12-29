@@ -130,7 +130,7 @@ public class ActivityTypeAppService : ApplicationService, IActivityTypeAppServic
             await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
                 GuidGenerator.Create(), "ActivityCost", existing.Id,
                 "Updated", Guid.Empty,
-                existing.Id.ToString()[..8], "Active", "Active", CurrentUser.Id,
+                existing.Id.ToShortCode(), "Active", "Active", CurrentUser.Id,
                 $"Activity cost override updated for employee {input.EmployeeId}", CurrentTenant.Id));
 
             return new ActivityCostMapper().Map(existing);
@@ -150,7 +150,7 @@ public class ActivityTypeAppService : ApplicationService, IActivityTypeAppServic
         await logRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
             GuidGenerator.Create(), "ActivityCost", cost.Id,
             "Created", Guid.Empty,
-            cost.Id.ToString()[..8], "Draft", "Active", CurrentUser.Id,
+            cost.Id.ToShortCode(), "Draft", "Active", CurrentUser.Id,
             $"Activity cost override created for employee {input.EmployeeId}", CurrentTenant.Id));
 
         return new ActivityCostMapper().Map(cost);

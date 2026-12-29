@@ -268,7 +268,7 @@ public class SubscriptionBillingEngine : DomainService
     public string GenerateInvoiceReference(Subscription sub)
     {
         var number = string.IsNullOrWhiteSpace(sub.SubscriptionNumber)
-            ? sub.Id.ToString("N")[..6].ToUpperInvariant()
+            ? sub.Id.ToShortCode()
             : sub.SubscriptionNumber;
         return $"SUB-{number}-{sub.CurrentInvoiceStart:yyyyMMdd}";
     }

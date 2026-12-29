@@ -60,8 +60,8 @@ public class SubcontractingBomAppService : ApplicationService, ISubcontractingBo
         await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
             GuidGenerator.Create(), "SubcontractingBom", bom.Id,
             "Created", Guid.Empty,
-            bom.FinishedGoodId.ToString()[..8], "Draft", "Active", CurrentUser.Id,
-            $"Subcontracting BOM created for finished good {bom.FinishedGoodId.ToString()[..8]}", CurrentTenant.Id));
+            bom.FinishedGoodId.ToShortCode(), "Draft", "Active", CurrentUser.Id,
+            $"Subcontracting BOM created for finished good {bom.FinishedGoodId.ToShortCode()}", CurrentTenant.Id));
 
         return (await MapWithItemNamesAsync(new[] { bom })).Single();
     }
@@ -79,8 +79,8 @@ public class SubcontractingBomAppService : ApplicationService, ISubcontractingBo
         await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
             GuidGenerator.Create(), "SubcontractingBom", bom.Id,
             "Updated", Guid.Empty,
-            bom.FinishedGoodId.ToString()[..8], "Active", "Active", CurrentUser.Id,
-            $"Subcontracting BOM updated for finished good {bom.FinishedGoodId.ToString()[..8]}", CurrentTenant.Id));
+            bom.FinishedGoodId.ToShortCode(), "Active", "Active", CurrentUser.Id,
+            $"Subcontracting BOM updated for finished good {bom.FinishedGoodId.ToShortCode()}", CurrentTenant.Id));
 
         return (await MapWithItemNamesAsync(new[] { bom })).Single();
     }

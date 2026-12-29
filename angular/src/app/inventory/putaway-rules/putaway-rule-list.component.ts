@@ -8,6 +8,7 @@ import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { Confirmation, ToasterService , ConfirmationService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { shortId } from '../../shared/utils/short-id.util';
 
 @Component({
   standalone: true,
@@ -163,8 +164,8 @@ export class PutawayRuleListComponent implements OnInit {
     });
   }
 
-  getItemName(id: string) { return this.itemMap[id] || id?.substring(0, 8) + '…'; }
-  getWarehouseName(id: string) { return this.whMap[id] || id?.substring(0, 8) + '…'; }
+  getItemName(id: string) { return this.itemMap[id] || shortId(id) + '…'; }
+  getWarehouseName(id: string) { return this.whMap[id] || shortId(id) + '…'; }
 
   save() {
     if (!this.newItem.itemId || !this.newItem.warehouseId) return;

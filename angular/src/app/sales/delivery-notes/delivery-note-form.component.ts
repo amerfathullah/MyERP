@@ -24,11 +24,13 @@ import { SaveShortcutDirective } from '../../shared/directives/save-shortcut.dir
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { StockAvailabilityComponent } from '../../shared/components/stock-availability/stock-availability.component';
 import { BatchExpiryWarningComponent } from '../../shared/components/batch-expiry-warning/batch-expiry-warning.component';
+import { ShortIdPipe } from '../../shared/pipes/short-id.pipe';
 
 @Component({
   selector: 'app-delivery-note-form',
   standalone: true,
   imports: [
+    ShortIdPipe,
     AutoValidationDirective, SaveShortcutDirective, StockAvailabilityComponent, BatchExpiryWarningComponent, CommonModule, PageModule, LocalizationPipe, ReactiveFormsModule],
   templateUrl: './delivery-note-form.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,

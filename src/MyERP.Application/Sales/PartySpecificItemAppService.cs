@@ -127,8 +127,8 @@ public class PartySpecificItemAppService :
             await activityLogRepo.InsertAsync(new DocumentActivityLog(
                 GuidGenerator.Create(), "PartySpecificItem", entity.Id,
                 "Created", Guid.Empty,
-                entity.PartyId.ToString()[..8], "Draft", "Active", CurrentUser.Id,
-                $"Party-specific item rule created for {entity.PartyType} {entity.PartyId.ToString()[..8]} restricting {entity.RestrictBasedOn}", CurrentTenant.Id));
+                entity.PartyId.ToShortCode(), "Draft", "Active", CurrentUser.Id,
+                $"Party-specific item rule created for {entity.PartyType} {entity.PartyId.ToShortCode()} restricting {entity.RestrictBasedOn}", CurrentTenant.Id));
         }
 
         return await MapToDtoWithNamesAsync(entity);
@@ -175,8 +175,8 @@ public class PartySpecificItemAppService :
             await activityLogRepo.InsertAsync(new DocumentActivityLog(
                 GuidGenerator.Create(), "PartySpecificItem", entity.Id,
                 "Updated", Guid.Empty,
-                entity.PartyId.ToString()[..8], "Active", "Active", CurrentUser.Id,
-                $"Party-specific item rule updated for {entity.PartyType} {entity.PartyId.ToString()[..8]}", CurrentTenant.Id));
+                entity.PartyId.ToShortCode(), "Active", "Active", CurrentUser.Id,
+                $"Party-specific item rule updated for {entity.PartyType} {entity.PartyId.ToShortCode()}", CurrentTenant.Id));
         }
 
         return await MapToDtoWithNamesAsync(entity);

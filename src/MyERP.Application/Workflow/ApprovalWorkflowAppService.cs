@@ -128,7 +128,7 @@ public class ApprovalWorkflowAppService : ApplicationService, IApprovalWorkflowA
         await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
             GuidGenerator.Create(), request.DocumentType, request.DocumentId,
             "Approved", Guid.Empty,
-            request.DocumentId.ToString()[..8], "PendingApproval", request.Status.ToString(), CurrentUser.Id,
+            request.DocumentId.ToShortCode(), "PendingApproval", request.Status.ToString(), CurrentUser.Id,
             $"Approval request for {request.DocumentType} ({request.DocumentId}) approved at level {request.Level}. Remarks: {input.Remarks}", CurrentTenant.Id));
 
         return ObjectMapper.Map<ApprovalRequest, ApprovalRequestDto>(request);
@@ -145,7 +145,7 @@ public class ApprovalWorkflowAppService : ApplicationService, IApprovalWorkflowA
         await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
             GuidGenerator.Create(), request.DocumentType, request.DocumentId,
             "Rejected", Guid.Empty,
-            request.DocumentId.ToString()[..8], "PendingApproval", "Rejected", CurrentUser.Id,
+            request.DocumentId.ToShortCode(), "PendingApproval", "Rejected", CurrentUser.Id,
             $"Approval request for {request.DocumentType} ({request.DocumentId}) rejected at level {request.Level}. Remarks: {input.Remarks}", CurrentTenant.Id));
 
         return ObjectMapper.Map<ApprovalRequest, ApprovalRequestDto>(request);

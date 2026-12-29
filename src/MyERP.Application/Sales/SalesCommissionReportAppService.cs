@@ -83,7 +83,7 @@ public class SalesCommissionReportAppService : ApplicationService, ISalesCommiss
             return new SalesPersonCommissionRowDto
             {
                 SalesPersonId = g.Key,
-                SalesPersonName = salesPersonName ?? g.Key.ToString()[..8],
+                SalesPersonName = salesPersonName ?? g.Key.ToShortCode(),
                 InvoiceCount = invoiceCount,
                 TotalAllocatedAmount = totalAllocated,
                 TotalCommission = totalCommission,

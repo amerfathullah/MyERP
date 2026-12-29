@@ -316,7 +316,7 @@ public class PurchaseOrderTrendsAppService : ApplicationService, IPurchaseOrderT
             foreach (var g in byItem)
             {
                 items.TryGetValue(g.Key, out var itemMaster);
-                var itemCode = itemMaster?.ItemCode ?? g.Key.ToString()[..8];
+                var itemCode = itemMaster?.ItemCode ?? g.Key.ToShortCode();
                 var itemName = itemMaster?.ItemName ?? itemCode;
                 var itemGroup = itemMaster?.ItemGroup ?? "—";
 
@@ -329,7 +329,7 @@ public class PurchaseOrderTrendsAppService : ApplicationService, IPurchaseOrderT
                     foreach (var sg in bySupp)
                     {
                         suppliers.TryGetValue(sg.Key, out var suppMaster);
-                        var suppName = suppMaster?.Name ?? sg.Key.ToString()[..8];
+                        var suppName = suppMaster?.Name ?? sg.Key.ToShortCode();
                         var detailRow = CreateRow(g.Key.ToString(), itemCode, itemName, itemGroup, suppName, periods, sg);
                         result.Add(detailRow);
                     }
@@ -356,7 +356,7 @@ public class PurchaseOrderTrendsAppService : ApplicationService, IPurchaseOrderT
                     foreach (var sg in bySupp)
                     {
                         suppliers.TryGetValue(sg.Key, out var suppMaster);
-                        var suppName = suppMaster?.Name ?? sg.Key.ToString()[..8];
+                        var suppName = suppMaster?.Name ?? sg.Key.ToShortCode();
                         var detailRow = CreateRow(groupName, groupName, groupName, null, suppName, periods, sg);
                         result.Add(detailRow);
                     }
@@ -369,7 +369,7 @@ public class PurchaseOrderTrendsAppService : ApplicationService, IPurchaseOrderT
             foreach (var g in bySupplier)
             {
                 suppliers.TryGetValue(g.Key, out var suppMaster);
-                var suppCode = suppMaster?.SupplierCode ?? suppMaster?.Name ?? g.Key.ToString()[..8];
+                var suppCode = suppMaster?.SupplierCode ?? suppMaster?.Name ?? g.Key.ToShortCode();
                 var suppName = suppMaster?.Name ?? suppCode;
                 var suppGroup = suppMaster?.SupplierGroupId.HasValue == true
                     ? supplierGroups.GetValueOrDefault(suppMaster.SupplierGroupId.Value, "—")
@@ -384,7 +384,7 @@ public class PurchaseOrderTrendsAppService : ApplicationService, IPurchaseOrderT
                     foreach (var ig in byItm)
                     {
                         items.TryGetValue(ig.Key, out var itemMaster);
-                        var itemName = itemMaster?.ItemName ?? itemMaster?.ItemCode ?? ig.Key.ToString()[..8];
+                        var itemName = itemMaster?.ItemName ?? itemMaster?.ItemCode ?? ig.Key.ToShortCode();
                         var detailRow = CreateRow(g.Key.ToString(), suppCode, suppName, suppGroup, itemName, periods, ig);
                         result.Add(detailRow);
                     }

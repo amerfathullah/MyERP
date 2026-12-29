@@ -415,7 +415,7 @@ public class ShareTransferAppService : ApplicationService, IShareTransferAppServ
         });
 
         await LogActivityAsync(transfer, "JournalEntryCreated", "Submitted", "Submitted",
-            $"Journal Entry {je.EntryNumber ?? je.Id.ToString()[..8]} created for amount {transfer.Amount:C}");
+            $"Journal Entry {je.EntryNumber ?? je.Id.ToShortCode()} created for amount {transfer.Amount:C}");
 
         return je;
     }

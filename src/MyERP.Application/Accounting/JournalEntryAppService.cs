@@ -701,7 +701,7 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
         var amendService = LazyServiceProvider.LazyGetRequiredService<Core.DomainServices.DocumentAmendmentService>();
 
         amendService.ValidateCanAmend(original.Status);
-        var newNumber = amendService.GenerateAmendedNumber(original.EntryNumber ?? original.Id.ToString()[..8], original.AmendmentIndex + 1);
+        var newNumber = amendService.GenerateAmendedNumber(original.EntryNumber ?? original.Id.ToShortCode(), original.AmendmentIndex + 1);
 
         var amended = new JournalEntry(
             GuidGenerator.Create(),

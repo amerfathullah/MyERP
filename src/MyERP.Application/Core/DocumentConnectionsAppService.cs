@@ -440,7 +440,7 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
                 .Select(ms => new ConnectionDocumentDto
                 {
                     Id = ms.Id,
-                    DocumentNumber = $"MS-{ms.Id.ToString()[..8].ToUpperInvariant()}",
+                    DocumentNumber = $"MS-{ms.Id.ToShortCode()}",
                     Status = ms.Status.ToString(),
                     Date = ms.StartDate,
                     Route = "/maintenance/schedules/" + ms.Id
@@ -460,7 +460,7 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
                         .Select(mv => new ConnectionDocumentDto
                         {
                             Id = mv.Id,
-                            DocumentNumber = $"MV-{mv.Id.ToString()[..8].ToUpperInvariant()}",
+                            DocumentNumber = $"MV-{mv.Id.ToShortCode()}",
                             Status = mv.CompletionStatus.ToString(),
                             Date = mv.VisitDate,
                             Route = "/maintenance/visits/" + mv.Id

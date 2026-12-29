@@ -207,8 +207,8 @@ public class PutawayRuleAppService : ApplicationService, IPutawayRuleAppService
         await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
             GuidGenerator.Create(), "PutawayRule", rule.Id,
             "Created", rule.CompanyId,
-            rule.WarehouseId.ToString()[..8], "Draft", "Active", CurrentUser.Id,
-            $"Putaway rule created for warehouse {rule.WarehouseId.ToString()[..8]} with capacity {rule.StockCapacity}", CurrentTenant.Id));
+            rule.WarehouseId.ToShortCode(), "Draft", "Active", CurrentUser.Id,
+            $"Putaway rule created for warehouse {rule.WarehouseId.ToShortCode()} with capacity {rule.StockCapacity}", CurrentTenant.Id));
 
         return ObjectMapper.Map<PutawayRule, PutawayRuleDto>(rule);
     }
@@ -231,8 +231,8 @@ public class PutawayRuleAppService : ApplicationService, IPutawayRuleAppService
         await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
             GuidGenerator.Create(), "PutawayRule", rule.Id,
             "Updated", rule.CompanyId,
-            rule.WarehouseId.ToString()[..8], "Active", "Active", CurrentUser.Id,
-            $"Putaway rule updated for warehouse {rule.WarehouseId.ToString()[..8]}", CurrentTenant.Id));
+            rule.WarehouseId.ToShortCode(), "Active", "Active", CurrentUser.Id,
+            $"Putaway rule updated for warehouse {rule.WarehouseId.ToShortCode()}", CurrentTenant.Id));
 
         return ObjectMapper.Map<PutawayRule, PutawayRuleDto>(rule);
     }
@@ -264,8 +264,8 @@ public class PutawayRuleAppService : ApplicationService, IPutawayRuleAppService
         await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
             GuidGenerator.Create(), "PutawayRule", rule.Id,
             rule.IsEnabled ? "Enabled" : "Disabled", rule.CompanyId,
-            rule.WarehouseId.ToString()[..8], "Active", rule.IsEnabled ? "Active" : "Disabled", CurrentUser.Id,
-            $"Putaway rule for warehouse {rule.WarehouseId.ToString()[..8]} {(rule.IsEnabled ? "enabled" : "disabled")}", CurrentTenant.Id));
+            rule.WarehouseId.ToShortCode(), "Active", rule.IsEnabled ? "Active" : "Disabled", CurrentUser.Id,
+            $"Putaway rule for warehouse {rule.WarehouseId.ToShortCode()} {(rule.IsEnabled ? "enabled" : "disabled")}", CurrentTenant.Id));
     }
 
     [Authorize(MyERPPermissions.Warehouses.Delete)]

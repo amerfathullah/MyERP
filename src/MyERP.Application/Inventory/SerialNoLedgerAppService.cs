@@ -265,7 +265,7 @@ public class SerialNoLedgerAppService : ApplicationService, ISerialNoLedgerAppSe
             ValuationRate = valuationRate,
             VoucherType = s.VoucherType ?? string.Empty,
             VoucherId = s.VoucherId,
-            VoucherNo = s.VoucherId.HasValue ? s.VoucherId.Value.ToString().Substring(0, 8).ToUpper() : string.Empty,
+            VoucherNo = s.VoucherId.HasValue ? s.VoucherId.Value.ToShortCode() : string.Empty,
             Status = status,
             PartyType = partyType
         };

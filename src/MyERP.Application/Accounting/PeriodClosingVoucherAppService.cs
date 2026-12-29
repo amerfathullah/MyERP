@@ -109,7 +109,7 @@ public class PeriodClosingVoucherAppService : ApplicationService, IPeriodClosing
             input.FiscalYearId, input.PostingDate, transactionDate,
             input.ClosingAccountId, CurrentTenant.Id)
         {
-            VoucherNumber = $"PCV-{input.PostingDate:yyyyMMdd}-{pcvId.ToString("N")[..6].ToUpperInvariant()}",
+            VoucherNumber = $"PCV-{input.PostingDate:yyyyMMdd}-{pcvId.ToShortCode()}",
             Remarks = input.Remarks,
         };
 

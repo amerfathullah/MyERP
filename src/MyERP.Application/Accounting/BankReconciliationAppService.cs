@@ -123,8 +123,8 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
             pe.SetClearanceDate(tx.TransactionDate);
             await _paymentEntryRepository.UpdateAsync(pe);
             await RecordClearanceDateAuditAsync(
-                "PaymentEntry", pe.Id, pe.CompanyId, pe.PaymentNumber ?? pe.Id.ToString()[..8],
-                oldDate, tx.TransactionDate, $"BankTransaction {tx.ReferenceNumber ?? tx.Id.ToString()[..8]}", pe.TenantId);
+                "PaymentEntry", pe.Id, pe.CompanyId, pe.PaymentNumber ?? pe.Id.ToShortCode(),
+                oldDate, tx.TransactionDate, $"BankTransaction {tx.ReferenceNumber ?? tx.Id.ToShortCode()}", pe.TenantId);
         }
         else
         {
@@ -148,8 +148,8 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
             je.SetClearanceDate(tx.TransactionDate);
             await _journalEntryRepository.UpdateAsync(je);
             await RecordClearanceDateAuditAsync(
-                "JournalEntry", je.Id, je.CompanyId, je.EntryNumber ?? je.Id.ToString()[..8],
-                oldDate, tx.TransactionDate, $"BankTransaction {tx.ReferenceNumber ?? tx.Id.ToString()[..8]}", je.TenantId);
+                "JournalEntry", je.Id, je.CompanyId, je.EntryNumber ?? je.Id.ToShortCode(),
+                oldDate, tx.TransactionDate, $"BankTransaction {tx.ReferenceNumber ?? tx.Id.ToShortCode()}", je.TenantId);
         }
 
         await _repository.UpdateAsync(tx);
@@ -175,8 +175,8 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
                 pe.SetClearanceDate(null);
                 await _paymentEntryRepository.UpdateAsync(pe);
                 await RecordClearanceDateAuditAsync(
-                    "PaymentEntry", pe.Id, pe.CompanyId, pe.PaymentNumber ?? pe.Id.ToString()[..8],
-                    oldDate, null, $"BankTransaction {tx.ReferenceNumber ?? tx.Id.ToString()[..8]}", pe.TenantId);
+                    "PaymentEntry", pe.Id, pe.CompanyId, pe.PaymentNumber ?? pe.Id.ToShortCode(),
+                    oldDate, null, $"BankTransaction {tx.ReferenceNumber ?? tx.Id.ToShortCode()}", pe.TenantId);
             }
         }
         else if (previousJournalEntryId.HasValue)
@@ -189,8 +189,8 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
                 je.SetClearanceDate(null);
                 await _journalEntryRepository.UpdateAsync(je);
                 await RecordClearanceDateAuditAsync(
-                    "JournalEntry", je.Id, je.CompanyId, je.EntryNumber ?? je.Id.ToString()[..8],
-                    oldDate, null, $"BankTransaction {tx.ReferenceNumber ?? tx.Id.ToString()[..8]}", je.TenantId);
+                    "JournalEntry", je.Id, je.CompanyId, je.EntryNumber ?? je.Id.ToShortCode(),
+                    oldDate, null, $"BankTransaction {tx.ReferenceNumber ?? tx.Id.ToShortCode()}", je.TenantId);
             }
         }
 
@@ -536,7 +536,7 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
         string peNumber;
         if (numberGenerator == null)
         {
-            peNumber = $"PE-{tx.TransactionDate:yyyyMMdd}-{GuidGenerator.Create().ToString("N")[..6].ToUpperInvariant()}";
+            peNumber = $"PE-{tx.TransactionDate:yyyyMMdd}-{GuidGenerator.Create().ToShortCode()}";
         }
         else
         {
@@ -552,7 +552,7 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
                 }
                 catch (BusinessException innerEx) when (innerEx.Code == MyERPDomainErrorCodes.DocumentSeriesNotConfigured)
                 {
-                    peNumber = $"PE-{tx.TransactionDate:yyyyMMdd}-{GuidGenerator.Create().ToString("N")[..6].ToUpperInvariant()}";
+                    peNumber = $"PE-{tx.TransactionDate:yyyyMMdd}-{GuidGenerator.Create().ToShortCode()}";
                 }
             }
         }
@@ -941,7 +941,7 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
             }
             catch (BusinessException innerEx) when (innerEx.Code == MyERPDomainErrorCodes.DocumentSeriesNotConfigured)
             {
-                entryNumber = $"JE-{tx.TransactionDate:yyyyMMdd}-{GuidGenerator.Create().ToString("N")[..6].ToUpperInvariant()}";
+                entryNumber = $"JE-{tx.TransactionDate:yyyyMMdd}-{GuidGenerator.Create().ToShortCode()}";
             }
         }
 
@@ -1081,7 +1081,7 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
             {
                 PostingDate = pe.PostingDate,
                 DocumentType = "Payment Entry",
-                DocumentNumber = pe.PaymentNumber ?? pe.Id.ToString()[..8],
+                DocumentNumber = pe.PaymentNumber ?? pe.Id.ToShortCode(),
                 DocumentId = pe.Id,
                 Debit = isDeposit ? amount : 0,
                 Credit = isDeposit ? 0 : amount,
@@ -1130,7 +1130,7 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
                 {
                     PostingDate = je.PostingDate,
                     DocumentType = "Journal Entry",
-                    DocumentNumber = je.EntryNumber ?? je.Id.ToString()[..8],
+                    DocumentNumber = je.EntryNumber ?? je.Id.ToShortCode(),
                     DocumentId = je.Id,
                     Debit = debit,
                     Credit = credit,
@@ -1289,7 +1289,7 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
             {
                 PostingDate = pe.PostingDate,
                 DocumentType = "Payment Entry",
-                DocumentNumber = pe.PaymentNumber ?? pe.Id.ToString()[..8],
+                DocumentNumber = pe.PaymentNumber ?? pe.Id.ToShortCode(),
                 DocumentId = pe.Id,
                 Debit = isDeposit ? amount : 0m,
                 Credit = isDeposit ? 0m : amount,
@@ -1333,7 +1333,7 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
                 {
                     PostingDate = je.PostingDate,
                     DocumentType = "Journal Entry",
-                    DocumentNumber = je.EntryNumber ?? je.Id.ToString()[..8],
+                    DocumentNumber = je.EntryNumber ?? je.Id.ToShortCode(),
                     DocumentId = je.Id,
                     Debit = debit,
                     Credit = credit,

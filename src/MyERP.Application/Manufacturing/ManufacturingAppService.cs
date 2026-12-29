@@ -4226,8 +4226,8 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
             return new ProductionScheduleItemDto
             {
                 WorkOrderId = wo.Id,
-                WorkOrderNumber = wo.WorkOrderNumber ?? wo.Id.ToString()[..8],
-                ItemName = itemNames.GetValueOrDefault(wo.ItemId, wo.ItemId.ToString()[..8]),
+                WorkOrderNumber = wo.WorkOrderNumber ?? wo.Id.ToShortCode(),
+                ItemName = itemNames.GetValueOrDefault(wo.ItemId, wo.ItemId.ToShortCode()),
                 Quantity = wo.Quantity,
                 ProducedQuantity = wo.ProducedQuantity,
                 PercentComplete = wo.Quantity > 0 ? Math.Min(100, wo.ProducedQuantity / wo.Quantity * 100) : 0,
@@ -4273,7 +4273,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
             {
                 ri.ItemId,
                 PendingQty = Math.Max(0, ri.RequiredQuantity - ri.TransferredQuantity),
-                WoNumber = wo.WorkOrderNumber ?? wo.Id.ToString()[..8]
+                WoNumber = wo.WorkOrderNumber ?? wo.Id.ToShortCode()
             }))
             .Where(x => x.PendingQty > 0)
             .ToList();
@@ -4387,7 +4387,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
             return new OpenWorkOrderItemDto
             {
                 WorkOrderId = wo.Id,
-                WorkOrderNumber = wo.WorkOrderNumber ?? wo.Id.ToString()[..8],
+                WorkOrderNumber = wo.WorkOrderNumber ?? wo.Id.ToShortCode(),
                 CreationTime = wo.CreationTime,
                 ItemId = wo.ItemId,
                 ItemCode = item?.ItemCode ?? "—",
@@ -4457,7 +4457,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
             return new WorkOrderInProgressItemDto
             {
                 WorkOrderId = wo.Id,
-                WorkOrderNumber = wo.WorkOrderNumber ?? wo.Id.ToString()[..8],
+                WorkOrderNumber = wo.WorkOrderNumber ?? wo.Id.ToShortCode(),
                 CreationTime = wo.CreationTime,
                 ItemId = wo.ItemId,
                 ItemCode = item?.ItemCode ?? "—",
@@ -4502,7 +4502,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
             return new CompletedWorkOrderItemDto
             {
                 WorkOrderId = wo.Id,
-                WorkOrderNumber = wo.WorkOrderNumber ?? wo.Id.ToString()[..8],
+                WorkOrderNumber = wo.WorkOrderNumber ?? wo.Id.ToShortCode(),
                 CreationTime = wo.CreationTime,
                 ItemId = wo.ItemId,
                 ItemCode = item?.ItemCode ?? "—",

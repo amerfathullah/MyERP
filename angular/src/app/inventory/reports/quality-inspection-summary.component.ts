@@ -12,9 +12,10 @@ import { exportToCsv } from '../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { formatLocalDate } from '../../shared/utils/date-defaults.util';
+import { ShortIdPipe } from '../../shared/pipes/short-id.pipe';
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, LocalizationPipe],
+  imports: [ShortIdPipe, CommonModule, FormsModule, LocalizationPipe],
   selector: 'app-quality-inspection-summary',
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
@@ -204,7 +205,7 @@ import { formatLocalDate } from '../../shared/utils/date-defaults.util';
                 }
                 @for (row of d.rows; track row.id) {
                   <tr>
-                    <td class="fw-bold">{{ row.inspectionNumber || row.id.substring(0, 8) }}</td>
+                    <td class="fw-bold">{{ row.inspectionNumber || (row.id | shortId) }}</td>
                     <td>{{ row.inspectionDate | date:'yyyy-MM-dd' }}</td>
                     <td>
                       <span

@@ -113,7 +113,7 @@ public class UpcomingPaymentsDueAppService : ApplicationService, IUpcomingPaymen
             items.Add(new UpcomingPaymentDueDto
             {
                 InvoiceId = inv.Id,
-                InvoiceNumber = inv.InvoiceNumber ?? inv.Id.ToString()[..8],
+                InvoiceNumber = inv.InvoiceNumber ?? inv.Id.ToShortCode(),
                 SupplierId = inv.SupplierId,
                 SupplierName = supplierNames.GetValueOrDefault(inv.SupplierId, "—"),
                 DueDate = dueDate,

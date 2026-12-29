@@ -73,7 +73,7 @@ public class AssetMovementAppService : ApplicationService, IAssetMovementAppServ
     [Authorize(MyERPPermissions.AssetMovements.Create)]
     public async Task<AssetMovementDto> CreateAsync(CreateUpdateAssetMovementDto input)
     {
-        var movementNumber = $"AS-MOV-{DateTime.UtcNow:yyyyMMdd}-{GuidGenerator.Create().ToString()[..6].ToUpper()}";
+        var movementNumber = $"AS-MOV-{DateTime.UtcNow:yyyyMMdd}-{GuidGenerator.Create().ToShortCode()}";
         var sourceLocationName = await ResolveLocationNameAsync(input.SourceLocationId, input.SourceLocation);
         var targetLocationName = await ResolveLocationNameAsync(input.TargetLocationId, input.TargetLocation);
         var am = new AssetMovement(

@@ -164,7 +164,7 @@ public class ProductBundleAppService : ApplicationService, IProductBundleAppServ
             await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
                 GuidGenerator.Create(), "ProductBundle", bundle.Id,
                 "Deactivated", Guid.Empty,
-                bundle.ItemName ?? bundle.Id.ToString()[..8], "Active", "Disabled", CurrentUser.Id,
+                bundle.ItemName ?? bundle.Id.ToShortCode(), "Active", "Disabled", CurrentUser.Id,
                 $"Product bundle '{bundle.ItemName}' deactivated", CurrentTenant.Id));
         }
 

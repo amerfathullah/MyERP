@@ -11,6 +11,7 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge/statu
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { ItemStandardCostDto } from '../../proxy/inventory/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { shortId } from '../../shared/utils/short-id.util';
 
 @Component({
   selector: 'app-item-standard-cost-list',
@@ -193,7 +194,7 @@ export class ItemStandardCostListComponent implements OnInit {
   getItemName(itemId?: string): string {
     if (!itemId) return '—';
     const item = this.items().find(i => i.id === itemId);
-    return item?.itemCode || itemId.substring(0, 8) + '…';
+    return item?.itemCode || shortId(itemId) + '…';
   }
 
   onPageChange(event: PageEvent) {

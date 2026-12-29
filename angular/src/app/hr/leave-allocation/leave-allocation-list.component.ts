@@ -13,6 +13,7 @@ import { LoadingOverlayComponent } from '../../shared/components/loading-overlay
 import { PaginationComponent, type PageEvent } from '../../shared/components/pagination/pagination.component';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { shortId } from '../../shared/utils/short-id.util';
 
 @Component({
   standalone: true,
@@ -125,11 +126,11 @@ export class LeaveAllocationListComponent implements OnInit {
 
   getEmployeeName(id: string | undefined): string {
     if (!id) return '—';
-    return this.employeeNames()[id] ?? id.substring(0, 8) + '...';
+    return this.employeeNames()[id] ?? shortId(id) + '...';
   }
 
   getLeaveTypeName(id: string | undefined): string {
     if (!id) return '—';
-    return this.leaveTypeNames()[id] ?? id.substring(0, 8) + '...';
+    return this.leaveTypeNames()[id] ?? shortId(id) + '...';
   }
 }

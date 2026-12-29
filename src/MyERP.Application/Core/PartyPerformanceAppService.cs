@@ -406,7 +406,7 @@ public class PartyPerformanceAppService : ApplicationService, IPartyPerformanceA
                 items.Add(new PoFulfillmentItemDto
                 {
                     PurchaseOrderId = po.Id,
-                    OrderNumber = po.OrderNumber ?? po.Id.ToString()[..8],
+                    OrderNumber = po.OrderNumber ?? po.Id.ToShortCode(),
                     OrderDate = po.OrderDate,
                     SupplierName = supplierName,
                     ItemId = item.ItemId,

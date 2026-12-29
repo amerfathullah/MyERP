@@ -141,7 +141,7 @@ public class CashFlowForecastAppService : ApplicationService, ICashFlowForecastA
             return new CashFlowForecastEntryDto
             {
                 DocumentId = si.Id,
-                DocumentNumber = si.InvoiceNumber ?? si.Id.ToString()[..8],
+                DocumentNumber = si.InvoiceNumber ?? si.Id.ToShortCode(),
                 DocumentType = "SalesInvoice",
                 PartyName = customerNames.GetValueOrDefault(si.CustomerId, "—"),
                 DueDate = dueDate,
@@ -181,7 +181,7 @@ public class CashFlowForecastAppService : ApplicationService, ICashFlowForecastA
             return new CashFlowForecastEntryDto
             {
                 DocumentId = pi.Id,
-                DocumentNumber = pi.InvoiceNumber ?? pi.Id.ToString()[..8],
+                DocumentNumber = pi.InvoiceNumber ?? pi.Id.ToShortCode(),
                 DocumentType = "PurchaseInvoice",
                 PartyName = supplierNames.GetValueOrDefault(pi.SupplierId, "—"),
                 DueDate = dueDate,

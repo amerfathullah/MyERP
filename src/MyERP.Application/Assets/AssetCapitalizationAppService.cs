@@ -109,7 +109,7 @@ public class AssetCapitalizationAppService : ApplicationService, IAssetCapitaliz
 
         await ValidateStockItemWarehousesAsync(input.CompanyId, input.StockItems?.Select(i => i.WarehouseId));
 
-        var capNumber = $"AS-CAP-{DateTime.UtcNow:yyyyMMdd}-{GuidGenerator.Create().ToString()[..6].ToUpper()}";
+        var capNumber = $"AS-CAP-{DateTime.UtcNow:yyyyMMdd}-{GuidGenerator.Create().ToShortCode()}";
         var cap = new AssetCapitalization(
             GuidGenerator.Create(),
             input.CompanyId,

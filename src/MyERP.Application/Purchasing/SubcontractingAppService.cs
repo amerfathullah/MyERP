@@ -1312,7 +1312,7 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
         }
         catch (BusinessException ex) when (ex.Code == MyERPDomainErrorCodes.DocumentSeriesNotConfigured)
         {
-            number = $"SCR-RET-{GuidGenerator.Create().ToString("N")[..8].ToUpperInvariant()}";
+            number = $"SCR-RET-{GuidGenerator.Create().ToShortCode()}";
         }
         var returnReceipt = new SubcontractingReceipt(
             Guid.NewGuid(),

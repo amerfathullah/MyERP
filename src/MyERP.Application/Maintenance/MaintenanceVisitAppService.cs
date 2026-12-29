@@ -379,8 +379,7 @@ public class MaintenanceVisitAppService : ApplicationService, IMaintenanceVisitA
         };
     }
 
-    /// <summary>Uses the random middle of the sequential id, like <see cref="MaintenanceScheduleAppService.GetScheduleNumber"/>.</summary>
-    internal static string GetVisitNumber(Guid id) => id.ToString("N")[12..20].ToUpper();
+    internal static string GetVisitNumber(Guid id) => id.ToShortCode();
 
     /// <summary>
     /// Computes summary metrics for a Maintenance Visit (Gotcha #6010).

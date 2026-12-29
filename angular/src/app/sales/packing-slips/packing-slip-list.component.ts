@@ -8,6 +8,7 @@ import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme
 import { PaginationComponent } from '../../shared/components/pagination/pagination.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { ShortIdPipe } from '../../shared/pipes/short-id.pipe';
 
 interface PackingSlipDto {
   id?: string;
@@ -24,7 +25,7 @@ interface PackingSlipDto {
 @Component({
   selector: 'app-packing-slip-list',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule, LocalizationPipe, PaginationComponent],
+  imports: [ShortIdPipe, CommonModule, RouterModule, FormsModule, LocalizationPipe, PaginationComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="container-fluid">
@@ -62,7 +63,7 @@ interface PackingSlipDto {
                 @for (slip of slips(); track slip.id) {
                   <tr>
                     <td><strong>{{ slip.fromCaseNo }}–{{ slip.toCaseNo }}</strong></td>
-                    <td>{{ slip.deliveryNoteNumber || slip.deliveryNoteId?.substring(0, 8) }}</td>
+                    <td>{{ slip.deliveryNoteNumber || (slip.deliveryNoteId | shortId) }}</td>
                     <td>{{ slip.netWeightKg | number:'1.2-2' }} kg</td>
                     <td>{{ slip.grossWeightKg | number:'1.2-2' }} kg</td>
                     <td>

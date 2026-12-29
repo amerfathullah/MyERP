@@ -23,6 +23,7 @@ import type { CreateStockEntryDto, CreateStockEntryItemDto, ItemDto, StockEntryD
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 import { putawaySplitsForRow } from '../../shared/utils/putaway.util';
+import { shortId } from '../../shared/utils/short-id.util';
 
 // Map display labels → numeric enum values for API
 const ENTRY_TYPE_TO_ENUM: Record<string, number> = {
@@ -217,7 +218,7 @@ export class StockEntryFormComponent implements OnInit {
     }
     if (params['workOrderId']) {
       this.linkedWorkOrderId = params['workOrderId'];
-      this.form.patchValue({ notes: `Against Work Order: ${params['workOrderId'].substring(0, 8)}...` });
+      this.form.patchValue({ notes: `Against Work Order: ${shortId(params['workOrderId'])}...` });
       this.loadBomItems(params['workOrderId']);
     }
     if (params['materialRequestId']) {
@@ -369,7 +370,7 @@ export class StockEntryFormComponent implements OnInit {
         if (result.targetWarehouseId) {
           this.form.patchValue({ targetWarehouse: result.targetWarehouseId });
         }
-        this.form.patchValue({ notes: `Against Material Request: ${result.materialRequestNumber ?? materialRequestId.substring(0, 8)}` });
+        this.form.patchValue({ notes: `Against Material Request: ${result.materialRequestNumber ?? shortId(materialRequestId)}` });
 
         // Populate items
         while (this.items.length > 0) this.items.removeAt(0);

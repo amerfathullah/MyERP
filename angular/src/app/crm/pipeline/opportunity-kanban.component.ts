@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { shortId } from '../../shared/utils/short-id.util';
 
 interface KanbanCard {
   id: string;
@@ -186,7 +187,7 @@ export class OpportunityKanbanComponent implements OnInit {
 
           return {
             id: opp.id,
-            title: opp.title || opp.name || `Opportunity ${opp.id.substring(0, 8)}`,
+            title: opp.title || opp.name || `Opportunity ${shortId(opp.id)}`,
             salesStage: opp.salesStage || opp.status || 'Prospecting',
             amount: Math.round(rawAmount * fx * 100) / 100,
             probability: opp.probability || 0,

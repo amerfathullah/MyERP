@@ -1028,7 +1028,7 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
         }
         catch (BusinessException ex) when (ex.Code == MyERPDomainErrorCodes.DocumentSeriesNotConfigured)
         {
-            plNumber = $"PL-{GuidGenerator.Create().ToString("N")[..8].ToUpperInvariant()}";
+            plNumber = $"PL-{GuidGenerator.Create().ToShortCode()}";
         }
         var pickList = new PickList(GuidGenerator.Create(), salesOrder.CompanyId, "Delivery", salesOrder.TenantId)
         {

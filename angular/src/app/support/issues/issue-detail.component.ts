@@ -14,10 +14,11 @@ import type { IssueDto } from '../../proxy/support/models';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { ShortIdPipe } from '../../shared/pipes/short-id.pipe';
 
 @Component({
   selector: 'app-issue-detail', standalone: true,
-  imports: [BreadcrumbComponent, ActivityLogComponent, CommonModule, FormsModule, RouterModule, PageModule, LocalizationPipe],
+  imports: [ShortIdPipe, BreadcrumbComponent, ActivityLogComponent, CommonModule, FormsModule, RouterModule, PageModule, LocalizationPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <abp-page [title]="'::Issues' | abpLocalization">
@@ -30,7 +31,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
               @if (d.splitFromIssueId) {
                 <small class="text-muted">
                   {{ '::SplitFrom' | abpLocalization }}:
-                  <a [routerLink]="['/support/issues', d.splitFromIssueId]">{{ d.splitFromIssueId.substring(0, 8) }}</a>
+                  <a [routerLink]="['/support/issues', d.splitFromIssueId]">{{ d.splitFromIssueId | shortId }}</a>
                 </small>
               }
             </div>

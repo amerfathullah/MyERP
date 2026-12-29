@@ -10,6 +10,7 @@ import { EmployeeService } from '../../proxy/human-resources/employee.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
+import { shortId } from '../../shared/utils/short-id.util';
 
 interface LeaveBalanceRow {
   employeeId: string;
@@ -175,7 +176,7 @@ export class LeaveBalanceComponent implements OnInit {
         // Build balance rows from allocations
         const balanceRows: LeaveBalanceRow[] = allocations.map((a: any) => ({
           employeeId: a.employeeId,
-          employeeName: a.employeeName || a.employeeId?.substring(0, 8) || '—',
+          employeeName: a.employeeName || shortId(a.employeeId) || '—',
           leaveTypeId: a.leaveTypeId,
           leaveTypeName: this.leaveTypes().find(lt => lt.id === a.leaveTypeId)?.name || '—',
           allocated: a.totalLeavesAllocated ?? 0,

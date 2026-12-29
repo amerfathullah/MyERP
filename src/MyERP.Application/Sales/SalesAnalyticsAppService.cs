@@ -102,7 +102,7 @@ public class SalesAnalyticsAppService : ApplicationService, ISalesAnalyticsAppSe
             var grouped = invoices.GroupBy(si => si.CustomerId);
             foreach (var g in grouped)
             {
-                var row = BuildRow(g.Key.ToString(), customerNames.GetValueOrDefault(g.Key, g.Key.ToString().Substring(0, 8)),
+                var row = BuildRow(g.Key.ToString(), customerNames.GetValueOrDefault(g.Key, g.Key.ToShortCode()),
                     g.ToList(), periods, useQty, isBillingDate);
                 rows.Add(row);
             }
@@ -137,7 +137,7 @@ public class SalesAnalyticsAppService : ApplicationService, ISalesAnalyticsAppSe
                 rows.Add(new SalesAnalyticsRowDto
                 {
                     EntityId = g.Key.ToString(),
-                    EntityName = itemNames.GetValueOrDefault(g.Key, g.Key.ToString().Substring(0, 8)),
+                    EntityName = itemNames.GetValueOrDefault(g.Key, g.Key.ToShortCode()),
                     PeriodValues = periodValues,
                     Total = total,
                     Growth = growth,
@@ -211,7 +211,7 @@ public class SalesAnalyticsAppService : ApplicationService, ISalesAnalyticsAppSe
             var grouped = projectInvoices.GroupBy(si => si.ProjectId!.Value);
             foreach (var g in grouped)
             {
-                var projectName = projectNames.GetValueOrDefault(g.Key, g.Key.ToString().Substring(0, 8));
+                var projectName = projectNames.GetValueOrDefault(g.Key, g.Key.ToShortCode());
                 var row = BuildRow(g.Key.ToString(), projectName, g.ToList(), periods, useQty, isBillingDate);
                 rows.Add(row);
             }
@@ -222,7 +222,7 @@ public class SalesAnalyticsAppService : ApplicationService, ISalesAnalyticsAppSe
             var grouped = invoices.GroupBy(si => si.CustomerId);
             foreach (var g in grouped)
             {
-                var row = BuildRow(g.Key.ToString(), customerNames.GetValueOrDefault(g.Key, g.Key.ToString().Substring(0, 8)),
+                var row = BuildRow(g.Key.ToString(), customerNames.GetValueOrDefault(g.Key, g.Key.ToShortCode()),
                     g.ToList(), periods, useQty, isBillingDate);
                 rows.Add(row);
             }
@@ -986,7 +986,7 @@ public class SalesAnalyticsAppService : ApplicationService, ISalesAnalyticsAppSe
         foreach (var bundle in bundles)
         {
             itemEntities.TryGetValue(bundle.ItemId, out var item);
-            var itemCode = item?.ItemCode ?? bundle.ItemName ?? bundle.ItemId.ToString()[..8];
+            var itemCode = item?.ItemCode ?? bundle.ItemName ?? bundle.ItemId.ToShortCode();
             var itemName = item?.ItemName ?? bundle.ItemName ?? itemCode;
             var description = item?.Description ?? bundle.Description;
 

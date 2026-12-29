@@ -146,9 +146,9 @@ public class CostOfPoorQualityReportAppService : ApplicationService, ICostOfPoor
             {
                 JobCardId = jc.Id,
                 WorkOrderId = jc.WorkOrderId,
-                WorkOrderNumber = wo?.WorkOrderNumber ?? jc.WorkOrderId.ToString()[..8],
+                WorkOrderNumber = wo?.WorkOrderNumber ?? jc.WorkOrderId.ToShortCode(),
                 ProductionItemId = prodItemId,
-                ProductionItemCode = item?.ItemCode ?? prodItemId.ToString()[..8],
+                ProductionItemCode = item?.ItemCode ?? prodItemId.ToShortCode(),
                 ProductionItemName = item?.ItemName ?? "Unknown Item",
                 OperationId = jc.OperationId,
                 OperationName = op?.Name ?? "Corrective Operation",

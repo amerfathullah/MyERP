@@ -96,7 +96,7 @@ public class ProductionAnalyticsAppService : ApplicationService, IProductionAnal
             .Select(g => new TopProducedItemDto
             {
                 ItemId = g.Key,
-                ItemName = itemNames.GetValueOrDefault(g.Key, g.Key.ToString().Substring(0, 8)),
+                ItemName = itemNames.GetValueOrDefault(g.Key, g.Key.ToShortCode()),
                 TotalProduced = g.Sum(wo => wo.ProducedQuantity),
                 WorkOrderCount = g.Count()
             })

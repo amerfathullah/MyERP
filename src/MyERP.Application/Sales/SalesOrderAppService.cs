@@ -1810,7 +1810,7 @@ public class SalesOrderAppService : ApplicationService, ISalesOrderAppService
         return payments.Select(pe => new OrderPaymentDto
         {
             PaymentEntryId = pe.Id,
-            PaymentNumber = pe.PaymentNumber ?? pe.Id.ToString()[..8],
+            PaymentNumber = pe.PaymentNumber ?? pe.Id.ToShortCode(),
             PostingDate = pe.PostingDate,
             PaidAmount = pe.PaidAmount,
             PaymentType = pe.PaymentType.ToString(),
@@ -2245,7 +2245,7 @@ public class SalesOrderAppService : ApplicationService, ISalesOrderAppService
             var card = new SalesOrderTrackingBoardCardDto
             {
                 OrderId = order.Id,
-                OrderNumber = order.OrderNumber ?? order.Id.ToString()[..8],
+                OrderNumber = order.OrderNumber ?? order.Id.ToShortCode(),
                 CustomerName = customerNames.GetValueOrDefault(order.CustomerId) ?? "—",
                 GrandTotal = order.GrandTotal,
                 ItemCount = order.Items.Count,

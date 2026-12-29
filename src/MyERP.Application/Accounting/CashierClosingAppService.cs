@@ -83,7 +83,7 @@ public class CashierClosingAppService : MyERPAppService, ICashierClosingAppServi
     [Authorize(MyERPPermissions.CashierClosings.Create)]
     public async Task<CashierClosingDto> CreateAsync(CreateCashierClosingDto input)
     {
-        var closingNumber = $"POS-CLO-{DateTime.UtcNow:yyyyMMdd}-{GuidGenerator.Create().ToString()[..6].ToUpperInvariant()}";
+        var closingNumber = $"POS-CLO-{DateTime.UtcNow:yyyyMMdd}-{GuidGenerator.Create().ToShortCode()}";
         var currentUserId = CurrentUser.Id ?? Guid.Empty;
         var currentUserName = CurrentUser.UserName ?? "Administrator";
 

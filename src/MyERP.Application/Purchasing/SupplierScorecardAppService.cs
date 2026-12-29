@@ -96,7 +96,7 @@ public class SupplierScorecardAppService : ApplicationService, ISupplierScorecar
         await SyncEnforcementFlagsAsync(scorecard);
 
         await LogActivityAsync(scorecard, "Created", "Draft", "Active",
-            $"Supplier scorecard created for supplier {scorecard.SupplierId.ToString()[..8]}");
+            $"Supplier scorecard created for supplier {scorecard.SupplierId.ToShortCode()}");
 
         return (await MapEnrichedManyAsync(new[] { scorecard }))[0];
     }
@@ -132,7 +132,7 @@ public class SupplierScorecardAppService : ApplicationService, ISupplierScorecar
 
         await SyncEnforcementFlagsAsync(scorecard);
         await LogActivityAsync(scorecard, "Updated", "Active", "Active",
-            $"Supplier scorecard updated for supplier {scorecard.SupplierId.ToString()[..8]}");
+            $"Supplier scorecard updated for supplier {scorecard.SupplierId.ToShortCode()}");
 
         return (await MapEnrichedManyAsync(new[] { scorecard }))[0];
     }
@@ -295,7 +295,7 @@ public class SupplierScorecardAppService : ApplicationService, ISupplierScorecar
             await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
                 GuidGenerator.Create(), "SupplierScorecard", scorecard.Id,
                 action, scorecard.CompanyId,
-                scorecard.SupplierId.ToString()[..8], fromState, toState, CurrentUser?.Id,
+                scorecard.SupplierId.ToShortCode(), fromState, toState, CurrentUser?.Id,
                 description, CurrentTenant?.Id));
         }
     }

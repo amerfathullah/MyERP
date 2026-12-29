@@ -15,10 +15,11 @@ import { WarehouseService } from '../../../proxy/inventory/warehouse.service';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
+import { ShortIdPipe } from '../../../shared/pipes/short-id.pipe';
 
 @Component({
   standalone: true,
-  imports: [CommonModule, FormsModule, LocalizationPipe],
+  imports: [ShortIdPipe, CommonModule, FormsModule, LocalizationPipe],
   selector: 'app-serial-and-batch-summary',
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
@@ -189,7 +190,7 @@ import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
                   <tr>
                     <td class="text-muted small">{{ idx + 1 }}</td>
                     <td>
-                      <code class="fw-semibold text-primary">{{ row.bundleId.substring(0, 8) }}</code>
+                      <code class="fw-semibold text-primary">{{ row.bundleId | shortId }}</code>
                     </td>
                     <td>
                       <span class="badge bg-secondary">{{ row.voucherType }}</span>

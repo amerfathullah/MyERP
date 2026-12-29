@@ -88,8 +88,8 @@ public class StockBalanceAppService : ApplicationService, IStockBalanceAppServic
 
         foreach (var dto in dtos)
         {
-            dto.ItemName = itemNames.GetValueOrDefault(dto.ItemId, dto.ItemId.ToString()[..8]);
-            dto.WarehouseName = warehouseNames.GetValueOrDefault(dto.WarehouseId, dto.WarehouseId.ToString()[..8]);
+            dto.ItemName = itemNames.GetValueOrDefault(dto.ItemId, dto.ItemId.ToShortCode());
+            dto.WarehouseName = warehouseNames.GetValueOrDefault(dto.WarehouseId, dto.WarehouseId.ToShortCode());
         }
 
         return new PagedResultDto<StockBalanceDto>(totalCount, dtos);
@@ -114,7 +114,7 @@ public class StockBalanceAppService : ApplicationService, IStockBalanceAppServic
 
         foreach (var dto in dtos)
         {
-            dto.WarehouseName = warehouseNames.GetValueOrDefault(dto.WarehouseId, dto.WarehouseId.ToString()[..8]);
+            dto.WarehouseName = warehouseNames.GetValueOrDefault(dto.WarehouseId, dto.WarehouseId.ToShortCode());
         }
 
         return dtos;

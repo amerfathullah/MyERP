@@ -30,11 +30,13 @@ import { ItemPickerComponent } from '../../shared/components/item-picker/item-pi
 import { LinkPickerComponent } from '../../shared/components/link-picker/link-picker.component';
 import { distinctUntilChanged, map, Observable } from 'rxjs';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { ShortIdPipe } from '../../shared/pipes/short-id.pipe';
 
 @Component({
   selector: 'app-purchase-order-form',
   standalone: true,
   imports: [
+    ShortIdPipe,
     CommonModule, ReactiveFormsModule, FormsModule, PageModule, LocalizationPipe, AutoValidationDirective, SaveShortcutDirective, ItemPickerComponent, LinkPickerComponent],
   templateUrl: './purchase-order-form.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,

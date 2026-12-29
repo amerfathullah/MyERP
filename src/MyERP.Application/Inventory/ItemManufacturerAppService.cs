@@ -88,7 +88,7 @@ public class ItemManufacturerAppService :
                 GuidGenerator.Create(), "ItemManufacturer", entity.Id,
                 "Created", entity.CompanyId,
                 entity.ManufacturerPartNo, "Draft", "Active", CurrentUser.Id,
-                $"Item manufacturer part '{entity.ManufacturerPartNo}' created for item {entity.ItemId.ToString()[..8]}", CurrentTenant.Id));
+                $"Item manufacturer part '{entity.ManufacturerPartNo}' created for item {entity.ItemId.ToShortCode()}", CurrentTenant.Id));
         }
 
         return await MapToDtoWithNamesAsync(entity);
@@ -155,7 +155,7 @@ public class ItemManufacturerAppService :
                 GuidGenerator.Create(), "ItemManufacturer", entity.Id,
                 "Updated", entity.CompanyId,
                 entity.ManufacturerPartNo, "Active", "Active", CurrentUser.Id,
-                $"Item manufacturer part '{entity.ManufacturerPartNo}' updated for item {entity.ItemId.ToString()[..8]}", CurrentTenant.Id));
+                $"Item manufacturer part '{entity.ManufacturerPartNo}' updated for item {entity.ItemId.ToShortCode()}", CurrentTenant.Id));
         }
 
         return await MapToDtoWithNamesAsync(entity);

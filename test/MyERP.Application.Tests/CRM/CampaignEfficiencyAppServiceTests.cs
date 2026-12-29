@@ -234,8 +234,8 @@ public abstract class CampaignEfficiencyAppServiceTests<TStartupModule> : MyERPA
             report.TotalLeads.ShouldBe(2);
             report.TotalOpps.ShouldBe(1);
             report.Rows.Count.ShouldBe(2);
-            report.Rows.ShouldContain(r => r.Campaign == ownerA.ToString().Substring(0, 8) && r.LeadCount == 1 && r.OppCount == 1);
-            report.Rows.ShouldContain(r => r.Campaign == ownerB.ToString().Substring(0, 8) && r.LeadCount == 1 && r.OppCount == 0);
+            report.Rows.ShouldContain(r => r.Campaign == ownerA.ToShortCode() && r.LeadCount == 1 && r.OppCount == 1);
+            report.Rows.ShouldContain(r => r.Campaign == ownerB.ToShortCode() && r.LeadCount == 1 && r.OppCount == 0);
         });
     }
 }

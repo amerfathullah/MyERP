@@ -151,8 +151,8 @@ public class StockReservationAppService : ApplicationService, IStockReservationA
         await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
             GuidGenerator.Create(), "StockReservationEntry", sre.Id,
             "Submitted", sre.CompanyId,
-            sre.Id.ToString()[..8], "Draft", "Submitted", CurrentUser.Id,
-            $"Reserved {sre.ReservedQty} qty of item {sre.ItemId.ToString()[..8]} for {sre.VoucherType} {sre.VoucherId.ToString()[..8]}", CurrentTenant.Id));
+            sre.Id.ToShortCode(), "Draft", "Submitted", CurrentUser.Id,
+            $"Reserved {sre.ReservedQty} qty of item {sre.ItemId.ToShortCode()} for {sre.VoucherType} {sre.VoucherId.ToShortCode()}", CurrentTenant.Id));
 
         return ObjectMapper.Map<StockReservationEntry, StockReservationEntryDto>(sre);
     }
@@ -186,8 +186,8 @@ public class StockReservationAppService : ApplicationService, IStockReservationA
         await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
             GuidGenerator.Create(), "StockReservationEntry", sre.Id,
             "Cancelled", sre.CompanyId,
-            sre.Id.ToString()[..8], "Submitted", "Cancelled", CurrentUser.Id,
-            $"Cancelled reservation of {sre.ReservedQty} qty for item {sre.ItemId.ToString()[..8]}", CurrentTenant.Id));
+            sre.Id.ToShortCode(), "Submitted", "Cancelled", CurrentUser.Id,
+            $"Cancelled reservation of {sre.ReservedQty} qty for item {sre.ItemId.ToShortCode()}", CurrentTenant.Id));
 
         return ObjectMapper.Map<StockReservationEntry, StockReservationEntryDto>(sre);
     }

@@ -248,7 +248,7 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
                     .Select(i => (i.PurchaseInvoiceId, i.ExpenseAccountId!.Value, i.RepairCost)));
         }
 
-        var repairNumber = $"AS-REP-{DateTime.UtcNow:yyyyMMdd}-{GuidGenerator.Create().ToString()[..6].ToUpper()}";
+        var repairNumber = $"AS-REP-{DateTime.UtcNow:yyyyMMdd}-{GuidGenerator.Create().ToShortCode()}";
         var repair = new AssetRepair(
             GuidGenerator.Create(),
             repairNumber,

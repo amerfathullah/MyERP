@@ -270,7 +270,7 @@ public class ItemPriceAppService : ApplicationService, IItemPriceAppService
                 GuidGenerator.Create(), "ItemPrice", price.Id,
                 "Created", Guid.Empty,
                 price.PriceListRate.ToString("F2"), "Draft", "Active", CurrentUser.Id,
-                $"Item price for item {input.ItemId.ToString()[..8]} created with rate {price.PriceListRate}", CurrentTenant.Id));
+                $"Item price for item {input.ItemId.ToShortCode()} created with rate {price.PriceListRate}", CurrentTenant.Id));
         }
 
         return await GetAsync(price.Id);
@@ -328,7 +328,7 @@ public class ItemPriceAppService : ApplicationService, IItemPriceAppService
                 GuidGenerator.Create(), "ItemPrice", price.Id,
                 "Updated", Guid.Empty,
                 price.PriceListRate.ToString("F2"), "Active", "Active", CurrentUser.Id,
-                $"Item price for item {price.ItemId.ToString()[..8]} updated with rate {price.PriceListRate}", CurrentTenant.Id));
+                $"Item price for item {price.ItemId.ToShortCode()} updated with rate {price.PriceListRate}", CurrentTenant.Id));
         }
 
         return await GetAsync(price.Id);
@@ -382,7 +382,7 @@ public class ItemPriceAppService : ApplicationService, IItemPriceAppService
             await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
                 GuidGenerator.Create(), "PriceList", input.PriceListId,
                 "BulkUpdated", Guid.Empty,
-                input.PriceListId.ToString()[..8], "Active", "Active", CurrentUser.Id,
+                input.PriceListId.ToShortCode(), "Active", "Active", CurrentUser.Id,
                 $"Bulk updated {prices.Count} item prices in price list by {input.PercentageChange}%", CurrentTenant.Id));
         }
 

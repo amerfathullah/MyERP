@@ -299,7 +299,7 @@ public class ExpenseClaimAppService : ApplicationService, IExpenseClaimAppServic
         }
         catch
         {
-            jeNumber = $"EC-{postingDate:yyyyMMdd}-{pe.Id.ToString("N")[..6].ToUpperInvariant()}";
+            jeNumber = $"EC-{postingDate:yyyyMMdd}-{pe.Id.ToShortCode()}";
         }
 
         var je = new MyERP.Accounting.Entities.JournalEntry(

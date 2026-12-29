@@ -78,7 +78,7 @@ public class DowntimeEntryAppService : ApplicationService, IDowntimeEntryAppServ
             await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
                 GuidGenerator.Create(), "DowntimeEntry", entry.Id,
                 "Created", entry.CompanyId,
-                entry.Id.ToString()[..8], "Draft", "Active", CurrentUser.Id,
+                entry.Id.ToShortCode(), "Draft", "Active", CurrentUser.Id,
                 $"Downtime entry created ({entry.DowntimeMinutes} mins, Reason: {entry.StopReason})", CurrentTenant.Id));
         }
 
@@ -111,7 +111,7 @@ public class DowntimeEntryAppService : ApplicationService, IDowntimeEntryAppServ
             await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
                 GuidGenerator.Create(), "DowntimeEntry", entry.Id,
                 "Updated", entry.CompanyId,
-                entry.Id.ToString()[..8], "Active", "Active", CurrentUser.Id,
+                entry.Id.ToShortCode(), "Active", "Active", CurrentUser.Id,
                 $"Downtime entry updated ({entry.DowntimeMinutes} mins)", CurrentTenant.Id));
         }
 

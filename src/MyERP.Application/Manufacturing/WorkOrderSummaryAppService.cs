@@ -169,7 +169,7 @@ public class WorkOrderSummaryAppService : ApplicationService, IWorkOrderSummaryA
                         {
                             foreach (var item in se.Items)
                             {
-                                var itemCode = convItemLookup.TryGetValue(item.ItemId, out var c) ? c : item.ItemId.ToString()[..8];
+                                var itemCode = convItemLookup.TryGetValue(item.ItemId, out var c) ? c : item.ItemId.ToShortCode();
                                 if (item.IsFinishedItem)
                                 {
                                     altFg[itemCode] = altFg.GetValueOrDefault(itemCode) + item.Quantity;
@@ -187,7 +187,7 @@ public class WorkOrderSummaryAppService : ApplicationService, IWorkOrderSummaryA
                             var remainingOriginalQty = wo.ProducedQuantity - convertedQty;
                             if (remainingOriginalQty > 0)
                             {
-                                var origCode = convItemLookup.TryGetValue(wo.ItemId, out var oc) ? oc : wo.ItemId.ToString()[..8];
+                                var origCode = convItemLookup.TryGetValue(wo.ItemId, out var oc) ? oc : wo.ItemId.ToShortCode();
                                 outputs.Add($"{origCode}: {remainingOriginalQty:0.##}");
                             }
 
@@ -240,7 +240,7 @@ public class WorkOrderSummaryAppService : ApplicationService, IWorkOrderSummaryA
                 Status = wo.Status.ToString(),
                 StatusCode = wo.Status,
                 ProductionItemId = wo.ItemId,
-                ProductionItemCode = item?.ItemCode ?? wo.ItemId.ToString()[..8],
+                ProductionItemCode = item?.ItemCode ?? wo.ItemId.ToShortCode(),
                 ProductionItemName = item?.ItemName ?? "Unknown Item",
                 Qty = wo.Quantity,
                 ProducedQty = wo.ProducedQuantity,

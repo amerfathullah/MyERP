@@ -119,7 +119,7 @@ public class ItemWisePurchaseHistoryAppService : ApplicationService, IItemWisePu
             companyMap.TryGetValue(order.CompanyId, out var company);
 
             var rateMultiplier = order.ExchangeRate > 0 ? order.ExchangeRate : 1m;
-            var supplierName = supplier?.Name ?? order.SupplierId.ToString().Substring(0, 8);
+            var supplierName = supplier?.Name ?? order.SupplierId.ToShortCode();
             var supplierGroupName = supplier?.SupplierGroupId.HasValue == true && supplierGroupMap.TryGetValue(supplier.SupplierGroupId.Value, out var sgName)
                 ? sgName
                 : null;

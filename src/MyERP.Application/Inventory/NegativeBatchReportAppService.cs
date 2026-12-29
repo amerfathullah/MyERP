@@ -231,7 +231,7 @@ public class NegativeBatchReportAppService : ApplicationService, INegativeBatchR
                             QtyAfterTransaction = runningQty,
                             VoucherType = m.VoucherType,
                             VoucherId = m.VoucherId,
-                            VoucherNo = m.VoucherId.HasValue ? m.VoucherId.Value.ToString().Substring(0, 8).ToUpper() : string.Empty
+                            VoucherNo = m.VoucherId.HasValue ? m.VoucherId.Value.ToShortCode() : string.Empty
                         };
 
                         if (string.IsNullOrWhiteSpace(input.SearchTerm) ||

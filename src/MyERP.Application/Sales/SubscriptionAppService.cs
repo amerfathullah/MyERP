@@ -602,7 +602,7 @@ public class SubscriptionAppService : ApplicationService, ISubscriptionAppServic
         await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
             GuidGenerator.Create(), "Subscription", sub.Id,
             action, sub.CompanyId,
-            sub.SubscriptionNumber ?? sub.Id.ToString()[..8], fromStatus, toStatus, CurrentUser.Id,
+            sub.SubscriptionNumber ?? sub.Id.ToShortCode(), fromStatus, toStatus, CurrentUser.Id,
             message, CurrentTenant.Id));
     }
 

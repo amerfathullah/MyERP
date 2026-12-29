@@ -141,7 +141,7 @@ public class DeliveryTripAppService :
         await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
             GuidGenerator.Create(), "DeliveryTrip", entity.Id,
             "Created", entity.CompanyId,
-            entity.TripNumber ?? entity.Id.ToString()[..8], "Draft", "Draft", CurrentUser.Id,
+            entity.TripNumber ?? entity.Id.ToShortCode(), "Draft", "Draft", CurrentUser.Id,
             $"Delivery trip '{entity.TripNumber}' created with {entity.DeliveryStops.Count} stops", CurrentTenant.Id));
 
         return ObjectMapper.Map<DeliveryTrip, DeliveryTripDto>(entity);
@@ -315,7 +315,7 @@ public class DeliveryTripAppService :
         await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
             GuidGenerator.Create(), "DeliveryTrip", entity.Id,
             "Scheduled", entity.CompanyId,
-            entity.TripNumber ?? entity.Id.ToString()[..8], "Draft", "Scheduled", CurrentUser.Id,
+            entity.TripNumber ?? entity.Id.ToShortCode(), "Draft", "Scheduled", CurrentUser.Id,
             $"Delivery trip '{entity.TripNumber}' scheduled", CurrentTenant.Id));
 
         return ObjectMapper.Map<DeliveryTrip, DeliveryTripDto>(entity);
@@ -338,7 +338,7 @@ public class DeliveryTripAppService :
         await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
             GuidGenerator.Create(), "DeliveryTrip", entity.Id,
             "InTransit", entity.CompanyId,
-            entity.TripNumber ?? entity.Id.ToString()[..8], "Scheduled", "InTransit", CurrentUser.Id,
+            entity.TripNumber ?? entity.Id.ToShortCode(), "Scheduled", "InTransit", CurrentUser.Id,
             $"Delivery trip '{entity.TripNumber}' started transit", CurrentTenant.Id));
 
         return ObjectMapper.Map<DeliveryTrip, DeliveryTripDto>(entity);
@@ -361,7 +361,7 @@ public class DeliveryTripAppService :
         await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
             GuidGenerator.Create(), "DeliveryTrip", entity.Id,
             "Completed", entity.CompanyId,
-            entity.TripNumber ?? entity.Id.ToString()[..8], "InTransit", "Completed", CurrentUser.Id,
+            entity.TripNumber ?? entity.Id.ToShortCode(), "InTransit", "Completed", CurrentUser.Id,
             $"Delivery trip '{entity.TripNumber}' completed", CurrentTenant.Id));
 
         return ObjectMapper.Map<DeliveryTrip, DeliveryTripDto>(entity);
@@ -384,7 +384,7 @@ public class DeliveryTripAppService :
         await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
             GuidGenerator.Create(), "DeliveryTrip", entity.Id,
             "Cancelled", entity.CompanyId,
-            entity.TripNumber ?? entity.Id.ToString()[..8], "Active", "Cancelled", CurrentUser.Id,
+            entity.TripNumber ?? entity.Id.ToShortCode(), "Active", "Cancelled", CurrentUser.Id,
             $"Delivery trip '{entity.TripNumber}' cancelled", CurrentTenant.Id));
 
         return ObjectMapper.Map<DeliveryTrip, DeliveryTripDto>(entity);
@@ -534,7 +534,7 @@ public class DeliveryTripAppService :
             await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
                 Guid.NewGuid(), "DeliveryTrip", entity.Id,
                 "CustomerNotified", entity.CompanyId,
-                entity.TripNumber ?? entity.Id.ToString()[..8], entity.Status.ToString(), entity.Status.ToString(), CurrentUser?.Id,
+                entity.TripNumber ?? entity.Id.ToShortCode(), entity.Status.ToString(), entity.Status.ToString(), CurrentUser?.Id,
                 $"Dispatched notifications to {sentCount} customer stops for trip '{entity.TripNumber}'", CurrentTenant?.Id));
         }
 

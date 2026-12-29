@@ -201,7 +201,7 @@ public class AvailableSerialNoReportAppService : ApplicationService, IAvailableS
                 var hasDiscrepancy = (int)Math.Round(sle.BalanceQuantity) != balanceCount;
 
                 var voucherNo = sle.VoucherId.HasValue
-                    ? $"{sle.VoucherType}-{sle.VoucherId.Value.ToString()[..8].ToUpperInvariant()}"
+                    ? $"{sle.VoucherType}-{sle.VoucherId.Value.ToShortCode()}"
                     : sle.VoucherType;
 
                 rows.Add(new AvailableSerialNoRowDto

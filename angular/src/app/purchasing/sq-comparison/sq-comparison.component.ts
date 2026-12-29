@@ -11,6 +11,7 @@ import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcru
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { ShortIdPipe } from '../../shared/pipes/short-id.pipe';
 
 interface ComparisonSupplier {
   supplierId: string;
@@ -51,7 +52,7 @@ interface ComparisonResult {
 @Component({
   selector: 'app-sq-comparison',
   standalone: true,
-  imports: [CommonModule, FormsModule, LocalizationPipe, BreadcrumbComponent, LoadingOverlayComponent],
+  imports: [ShortIdPipe, CommonModule, FormsModule, LocalizationPipe, BreadcrumbComponent, LoadingOverlayComponent],
   template: `
     <app-breadcrumb />
     <div class="container-fluid my-3">
@@ -91,7 +92,7 @@ interface ComparisonResult {
                     @for (sq of availableQuotations(); track sq.id) {
                       <tr>
                         <td><input type="checkbox" class="form-check-input" [checked]="selectedIds().has(sq.id)" (change)="toggleSelection(sq.id, $event)" /></td>
-                        <td>{{ sq.quotationNumber || sq.id.substring(0, 8) }}</td>
+                        <td>{{ sq.quotationNumber || (sq.id | shortId) }}</td>
                         <td>{{ sq.supplierName }}</td>
                         <td>{{ sq.transactionDate | date:'dd/MM/yyyy' }}</td>
                         <td class="text-end">{{ sq.grandTotal | number:'1.2-2' }}</td>

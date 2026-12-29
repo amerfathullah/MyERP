@@ -21,6 +21,7 @@ import { PurchaseReceiptPrintLayoutComponent } from '../../shared/components/pr-
 import { CompanyService } from '../../proxy/core/company.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
+import { shortId } from '../../shared/utils/short-id.util';
 
 @Component({
   selector: 'app-purchase-receipt-detail',
@@ -51,7 +52,7 @@ export class PurchaseReceiptDetailComponent implements OnInit, OnDestroy {
 
   // Item rows may carry their own warehouse (putaway split); resolve ids to names for display.
   private warehouseNames: Record<string, string> = {};
-  warehouseName(id: string): string { return this.warehouseNames[id] ?? id.substring(0, 8) + '…'; }
+  warehouseName(id: string): string { return this.warehouseNames[id] ?? shortId(id) + '…'; }
 
   // QI status tracking per item
   qiStatus = signal<Record<string, { status: string; inspectionNumber?: string }>>({});

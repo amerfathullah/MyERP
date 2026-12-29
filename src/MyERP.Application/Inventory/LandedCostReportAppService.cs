@@ -152,7 +152,7 @@ public class LandedCostReportAppService : ApplicationService, ILandedCostReportA
                 }
 
                 var itemsSummary = string.Join(", ", group.Select(gi =>
-                    itemsById.TryGetValue(gi.ItemId, out var ic) ? ic : gi.ItemId.ToString()[..8]));
+                    itemsById.TryGetValue(gi.ItemId, out var ic) ? ic : gi.ItemId.ToShortCode()));
 
                 var allocatedCharges = group.Sum(gi => gi.ApplicableCharges);
 

@@ -765,7 +765,7 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
         return candidates.Select(pe => new CandidatePaymentEntryDto
         {
             Id = pe.Id,
-            EntryNumber = pe.PaymentNumber ?? pe.Id.ToString()[..8].ToUpperInvariant(),
+            EntryNumber = pe.PaymentNumber ?? pe.Id.ToShortCode(),
             PostingDate = pe.PostingDate,
             PaymentType = pe.PaymentType.ToString(),
             PartyId = pe.PartyId,
@@ -823,7 +823,7 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
             totalAmount += r.Amount;
         }
 
-        var orderNum = string.IsNullOrWhiteSpace(order.OrderNumber) ? order.Id.ToString()[..8] : order.OrderNumber;
+        var orderNum = string.IsNullOrWhiteSpace(order.OrderNumber) ? order.Id.ToShortCode() : order.OrderNumber;
         var fileName = $"PaymentOrder_{orderNum}_{order.PostingDate:yyyyMMdd}.csv";
 
         return new BankPaymentFileResultDto

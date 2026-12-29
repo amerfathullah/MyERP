@@ -159,7 +159,7 @@ public class ApprovalWorkflowManager : DomainService
     /// </summary>
     private async Task NotifyApproverAsync(ApprovalRule rule, string documentType, Guid documentId, Guid? tenantId)
     {
-        var documentRef = documentId.ToString()[..8];
+        var documentRef = documentId.ToShortCode();
 
         if (rule.ApproverUserId.HasValue)
         {

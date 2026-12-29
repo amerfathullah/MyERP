@@ -2742,7 +2742,7 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
                 }
                 catch (Volo.Abp.BusinessException innerEx) when (innerEx.Code == MyERPDomainErrorCodes.DocumentSeriesNotConfigured)
                 {
-                    je.EntryNumber = $"JE-WO-{today:yyyyMMdd}-{GuidGenerator.Create().ToString("N")[..6].ToUpperInvariant()}";
+                    je.EntryNumber = $"JE-WO-{today:yyyyMMdd}-{GuidGenerator.Create().ToShortCode()}";
                 }
             }
         }
@@ -3308,7 +3308,7 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
             .Select(pe => new Purchasing.InvoicePaymentDto
             {
                 Id = pe.Id,
-                PaymentNumber = pe.PaymentNumber ?? pe.Id.ToString().Substring(0, 8),
+                PaymentNumber = pe.PaymentNumber ?? pe.Id.ToShortCode(),
                 PostingDate = pe.PostingDate,
                 Amount = pe.PaidAmount,
                 Status = pe.Status.ToString()

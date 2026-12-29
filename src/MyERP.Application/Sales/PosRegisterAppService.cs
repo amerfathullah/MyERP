@@ -131,7 +131,7 @@ public class PosRegisterAppService : ApplicationService, IPosRegisterAppService
                 PosProfileId = inv.PosProfileId,
                 PosProfileName = profileName ?? "Standard POS",
                 CashierId = inv.CreatorId,
-                CashierName = inv.CreatorId?.ToString()[..8] ?? "Cashier",
+                CashierName = inv.CreatorId?.ToShortCode() ?? "Cashier",
                 GrandTotal = grandTotal,
                 PaidAmount = paidAmount,
                 ModeOfPayment = paymentModes[inv.Id].Any()

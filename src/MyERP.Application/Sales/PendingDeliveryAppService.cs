@@ -92,7 +92,7 @@ public class PendingDeliveryAppService : ApplicationService, IPendingDeliveryApp
                 resultItems.Add(new PendingDeliveryItemDto
                 {
                     SalesOrderId = so.Id,
-                    OrderNumber = so.OrderNumber ?? so.Id.ToString()[..8],
+                    OrderNumber = so.OrderNumber ?? so.Id.ToShortCode(),
                     OrderDate = so.OrderDate,
                     DeliveryDate = deliveryDate,
                     CustomerId = so.CustomerId,

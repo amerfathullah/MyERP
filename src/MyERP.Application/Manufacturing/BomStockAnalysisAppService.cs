@@ -94,7 +94,7 @@ public class BomStockAnalysisAppService : ApplicationService, IBomStockAnalysisA
             materialLines.Add(new BomMaterialAvailabilityDto
             {
                 ItemId = bomItem.ItemId,
-                ItemCode = itemDetails?.ItemCode ?? bomItem.ItemId.ToString().Substring(0, 8),
+                ItemCode = itemDetails?.ItemCode ?? bomItem.ItemId.ToShortCode(),
                 ItemName = itemDetails?.ItemName ?? "Unknown Item",
                 Description = itemDetails?.Description,
                 RequiredQtyPerUnit = qtyPerUnit,

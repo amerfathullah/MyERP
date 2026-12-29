@@ -85,7 +85,7 @@ public class BomSearchAppService : ApplicationService, IBomSearchAppService
                 itemsById.TryGetValue(bundle.ItemId, out var parentItem);
 
                 var componentSummary = string.Join(", ", bundle.Items
-                    .Select(bi => itemsById.TryGetValue(bi.ComponentItemId, out var ci) ? ci.ItemCode : bi.ComponentItemId.ToString()[..8]));
+                    .Select(bi => itemsById.TryGetValue(bi.ComponentItemId, out var ci) ? ci.ItemCode : bi.ComponentItemId.ToShortCode()));
 
                 resultRows.Add(new BomSearchRowDto
                 {
@@ -148,7 +148,7 @@ public class BomSearchAppService : ApplicationService, IBomSearchAppService
                 companiesById.TryGetValue(bom.CompanyId, out var companyName);
 
                 var componentSummary = string.Join(", ", bom.Items
-                    .Select(bi => itemsById.TryGetValue(bi.ItemId, out var ci) ? ci.ItemCode : bi.ItemId.ToString()[..8]));
+                    .Select(bi => itemsById.TryGetValue(bi.ItemId, out var ci) ? ci.ItemCode : bi.ItemId.ToShortCode()));
 
                 resultRows.Add(new BomSearchRowDto
                 {

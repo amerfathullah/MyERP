@@ -101,7 +101,7 @@ public class AssetValueAdjustmentAppService : ApplicationService, IAssetValueAdj
         var (asset, costCenterId) = await ValidateInputAsync(input, input.CompanyId);
 
         // GuidGenerator prefixes are timestamps and repeat, so take the random part.
-        var adjNumber = $"AS-ADJ-{Clock.Now:yyyyMMdd}-{GuidGenerator.Create().ToString("N")[12..20].ToUpperInvariant()}";
+        var adjNumber = $"AS-ADJ-{Clock.Now:yyyyMMdd}-{GuidGenerator.Create().ToShortCode()}";
         var adj = new AssetValueAdjustment(
             GuidGenerator.Create(),
             adjNumber,

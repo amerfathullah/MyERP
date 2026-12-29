@@ -115,7 +115,7 @@ public class RequestedItemsToOrderAndReceiveAppService : ApplicationService, IRe
                 TransactionDate = repLine.Request.RequestDate,
                 RequiredDate = repLine.Request.RequiredByDate,
                 ItemId = g.Key.ItemId,
-                ItemCode = itemEntity?.ItemCode ?? g.Key.ItemId.ToString().Substring(0, 8),
+                ItemCode = itemEntity?.ItemCode ?? g.Key.ItemId.ToShortCode(),
                 ItemName = repLine.Item.ItemName,
                 Description = itemEntity?.Description,
                 Qty = Math.Round(totalQty, 4),

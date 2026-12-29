@@ -206,7 +206,7 @@ public class AutomationEngine : DomainService
             if (taskRepo != null)
             {
                 var taskId = GuidGenerator.Create();
-                var taskNumber = $"AUTO-{taskId.ToString("N")[..6].ToUpperInvariant()}";
+                var taskNumber = $"AUTO-{taskId.ToShortCode()}";
                 var task = new ProjectTask(taskId, projectId, taskNumber, subject)
                 {
                     Description = description,

@@ -603,7 +603,7 @@ public class StockDiagnosticsAppService : ApplicationService, IStockDiagnosticsA
             whMap.TryGetValue(b.WarehouseId, out var wh);
             var no = voucherNoMap.TryGetValue((b.VoucherType, b.VoucherId), out var resolvedNo)
                 ? resolvedNo
-                : b.VoucherId.ToString()[..8];
+                : b.VoucherId.ToShortCode();
             return new IncorrectSerialAndBatchBundleRowDto
             {
                 BundleId = b.Id,
@@ -1231,7 +1231,7 @@ public class StockDiagnosticsAppService : ApplicationService, IStockDiagnosticsA
                     WarehouseName = row.WarehouseName,
                     PostingDate = row.PostingDate,
                     RepostId = row.PendingRepostId,
-                    Reason = $"Repost {row.PendingRepostId.Value.ToString()[..8]} is already pending.",
+                    Reason = $"Repost {row.PendingRepostId.Value.ToShortCode()} is already pending.",
                 });
                 continue;
             }
@@ -1295,7 +1295,7 @@ public class StockDiagnosticsAppService : ApplicationService, IStockDiagnosticsA
                                                        && r.Status == DocumentStatus.Submitted
                                                        && (!toDate.HasValue || r.PostingDate.Date <= toDate.Value.Date)))
         {
-            var voucherNo = rec.ReconciliationNumber ?? rec.Id.ToString()[..8];
+            var voucherNo = rec.ReconciliationNumber ?? rec.Id.ToShortCode();
             foreach (var row in rec.Items)
             {
                 var key = (row.ItemId, row.WarehouseId);
@@ -1664,11 +1664,11 @@ public class StockDiagnosticsAppService : ApplicationService, IStockDiagnosticsA
             {
                 case "STOCKENTRY":
                     foreach (var x in await _stockEntryRepository.GetListAsync(e => ids.Contains(e.Id)))
-                        result[(vType, x.Id)] = x.EntryNumber ?? x.Id.ToString()[..8];
+                        result[(vType, x.Id)] = x.EntryNumber ?? x.Id.ToShortCode();
                     break;
                 case "STOCKRECONCILIATION":
                     foreach (var x in await _stockReconciliationRepository.GetListAsync(e => ids.Contains(e.Id)))
-                        result[(vType, x.Id)] = x.ReconciliationNumber ?? x.Id.ToString()[..8];
+                        result[(vType, x.Id)] = x.ReconciliationNumber ?? x.Id.ToShortCode();
                     break;
                 case "PURCHASERECEIPT":
                     foreach (var x in await _purchaseReceiptRepository.GetListAsync(e => ids.Contains(e.Id)))
@@ -1703,7 +1703,7 @@ public class StockDiagnosticsAppService : ApplicationService, IStockDiagnosticsA
             return no;
         }
 
-        return sle.VoucherId.HasValue ? sle.VoucherId.Value.ToString()[..8] : sle.Id.ToString()[..8];
+        return sle.VoucherId.HasValue ? sle.VoucherId.Value.ToShortCode() : sle.Id.ToShortCode();
     }
 
     /// <summary>

@@ -85,7 +85,7 @@
                 <select class="form-select form-select-sm" style="width: auto;" (change)="getItemsFromPickList($any($event.target).value)">
                   <option value="">{{ '::GetItemsFromPickList' | abpLocalization }}</option>
                   @for (pl of availablePickLists(); track pl.id) {
-                    <option [value]="pl.id">{{ pl.pickListNumber || pl.id?.substring(0,8) }}</option>
+                    <option [value]="pl.id">{{ pl.pickListNumber || (pl.id | shortId) }}</option>
                   }
                 </select>
               }

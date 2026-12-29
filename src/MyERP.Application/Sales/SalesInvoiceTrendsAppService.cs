@@ -299,7 +299,7 @@ public class SalesInvoiceTrendsAppService : ApplicationService, ISalesInvoiceTre
             foreach (var g in byItem)
             {
                 items.TryGetValue(g.Key, out var itemMaster);
-                var itemCode = itemMaster?.ItemCode ?? g.Key.ToString()[..8];
+                var itemCode = itemMaster?.ItemCode ?? g.Key.ToShortCode();
                 var itemName = itemMaster?.ItemName ?? itemCode;
                 var itemGroup = itemMaster?.ItemGroup ?? "—";
 
@@ -312,7 +312,7 @@ public class SalesInvoiceTrendsAppService : ApplicationService, ISalesInvoiceTre
                     foreach (var cg in byCust)
                     {
                         customers.TryGetValue(cg.Key, out var custMaster);
-                        var custCode = custMaster?.CustomerCode ?? cg.Key.ToString()[..8];
+                        var custCode = custMaster?.CustomerCode ?? cg.Key.ToShortCode();
                         var custName = custMaster?.Name ?? custCode;
                         var subRow = CreateRow(cg.Key.ToString(), custCode, custName, null, custName, periods, cg);
                         result.Add(subRow);
@@ -342,7 +342,7 @@ public class SalesInvoiceTrendsAppService : ApplicationService, ISalesInvoiceTre
                     foreach (var ig in byItem)
                     {
                         items.TryGetValue(ig.Key, out var itemMaster);
-                        var itemCode = itemMaster?.ItemCode ?? ig.Key.ToString()[..8];
+                        var itemCode = itemMaster?.ItemCode ?? ig.Key.ToShortCode();
                         var itemName = itemMaster?.ItemName ?? itemCode;
                         var subRow = CreateRow(ig.Key.ToString(), itemCode, itemName, null, itemName, periods, ig.Select(x => x.Line));
                         result.Add(subRow);
@@ -354,7 +354,7 @@ public class SalesInvoiceTrendsAppService : ApplicationService, ISalesInvoiceTre
                     foreach (var cg in byCust)
                     {
                         customers.TryGetValue(cg.Key, out var custMaster);
-                        var custCode = custMaster?.CustomerCode ?? cg.Key.ToString()[..8];
+                        var custCode = custMaster?.CustomerCode ?? cg.Key.ToShortCode();
                         var custName = custMaster?.Name ?? custCode;
                         var subRow = CreateRow(cg.Key.ToString(), custCode, custName, null, custName, periods, cg.Select(x => x.Line));
                         result.Add(subRow);
@@ -368,7 +368,7 @@ public class SalesInvoiceTrendsAppService : ApplicationService, ISalesInvoiceTre
             foreach (var g in byCust)
             {
                 customers.TryGetValue(g.Key, out var custMaster);
-                var custCode = custMaster?.CustomerCode ?? g.Key.ToString()[..8];
+                var custCode = custMaster?.CustomerCode ?? g.Key.ToShortCode();
                 var custName = custMaster?.Name ?? custCode;
                 string? territory = null;
                 if (custMaster?.TerritoryId.HasValue == true)
@@ -385,7 +385,7 @@ public class SalesInvoiceTrendsAppService : ApplicationService, ISalesInvoiceTre
                     foreach (var ig in byItem)
                     {
                         items.TryGetValue(ig.Key, out var itemMaster);
-                        var itemCode = itemMaster?.ItemCode ?? ig.Key.ToString()[..8];
+                        var itemCode = itemMaster?.ItemCode ?? ig.Key.ToShortCode();
                         var itemName = itemMaster?.ItemName ?? itemCode;
                         var subRow = CreateRow(ig.Key.ToString(), itemCode, itemName, null, itemName, periods, ig);
                         result.Add(subRow);

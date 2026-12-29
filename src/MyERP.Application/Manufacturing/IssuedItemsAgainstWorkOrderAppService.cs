@@ -146,7 +146,7 @@ public class IssuedItemsAgainstWorkOrderAppService : ApplicationService, IIssued
                     actualQty = bin.ActualQty;
                 }
 
-                var entryNumber = se.EntryNumber ?? se.Id.ToString("N")[..8];
+                var entryNumber = se.EntryNumber ?? se.Id.ToShortCode();
 
                 rows.Add(new IssuedItemsAgainstWorkOrderRowDto
                 {

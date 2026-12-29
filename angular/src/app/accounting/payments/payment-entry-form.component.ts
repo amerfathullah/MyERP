@@ -24,6 +24,7 @@ import { CompanyContextService } from '../../shared/services/company-context.ser
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 import { hasAccount } from '../../shared/utils/quick-payment.util';
+import { shortId } from '../../shared/utils/short-id.util';
 
 @Component({
   selector: 'app-payment-entry-form',
@@ -326,7 +327,7 @@ export class PaymentEntryFormComponent implements OnInit {
     // Pre-fill from query params (from "Make Payment" buttons on SI/PI/SO/PO/Dunning detail)
     const params = this.route.snapshot.queryParams;
     if (params['dunningId']) {
-      this.linkedDocLabel.set(`Against Dunning: ${String(params['dunningId']).substring(0, 8)}...`);
+      this.linkedDocLabel.set(`Against Dunning: ${shortId(String(params['dunningId']))}...`);
       this.paymentService.getPaymentEntryTemplate('Dunning', params['dunningId']).subscribe({
         next: (tpl) => {
           const emptyGuid = '00000000-0000-0000-0000-000000000000';
@@ -389,7 +390,7 @@ export class PaymentEntryFormComponent implements OnInit {
     }
     if (params['againstInvoiceId']) {
       this.form.patchValue({ againstInvoiceId: params['againstInvoiceId'] });
-      this.linkedDocLabel.set(`Against ${params['againstInvoiceType'] ?? 'Invoice'}: ${params['againstInvoiceId']?.substring(0, 8)}...`);
+      this.linkedDocLabel.set(`Against ${params['againstInvoiceType'] ?? 'Invoice'}: ${shortId(params['againstInvoiceId'])}...`);
       if (params['againstInvoiceType']) {
         this.applyInvoiceAccounts(params['againstInvoiceType'], params['againstInvoiceId']);
       }

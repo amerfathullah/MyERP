@@ -107,8 +107,8 @@ public class BomVarianceReportAppService : ApplicationService, IBomVarianceRepor
             bomLookup.TryGetValue(wo.BomId, out var bom);
             itemLookup.TryGetValue(wo.ItemId, out var fgItem);
 
-            var bomNumber = bom?.BomNumber ?? wo.BomId.ToString()[..8];
-            var fgCode = fgItem?.ItemCode ?? wo.ItemId.ToString()[..8];
+            var bomNumber = bom?.BomNumber ?? wo.BomId.ToShortCode();
+            var fgCode = fgItem?.ItemCode ?? wo.ItemId.ToShortCode();
             var fgName = fgItem?.ItemName ?? "Unknown Item";
 
             if (wo.RequiredItems.Count > 0)
@@ -116,7 +116,7 @@ public class BomVarianceReportAppService : ApplicationService, IBomVarianceRepor
                 foreach (var ri in wo.RequiredItems)
                 {
                     itemLookup.TryGetValue(ri.ItemId, out var rmItem);
-                    var rmCode = rmItem?.ItemCode ?? ri.ItemId.ToString()[..8];
+                    var rmCode = rmItem?.ItemCode ?? ri.ItemId.ToShortCode();
                     var rmName = rmItem?.ItemName ?? ri.ItemName;
 
                     rows.Add(new BomVarianceReportRowDto

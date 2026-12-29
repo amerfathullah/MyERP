@@ -17,11 +17,12 @@ import { PaymentReconciliationService } from '../../proxy/accounting/payment-rec
 import type { PaymentEntryDto, LinkedAllocationDto, UnreconcileDto } from '../../proxy/accounting/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 import { Subscription } from 'rxjs';
+import { ShortIdPipe } from '../../shared/pipes/short-id.pipe';
 
 @Component({
   selector: 'app-payment-entry-detail',
   standalone: true,
-  imports: [CommonModule, PageModule, LocalizationPipe, StatusBadgeComponent, BreadcrumbComponent, DocumentWorkflowComponent, ActivityLogComponent, DocumentConnectionsComponent, VoucherLedgerComponent, RouterLink, PaymentEntryPrintLayoutComponent],
+  imports: [ShortIdPipe, CommonModule, PageModule, LocalizationPipe, StatusBadgeComponent, BreadcrumbComponent, DocumentWorkflowComponent, ActivityLogComponent, DocumentConnectionsComponent, VoucherLedgerComponent, RouterLink, PaymentEntryPrintLayoutComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-breadcrumb />
@@ -120,9 +121,9 @@ import { Subscription } from 'rxjs';
                       <td><span class="badge bg-info-subtle text-info">{{ ref.referenceType }}</span></td>
                       <td>
                         @if (getRefRoute(ref)) {
-                          <a [routerLink]="getRefRoute(ref)" class="text-primary">{{ ref.referenceNumber || ref.referenceId?.substring(0, 8) }}</a>
+                          <a [routerLink]="getRefRoute(ref)" class="text-primary">{{ ref.referenceNumber || (ref.referenceId | shortId) }}</a>
                         } @else {
-                          {{ ref.referenceNumber || ref.referenceId?.substring(0, 8) }}
+                          {{ ref.referenceNumber || (ref.referenceId | shortId) }}
                         }
                       </td>
                       <td class="text-end">{{ ref.totalAmount | number:'1.2-2' }}</td>
@@ -241,7 +242,7 @@ import { Subscription } from 'rxjs';
                               <input type="checkbox" class="form-check-input" [checked]="alloc.selected" (change)="toggleAllocation(alloc)" />
                             </td>
                             <td><span class="badge bg-secondary">{{ alloc.invoiceVoucherType }}</span></td>
-                            <td>{{ alloc.invoiceVoucherNumber || alloc.invoiceVoucherId?.substring(0, 8) }}</td>
+                            <td>{{ alloc.invoiceVoucherNumber || (alloc.invoiceVoucherId | shortId) }}</td>
                             <td>{{ alloc.invoiceDate | date:'dd/MM/yyyy' }}</td>
                             <td class="text-end fw-bold">{{ alloc.accountCurrency }} {{ alloc.allocatedAmount | number:'1.2-2' }}</td>
                           </tr>

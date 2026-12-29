@@ -427,7 +427,7 @@ public class LoanAppService : ApplicationService, ILoanAppService
         }
         catch
         {
-            return $"{prefix}-{postingDate:yyyyMMdd}-{GuidGenerator.Create().ToString("N")[..6].ToUpperInvariant()}";
+            return $"{prefix}-{postingDate:yyyyMMdd}-{GuidGenerator.Create().ToShortCode()}";
         }
     }
 

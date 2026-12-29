@@ -323,7 +323,7 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
         await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
             GuidGenerator.Create(), "PaymentRequest", pr.Id,
             "Created", pr.CompanyId,
-            pr.PartyName ?? pr.Id.ToString()[..8], "Draft", "Draft",
+            pr.PartyName ?? pr.Id.ToShortCode(), "Draft", "Draft",
             CurrentUser.Id,
             $"Payment request created for party '{pr.PartyName}' with amount {pr.GrandTotal:C}", CurrentTenant.Id));
 
@@ -386,7 +386,7 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
             await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
                 GuidGenerator?.Create() ?? Guid.NewGuid(), "PaymentRequest", pr.Id,
                 "Updated", pr.CompanyId,
-                pr.PartyName ?? pr.Id.ToString()[..8], "Draft", "Draft",
+                pr.PartyName ?? pr.Id.ToShortCode(), "Draft", "Draft",
                 CurrentUser?.Id,
                 $"Payment request updated to amount {pr.GrandTotal:C}", CurrentTenant?.Id));
         }
@@ -430,7 +430,7 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
         await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
             GuidGenerator.Create(), "PaymentRequest", pr.Id,
             "Submitted", pr.CompanyId,
-            pr.PartyName ?? pr.Id.ToString()[..8], "Draft", "Requested",
+            pr.PartyName ?? pr.Id.ToShortCode(), "Draft", "Requested",
             CurrentUser.Id,
             $"Payment request submitted for party '{pr.PartyName}'", CurrentTenant.Id));
 
@@ -486,7 +486,7 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
         await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
             GuidGenerator.Create(), "PaymentRequest", pr.Id,
             "Cancelled", pr.CompanyId,
-            pr.PartyName ?? pr.Id.ToString()[..8], previousStatus, "Cancelled",
+            pr.PartyName ?? pr.Id.ToShortCode(), previousStatus, "Cancelled",
             CurrentUser.Id,
             $"Payment request cancelled for party '{pr.PartyName}'", CurrentTenant.Id));
 
@@ -510,7 +510,7 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
             await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
                 GuidGenerator?.Create() ?? Guid.NewGuid(), "PaymentRequest", pr.Id,
                 "Failed", pr.CompanyId,
-                pr.PartyName ?? pr.Id.ToString()[..8], "Initiated", "Failed",
+                pr.PartyName ?? pr.Id.ToShortCode(), "Initiated", "Failed",
                 CurrentUser?.Id, detail, CurrentTenant?.Id));
         }
 
@@ -531,7 +531,7 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
             await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
                 GuidGenerator?.Create() ?? Guid.NewGuid(), "PaymentRequest", pr.Id,
                 "Retried", pr.CompanyId,
-                pr.PartyName ?? pr.Id.ToString()[..8], "Failed", "Initiated",
+                pr.PartyName ?? pr.Id.ToShortCode(), "Failed", "Initiated",
                 CurrentUser?.Id,
                 $"Payment request re-initiated for party '{pr.PartyName}'", CurrentTenant?.Id));
         }
@@ -634,7 +634,7 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
             PartyType = pr.PartyType,
             PartyId = pr.PartyId,
             // Bank payments require a reference no + date (ERPNext validate_transaction_reference).
-            ReferenceNumber = pr.ReferenceNumber ?? $"PR-{pr.Id.ToString()[..8].ToUpperInvariant()}",
+            ReferenceNumber = pr.ReferenceNumber ?? $"PR-{pr.Id.ToShortCode()}",
             ReferenceDate = DateTime.UtcNow.Date,
             PaymentCurrency = pr.Currency,
             ExchangeRate = exchangeRate,
@@ -665,9 +665,9 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
         await activityLogRepo2.InsertAsync(new Core.Entities.DocumentActivityLog(
             GuidGenerator.Create(), "PaymentRequest", pr.Id,
             "Paid", pr.CompanyId,
-            pr.PartyName ?? pr.Id.ToString()[..8], "Requested", "Paid",
+            pr.PartyName ?? pr.Id.ToShortCode(), "Requested", "Paid",
             CurrentUser.Id,
-            $"Payment request settled via Payment Entry {pe.PaymentNumber ?? pe.Id.ToString()[..8]}", CurrentTenant.Id));
+            $"Payment request settled via Payment Entry {pe.PaymentNumber ?? pe.Id.ToShortCode()}", CurrentTenant.Id));
 
         return ObjectMapper.Map<PaymentRequest, PaymentRequestDto>(pr);
     }
@@ -701,7 +701,7 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
             await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
                 GuidGenerator?.Create() ?? Guid.NewGuid(), "PaymentRequest", pr.Id,
                 "ResentEmail", pr.CompanyId,
-                pr.PartyName ?? pr.Id.ToString()[..8], pr.Status.ToString(), pr.Status.ToString(),
+                pr.PartyName ?? pr.Id.ToShortCode(), pr.Status.ToString(), pr.Status.ToString(),
                 CurrentUser?.Id,
                 $"Payment email sent to {pr.EmailTo}", CurrentTenant?.Id));
         }

@@ -2184,7 +2184,7 @@ public class ReportingAppService : ApplicationService, IReportingAppService
         if (peRepo != null && peIds.Count > 0)
         {
             peNumbers = (await peRepo.GetListAsync(pe => peIds.Contains(pe.Id)))
-                .ToDictionary(pe => pe.Id, pe => (pe.PaymentNumber ?? pe.Id.ToString()[..8], pe.Remarks));
+                .ToDictionary(pe => pe.Id, pe => (pe.PaymentNumber ?? pe.Id.ToShortCode(), pe.Remarks));
         }
 
         var jeIds = rawEntries.Where(r => r.PaymentDocType == "JournalEntry").Select(r => r.PaymentDocId).Distinct().ToList();
@@ -2192,7 +2192,7 @@ public class ReportingAppService : ApplicationService, IReportingAppService
         if (jeIds.Count > 0)
         {
             jeNumbers = (await _journalEntryRepository.GetListAsync(je => jeIds.Contains(je.Id)))
-                .ToDictionary(je => je.Id, je => (je.EntryNumber ?? je.Id.ToString()[..8], je.Narration));
+                .ToDictionary(je => je.Id, je => (je.EntryNumber ?? je.Id.ToShortCode(), je.Narration));
         }
 
         var partyIds = rawEntries.Select(r => r.PartyId).Distinct().ToList();
@@ -2215,7 +2215,7 @@ public class ReportingAppService : ApplicationService, IReportingAppService
                 docNo ??= jeInfo.Number;
                 remarks ??= jeInfo.Remarks;
             }
-            docNo ??= entry.PaymentDocId.ToString()[..8];
+            docNo ??= entry.PaymentDocId.ToShortCode();
 
             string? invoiceNo = null;
             DateTime? invoicePostingDate = null;
@@ -2261,7 +2261,7 @@ public class ReportingAppService : ApplicationService, IReportingAppService
                 PaymentDocumentNo = docNo,
                 PartyType = expectedPartyType,
                 PartyId = entry.PartyId,
-                PartyName = partyName ?? entry.PartyId.ToString()[..8],
+                PartyName = partyName ?? entry.PartyId.ToShortCode(),
                 PostingDate = entry.PostingDate,
                 InvoiceType = entry.AgainstId.HasValue ? expectedAgainstType : null,
                 InvoiceId = entry.AgainstId,
@@ -3883,7 +3883,7 @@ public class ReportingAppService : ApplicationService, IReportingAppService
         var rows = grouped
             .Select(kv =>
             {
-                var partnerName = partnerNames.GetValueOrDefault(kv.Key, kv.Key.ToString()[..8]);
+                var partnerName = partnerNames.GetValueOrDefault(kv.Key, kv.Key.ToShortCode());
                 var invoiced = Math.Round(kv.Value.Invoiced, 2);
                 var eligible = Math.Round(kv.Value.Eligible, 2);
                 var commission = Math.Round(kv.Value.Commission, 2);

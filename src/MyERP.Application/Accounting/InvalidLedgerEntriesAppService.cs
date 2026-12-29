@@ -149,7 +149,7 @@ public class InvalidLedgerEntriesAppService : ApplicationService, IInvalidLedger
                 ? docInfo.VoucherNo!
                 : !string.IsNullOrWhiteSpace(candidate.FallbackNo)
                     ? candidate.FallbackNo!
-                    : candidate.VoucherId.ToString()[..8];
+                    : candidate.VoucherId.ToShortCode();
 
             if (voucherNoFilter != null
                 && !string.Equals(resolvedNo, voucherNoFilter, StringComparison.OrdinalIgnoreCase)

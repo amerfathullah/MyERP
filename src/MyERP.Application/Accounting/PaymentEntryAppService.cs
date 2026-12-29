@@ -1994,7 +1994,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
         var amendService = LazyServiceProvider.LazyGetRequiredService<Core.DomainServices.DocumentAmendmentService>();
 
         amendService.ValidateCanAmend(original.Status);
-        var newNumber = amendService.GenerateAmendedNumber(original.PaymentNumber ?? original.Id.ToString()[..8], original.AmendmentIndex + 1);
+        var newNumber = amendService.GenerateAmendedNumber(original.PaymentNumber ?? original.Id.ToShortCode(), original.AmendmentIndex + 1);
 
         var amended = new PaymentEntry(
             GuidGenerator.Create(),

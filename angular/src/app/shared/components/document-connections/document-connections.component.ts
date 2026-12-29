@@ -4,6 +4,7 @@ import { RouterModule } from '@angular/router';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { DocumentConnectionsService } from '../../../proxy/core/document-connections.service';
+import { ShortIdPipe } from '../../pipes/short-id.pipe';
 
 export interface ConnectionGroup {
   label: string;
@@ -29,7 +30,7 @@ export interface ConnectionDocument {
 @Component({
   selector: 'app-document-connections',
   standalone: true,
-  imports: [CommonModule, RouterModule, LocalizationPipe],
+  imports: [ShortIdPipe, CommonModule, RouterModule, LocalizationPipe],
   template: `
     <div class="card mb-3">
       <div class="card-header py-2">
@@ -61,7 +62,7 @@ export interface ConnectionDocument {
                       @for (doc of item.documents; track doc.id) {
                         <div class="d-flex align-items-center gap-2 py-1 border-bottom">
                           <a [routerLink]="doc.route" class="text-decoration-none fw-medium small">
-                            {{ doc.documentNumber || doc.id.substring(0, 8) }}
+                            {{ doc.documentNumber || (doc.id | shortId) }}
                           </a>
                           @if (doc.status) {
                             <span class="badge rounded-pill"

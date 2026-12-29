@@ -311,7 +311,7 @@ public class PickListManager : DomainService
                     {
                         holders.Add(new HoldingPickListInfo(
                             otherPl.Id,
-                            otherPl.PickListNumber ?? otherPl.Id.ToString()[..8],
+                            otherPl.PickListNumber ?? otherPl.Id.ToShortCode(),
                             otherPl.Status.ToString(),
                             pi.WarehouseId,
                             holdingQty));

@@ -111,37 +111,37 @@ public class StockLedgerEntriesOfCancelledVouchersAppService : ApplicationServic
                 case "StockEntry":
                     var seList = await _stockEntryRepository.GetListAsync(se => ids.Contains(se.Id) && se.Status == DocumentStatus.Cancelled);
                     foreach (var se in seList)
-                        cancelledVouchers[(vType, se.Id)] = se.EntryNumber ?? se.Id.ToString()[..8];
+                        cancelledVouchers[(vType, se.Id)] = se.EntryNumber ?? se.Id.ToShortCode();
                     break;
 
                 case "PurchaseReceipt":
                     var prList = await _purchaseReceiptRepository.GetListAsync(pr => ids.Contains(pr.Id) && pr.Status == DocumentStatus.Cancelled);
                     foreach (var pr in prList)
-                        cancelledVouchers[(vType, pr.Id)] = pr.ReceiptNumber ?? pr.Id.ToString()[..8];
+                        cancelledVouchers[(vType, pr.Id)] = pr.ReceiptNumber ?? pr.Id.ToShortCode();
                     break;
 
                 case "DeliveryNote":
                     var dnList = await _deliveryNoteRepository.GetListAsync(dn => ids.Contains(dn.Id) && dn.Status == DocumentStatus.Cancelled);
                     foreach (var dn in dnList)
-                        cancelledVouchers[(vType, dn.Id)] = dn.DeliveryNumber ?? dn.Id.ToString()[..8];
+                        cancelledVouchers[(vType, dn.Id)] = dn.DeliveryNumber ?? dn.Id.ToShortCode();
                     break;
 
                 case "SalesInvoice":
                     var siList = await _salesInvoiceRepository.GetListAsync(si => ids.Contains(si.Id) && si.Status == DocumentStatus.Cancelled);
                     foreach (var si in siList)
-                        cancelledVouchers[(vType, si.Id)] = si.InvoiceNumber ?? si.Id.ToString()[..8];
+                        cancelledVouchers[(vType, si.Id)] = si.InvoiceNumber ?? si.Id.ToShortCode();
                     break;
 
                 case "PurchaseInvoice":
                     var piList = await _purchaseInvoiceRepository.GetListAsync(pi => ids.Contains(pi.Id) && pi.Status == DocumentStatus.Cancelled);
                     foreach (var pi in piList)
-                        cancelledVouchers[(vType, pi.Id)] = pi.InvoiceNumber ?? pi.Id.ToString()[..8];
+                        cancelledVouchers[(vType, pi.Id)] = pi.InvoiceNumber ?? pi.Id.ToShortCode();
                     break;
 
                 case "StockReconciliation":
                     var srList = await _stockReconciliationRepository.GetListAsync(sr => ids.Contains(sr.Id) && sr.Status == DocumentStatus.Cancelled);
                     foreach (var sr in srList)
-                        cancelledVouchers[(vType, sr.Id)] = sr.ReconciliationNumber ?? sr.Id.ToString()[..8];
+                        cancelledVouchers[(vType, sr.Id)] = sr.ReconciliationNumber ?? sr.Id.ToShortCode();
                     break;
             }
         }
@@ -169,7 +169,7 @@ public class StockLedgerEntriesOfCancelledVouchersAppService : ApplicationServic
         var rows = new List<StockLedgerEntryOfCancelledVoucherRowDto>();
         foreach (var sle in orphanedSles)
         {
-            var voucherNo = cancelledVouchers.GetValueOrDefault((sle.VoucherType!, sle.VoucherId!.Value)) ?? sle.VoucherId!.Value.ToString()[..8];
+            var voucherNo = cancelledVouchers.GetValueOrDefault((sle.VoucherType!, sle.VoucherId!.Value)) ?? sle.VoucherId!.Value.ToShortCode();
             itemMap.TryGetValue(sle.ItemId, out var item);
             whMap.TryGetValue(sle.WarehouseId, out var wh);
 
@@ -178,7 +178,7 @@ public class StockLedgerEntriesOfCancelledVouchersAppService : ApplicationServic
             if (sle.SerialAndBatchBundleId.HasValue && bundleMap.TryGetValue(sle.SerialAndBatchBundleId.Value, out var bundle))
             {
                 isBundleActive = !bundle.IsCancelled;
-                bundleName = bundle.Id.ToString()[..8];
+                bundleName = bundle.Id.ToShortCode();
             }
 
             if (!string.IsNullOrWhiteSpace(input.SearchTerm))

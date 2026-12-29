@@ -160,7 +160,7 @@ public class ShareTransferService : DomainService
     {
         if (string.IsNullOrWhiteSpace(holder.FolioNo))
         {
-            holder.FolioNo = $"FN-{holder.Id.ToString("N")[..8].ToUpperInvariant()}";
+            holder.FolioNo = $"FN-{holder.Id.ToShortCode()}";
         }
         return holder.FolioNo;
     }

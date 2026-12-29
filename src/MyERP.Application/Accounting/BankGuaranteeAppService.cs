@@ -124,7 +124,7 @@ public class BankGuaranteeAppService : MyERPAppService, IBankGuaranteeAppService
             await activityLogRepo.InsertAsync(new DocumentActivityLog(
                 GuidGenerator.Create(), "BankGuarantee", entity.Id,
                 "Created", entity.CompanyId,
-                entity.BankGuaranteeNumber ?? entity.Id.ToString()[..8], "Draft", "Draft",
+                entity.BankGuaranteeNumber ?? entity.Id.ToShortCode(), "Draft", "Draft",
                 CurrentUser.Id,
                 $"Bank guarantee '{entity.BankGuaranteeNumber}' created with amount {entity.Amount:C}", CurrentTenant.Id));
         }
@@ -189,7 +189,7 @@ public class BankGuaranteeAppService : MyERPAppService, IBankGuaranteeAppService
             await activityLogRepo.InsertAsync(new DocumentActivityLog(
                 GuidGenerator.Create(), "BankGuarantee", entity.Id,
                 "Updated", entity.CompanyId,
-                entity.BankGuaranteeNumber ?? entity.Id.ToString()[..8], "Draft", "Draft",
+                entity.BankGuaranteeNumber ?? entity.Id.ToShortCode(), "Draft", "Draft",
                 CurrentUser.Id,
                 $"Bank guarantee '{entity.BankGuaranteeNumber}' updated", CurrentTenant.Id));
         }
@@ -223,7 +223,7 @@ public class BankGuaranteeAppService : MyERPAppService, IBankGuaranteeAppService
             await activityLogRepo.InsertAsync(new DocumentActivityLog(
                 GuidGenerator.Create(), "BankGuarantee", entity.Id,
                 "Submitted", entity.CompanyId,
-                entity.BankGuaranteeNumber ?? entity.Id.ToString()[..8], "Draft", "Submitted",
+                entity.BankGuaranteeNumber ?? entity.Id.ToShortCode(), "Draft", "Submitted",
                 CurrentUser.Id,
                 $"Bank guarantee '{entity.BankGuaranteeNumber}' submitted", CurrentTenant.Id));
         }
@@ -244,7 +244,7 @@ public class BankGuaranteeAppService : MyERPAppService, IBankGuaranteeAppService
             await activityLogRepo.InsertAsync(new DocumentActivityLog(
                 GuidGenerator.Create(), "BankGuarantee", entity.Id,
                 "Cancelled", entity.CompanyId,
-                entity.BankGuaranteeNumber ?? entity.Id.ToString()[..8], "Submitted", "Cancelled",
+                entity.BankGuaranteeNumber ?? entity.Id.ToShortCode(), "Submitted", "Cancelled",
                 CurrentUser.Id,
                 $"Bank guarantee '{entity.BankGuaranteeNumber}' cancelled", CurrentTenant.Id));
         }

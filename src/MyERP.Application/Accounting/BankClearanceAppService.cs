@@ -259,7 +259,7 @@ public class BankClearanceAppService : ApplicationService, IBankClearanceAppServ
                 DocumentType = "PaymentEntry",
                 DocumentId = pe.Id,
                 SourceDocumentId = pe.Id,
-                DocumentNumber = pe.PaymentNumber ?? pe.Id.ToString()[..8],
+                DocumentNumber = pe.PaymentNumber ?? pe.Id.ToShortCode(),
                 PostingDate = pe.PostingDate,
                 Debit = isDeposit ? amount : 0,
                 Credit = isDeposit ? 0 : amount,
@@ -300,7 +300,7 @@ public class BankClearanceAppService : ApplicationService, IBankClearanceAppServ
                         l.Amount));
 
                 var docType = je.ReferenceType is "SalesInvoice" or "PurchaseInvoice" ? je.ReferenceType : "JournalEntry";
-                var docNumber = je.EntryNumber ?? je.Id.ToString()[..8];
+                var docNumber = je.EntryNumber ?? je.Id.ToShortCode();
                 var refNumber = je.ReferenceNumber;
                 Guid sourceDocId = je.Id;
                 string? against = null;
@@ -388,7 +388,7 @@ public class BankClearanceAppService : ApplicationService, IBankClearanceAppServ
                     pe.SetClearanceDate(input.ClearanceDate);
                     await _paymentEntryRepository.UpdateAsync(pe);
                     await RecordClearanceDateAuditAsync(
-                        "PaymentEntry", pe.Id, pe.CompanyId, pe.PaymentNumber ?? pe.Id.ToString()[..8],
+                        "PaymentEntry", pe.Id, pe.CompanyId, pe.PaymentNumber ?? pe.Id.ToShortCode(),
                         oldPeClearanceDate, input.ClearanceDate, pe.TenantId);
                     break;
 
@@ -415,7 +415,7 @@ public class BankClearanceAppService : ApplicationService, IBankClearanceAppServ
                     je.SetClearanceDate(input.ClearanceDate);
                     await _journalEntryRepository.UpdateAsync(je);
                     await RecordClearanceDateAuditAsync(
-                        "JournalEntry", je.Id, je.CompanyId, je.EntryNumber ?? je.Id.ToString()[..8],
+                        "JournalEntry", je.Id, je.CompanyId, je.EntryNumber ?? je.Id.ToShortCode(),
                         oldJeClearanceDate, input.ClearanceDate, je.TenantId);
                     break;
 
@@ -452,7 +452,7 @@ public class BankClearanceAppService : ApplicationService, IBankClearanceAppServ
                         await _journalEntryRepository.UpdateAsync(linkedJe);
                         await RecordClearanceDateAuditAsync(
                             normalizedType, linkedJe.ReferenceId ?? linkedJe.Id, linkedJe.CompanyId,
-                            linkedJe.EntryNumber ?? linkedJe.Id.ToString()[..8],
+                            linkedJe.EntryNumber ?? linkedJe.Id.ToShortCode(),
                             oldLinkedClearanceDate, input.ClearanceDate, linkedJe.TenantId);
                     }
                     else

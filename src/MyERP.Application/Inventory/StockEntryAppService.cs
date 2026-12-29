@@ -75,7 +75,7 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
 
         foreach (var item in dto.Items)
         {
-            item.ItemName = itemNames.GetValueOrDefault(item.ItemId, item.ItemId.ToString()[..8]);
+            item.ItemName = itemNames.GetValueOrDefault(item.ItemId, item.ItemId.ToShortCode());
             if (item.SourceWarehouseId.HasValue)
                 item.SourceWarehouseName = whNames.GetValueOrDefault(item.SourceWarehouseId.Value);
             if (item.TargetWarehouseId.HasValue)

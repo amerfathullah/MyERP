@@ -135,7 +135,7 @@ public class SalesPaymentSummaryAppService : ApplicationService, ISalesPaymentSu
             rows.Add(new SalesPaymentSummaryRowDto
             {
                 PostingDate = g.Key.Date,
-                Cashier = g.Key.CashierId.ToString().Substring(0, 8),
+                Cashier = g.Key.CashierId.ToShortCode(),
                 WarehouseId = g.Key.WarehouseId,
                 WarehouseName = warehouseName,
                 CostCenter = "Main",

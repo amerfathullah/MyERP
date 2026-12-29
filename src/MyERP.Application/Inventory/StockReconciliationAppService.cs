@@ -1035,7 +1035,7 @@ public class StockReconciliationAppService : ApplicationService, IStockReconcili
             }
             catch (BusinessException innerEx) when (innerEx.Code == MyERPDomainErrorCodes.DocumentSeriesNotConfigured)
             {
-                return $"SR-{postingDate:yyyyMMdd}-{GuidGenerator.Create().ToString("N")[..6].ToUpperInvariant()}";
+                return $"SR-{postingDate:yyyyMMdd}-{GuidGenerator.Create().ToShortCode()}";
             }
         }
     }

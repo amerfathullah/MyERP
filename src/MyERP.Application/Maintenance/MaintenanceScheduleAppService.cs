@@ -412,11 +412,7 @@ public class MaintenanceScheduleAppService : ApplicationService, IMaintenanceSch
             $"Maintenance Schedule {number} {message}", CurrentTenant.Id));
     }
 
-    /// <summary>
-    /// Uses the random middle of the id: ids are sequential, so schedules created within the same
-    /// minute share their timestamp part, which sits at the start or the end depending on the database.
-    /// </summary>
-    internal static string GetScheduleNumber(Guid id) => $"MS-{id.ToString("N")[12..20].ToUpper()}";
+    internal static string GetScheduleNumber(Guid id) => $"MS-{id.ToShortCode()}";
 
     private async Task<MaintenanceScheduleDto> MapToDtoAsync(MaintenanceSchedule entity, string? ownershipWarning = null)
     {

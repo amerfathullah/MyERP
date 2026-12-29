@@ -125,7 +125,7 @@ public class SerialAndBatchSummaryAppService : ApplicationService, ISerialAndBat
         {
             itemMap.TryGetValue(b.ItemId, out var item);
             whMap.TryGetValue(b.WarehouseId, out var wh);
-            var voucherNo = voucherMap.GetValueOrDefault((b.VoucherType, b.VoucherId)) ?? b.VoucherId.ToString()[..8];
+            var voucherNo = voucherMap.GetValueOrDefault((b.VoucherType, b.VoucherId)) ?? b.VoucherId.ToShortCode();
 
             if (b.Entries.Count == 0)
             {
@@ -238,37 +238,37 @@ public class SerialAndBatchSummaryAppService : ApplicationService, ISerialAndBat
                 case "StockEntry":
                     var seList = await _stockEntryRepository.GetListAsync(se => ids.Contains(se.Id));
                     foreach (var se in seList)
-                        map[(vType, se.Id)] = se.EntryNumber ?? se.Id.ToString()[..8];
+                        map[(vType, se.Id)] = se.EntryNumber ?? se.Id.ToShortCode();
                     break;
 
                 case "PurchaseReceipt":
                     var prList = await _purchaseReceiptRepository.GetListAsync(pr => ids.Contains(pr.Id));
                     foreach (var pr in prList)
-                        map[(vType, pr.Id)] = pr.ReceiptNumber ?? pr.Id.ToString()[..8];
+                        map[(vType, pr.Id)] = pr.ReceiptNumber ?? pr.Id.ToShortCode();
                     break;
 
                 case "DeliveryNote":
                     var dnList = await _deliveryNoteRepository.GetListAsync(dn => ids.Contains(dn.Id));
                     foreach (var dn in dnList)
-                        map[(vType, dn.Id)] = dn.DeliveryNumber ?? dn.Id.ToString()[..8];
+                        map[(vType, dn.Id)] = dn.DeliveryNumber ?? dn.Id.ToShortCode();
                     break;
 
                 case "SalesInvoice":
                     var siList = await _salesInvoiceRepository.GetListAsync(si => ids.Contains(si.Id));
                     foreach (var si in siList)
-                        map[(vType, si.Id)] = si.InvoiceNumber ?? si.Id.ToString()[..8];
+                        map[(vType, si.Id)] = si.InvoiceNumber ?? si.Id.ToShortCode();
                     break;
 
                 case "PurchaseInvoice":
                     var piList = await _purchaseInvoiceRepository.GetListAsync(pi => ids.Contains(pi.Id));
                     foreach (var pi in piList)
-                        map[(vType, pi.Id)] = pi.InvoiceNumber ?? pi.Id.ToString()[..8];
+                        map[(vType, pi.Id)] = pi.InvoiceNumber ?? pi.Id.ToShortCode();
                     break;
 
                 case "StockReconciliation":
                     var srList = await _stockReconciliationRepository.GetListAsync(sr => ids.Contains(sr.Id));
                     foreach (var sr in srList)
-                        map[(vType, sr.Id)] = sr.ReconciliationNumber ?? sr.Id.ToString()[..8];
+                        map[(vType, sr.Id)] = sr.ReconciliationNumber ?? sr.Id.ToShortCode();
                     break;
             }
         }

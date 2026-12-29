@@ -350,7 +350,7 @@ public class SalesPersonTargetVarianceAppService : ApplicationService, ISalesPer
             rows.Add(new SalesPersonTargetVarianceRowDto
             {
                 SalesPersonId = key.SalesPersonId,
-                SalesPersonName = spName ?? key.SalesPersonId.ToString()[..8],
+                SalesPersonName = spName ?? key.SalesPersonId.ToShortCode(),
                 ItemGroupId = key.ItemGroupId,
                 ItemGroupName = itemGroupName,
                 Target = Math.Round(targetVal, 2),

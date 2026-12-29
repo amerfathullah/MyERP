@@ -653,7 +653,7 @@ public class AssetReportingAppService : ApplicationService, IAssetReportingAppSe
         if (jeRepo != null && jeIds.Count > 0)
         {
             jeNumbers = (await jeRepo.GetListAsync(je => jeIds.Contains(je.Id)))
-                .ToDictionary(je => je.Id, je => je.EntryNumber ?? je.Id.ToString()[..8]);
+                .ToDictionary(je => je.Id, je => je.EntryNumber ?? je.Id.ToShortCode());
         }
 
         var rows = new List<AssetDepreciationLedgerRowDto>();

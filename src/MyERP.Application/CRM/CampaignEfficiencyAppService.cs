@@ -87,7 +87,7 @@ public class CampaignEfficiencyAppService : ApplicationService, ICampaignEfficie
                 {
                     var ownerId = l.AssignedUserId ?? l.CreatorId;
                     return ownerId.HasValue
-                        ? ownerNames.GetValueOrDefault(ownerId.Value, ownerId.Value.ToString()[..8])
+                        ? ownerNames.GetValueOrDefault(ownerId.Value, ownerId.Value.ToShortCode())
                         : "Unassigned";
                 })
                 .OrderBy(g => g.Key)

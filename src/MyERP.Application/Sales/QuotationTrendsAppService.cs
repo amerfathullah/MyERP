@@ -289,7 +289,7 @@ public class QuotationTrendsAppService : ApplicationService, IQuotationTrendsApp
             foreach (var g in byItem)
             {
                 items.TryGetValue(g.Key, out var itemMaster);
-                var itemCode = itemMaster?.ItemCode ?? g.Key.ToString()[..8];
+                var itemCode = itemMaster?.ItemCode ?? g.Key.ToShortCode();
                 var itemName = itemMaster?.ItemName ?? itemCode;
                 var itemGroup = itemMaster?.ItemGroup ?? "—";
 
@@ -302,7 +302,7 @@ public class QuotationTrendsAppService : ApplicationService, IQuotationTrendsApp
                     foreach (var cg in byCust)
                     {
                         customers.TryGetValue(cg.Key, out var custMaster);
-                        var custName = custMaster?.Name ?? cg.Key.ToString()[..8];
+                        var custName = custMaster?.Name ?? cg.Key.ToShortCode();
                         var detailRow = CreateRow(g.Key.ToString(), itemCode, itemName, itemGroup, custName, periods, cg);
                         result.Add(detailRow);
                     }
@@ -329,7 +329,7 @@ public class QuotationTrendsAppService : ApplicationService, IQuotationTrendsApp
                     foreach (var cg in byCust)
                     {
                         customers.TryGetValue(cg.Key, out var custMaster);
-                        var custName = custMaster?.Name ?? cg.Key.ToString()[..8];
+                        var custName = custMaster?.Name ?? cg.Key.ToShortCode();
                         var detailRow = CreateRow(groupName, groupName, groupName, null, custName, periods, cg);
                         result.Add(detailRow);
                     }
@@ -342,7 +342,7 @@ public class QuotationTrendsAppService : ApplicationService, IQuotationTrendsApp
             foreach (var g in byCustomer)
             {
                 customers.TryGetValue(g.Key, out var custMaster);
-                var custCode = custMaster?.CustomerCode ?? g.Key.ToString()[..8];
+                var custCode = custMaster?.CustomerCode ?? g.Key.ToShortCode();
                 var custName = custMaster?.Name ?? custCode;
                 var territory = custMaster?.TerritoryId.HasValue == true
                     ? territories.GetValueOrDefault(custMaster.TerritoryId.Value, "—")
@@ -357,7 +357,7 @@ public class QuotationTrendsAppService : ApplicationService, IQuotationTrendsApp
                     foreach (var ig in byItm)
                     {
                         items.TryGetValue(ig.Key, out var itemMaster);
-                        var itemName = itemMaster?.ItemName ?? itemMaster?.ItemCode ?? ig.Key.ToString()[..8];
+                        var itemName = itemMaster?.ItemName ?? itemMaster?.ItemCode ?? ig.Key.ToShortCode();
                         var detailRow = CreateRow(g.Key.ToString(), custCode, custName, territory, itemName, periods, ig);
                         result.Add(detailRow);
                     }

@@ -294,7 +294,7 @@ public class PurchaseInvoiceTrendsAppService : ApplicationService, IPurchaseInvo
             foreach (var g in byItem)
             {
                 items.TryGetValue(g.Key, out var itemMaster);
-                var itemCode = itemMaster?.ItemCode ?? g.Key.ToString()[..8];
+                var itemCode = itemMaster?.ItemCode ?? g.Key.ToShortCode();
                 var itemName = itemMaster?.ItemName ?? itemCode;
                 var itemGroup = itemMaster?.ItemGroup ?? "—";
 
@@ -307,7 +307,7 @@ public class PurchaseInvoiceTrendsAppService : ApplicationService, IPurchaseInvo
                     foreach (var sg in bySupp)
                     {
                         suppliers.TryGetValue(sg.Key, out var suppMaster);
-                        var suppCode = suppMaster?.SupplierCode ?? sg.Key.ToString()[..8];
+                        var suppCode = suppMaster?.SupplierCode ?? sg.Key.ToShortCode();
                         var suppName = suppMaster?.Name ?? suppCode;
                         var subRow = CreateRow(sg.Key.ToString(), suppCode, suppName, null, suppName, periods, sg);
                         result.Add(subRow);
@@ -337,7 +337,7 @@ public class PurchaseInvoiceTrendsAppService : ApplicationService, IPurchaseInvo
                     foreach (var ig in byItem)
                     {
                         items.TryGetValue(ig.Key, out var itemMaster);
-                        var itemCode = itemMaster?.ItemCode ?? ig.Key.ToString()[..8];
+                        var itemCode = itemMaster?.ItemCode ?? ig.Key.ToShortCode();
                         var itemName = itemMaster?.ItemName ?? itemCode;
                         var subRow = CreateRow(ig.Key.ToString(), itemCode, itemName, null, itemName, periods, ig.Select(x => x.Line));
                         result.Add(subRow);
@@ -349,7 +349,7 @@ public class PurchaseInvoiceTrendsAppService : ApplicationService, IPurchaseInvo
                     foreach (var sg in bySupp)
                     {
                         suppliers.TryGetValue(sg.Key, out var suppMaster);
-                        var suppCode = suppMaster?.SupplierCode ?? sg.Key.ToString()[..8];
+                        var suppCode = suppMaster?.SupplierCode ?? sg.Key.ToShortCode();
                         var suppName = suppMaster?.Name ?? suppCode;
                         var subRow = CreateRow(sg.Key.ToString(), suppCode, suppName, null, suppName, periods, sg.Select(x => x.Line));
                         result.Add(subRow);
@@ -363,7 +363,7 @@ public class PurchaseInvoiceTrendsAppService : ApplicationService, IPurchaseInvo
             foreach (var g in bySupp)
             {
                 suppliers.TryGetValue(g.Key, out var suppMaster);
-                var suppCode = suppMaster?.SupplierCode ?? g.Key.ToString()[..8];
+                var suppCode = suppMaster?.SupplierCode ?? g.Key.ToShortCode();
                 var suppName = suppMaster?.Name ?? suppCode;
                 string? groupName = null;
                 if (suppMaster?.SupplierGroupId.HasValue == true)
@@ -380,7 +380,7 @@ public class PurchaseInvoiceTrendsAppService : ApplicationService, IPurchaseInvo
                     foreach (var ig in byItem)
                     {
                         items.TryGetValue(ig.Key, out var itemMaster);
-                        var itemCode = itemMaster?.ItemCode ?? ig.Key.ToString()[..8];
+                        var itemCode = itemMaster?.ItemCode ?? ig.Key.ToShortCode();
                         var itemName = itemMaster?.ItemName ?? itemCode;
                         var subRow = CreateRow(ig.Key.ToString(), itemCode, itemName, null, itemName, periods, ig);
                         result.Add(subRow);

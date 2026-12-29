@@ -147,7 +147,7 @@ public class ProcessLossReportAppService : ApplicationService, IProcessLossRepor
                 WorkOrderId = wo.Id,
                 WorkOrderNumber = wo.WorkOrderNumber,
                 ProductionItemId = wo.ItemId,
-                ItemCode = item?.ItemCode ?? wo.ItemId.ToString()[..8],
+                ItemCode = item?.ItemCode ?? wo.ItemId.ToShortCode(),
                 ItemName = item?.ItemName ?? "Unknown Item",
                 Status = wo.Status.ToString(),
                 QtyToManufacture = wo.Quantity,

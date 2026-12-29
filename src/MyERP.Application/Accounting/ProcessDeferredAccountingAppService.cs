@@ -127,7 +127,7 @@ public class ProcessDeferredAccountingAppService : MyERPAppService, IProcessDefe
         await ValidateAccountCompanyAsync(input.CompanyId, input.AccountId);
         await ValidateFiscalYearRangeAsync(input.CompanyId, input.StartDate, input.EndDate);
 
-        var processNumber = $"ACC-PDA-{DateTime.UtcNow:yyyyMMdd}-{GuidGenerator.Create().ToString()[..6].ToUpperInvariant()}";
+        var processNumber = $"ACC-PDA-{DateTime.UtcNow:yyyyMMdd}-{GuidGenerator.Create().ToShortCode()}";
 
         var entity = new ProcessDeferredAccounting(
             GuidGenerator.Create(),

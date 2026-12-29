@@ -248,7 +248,7 @@ public class BatchSplitManager : DomainService
         var childBatches = new List<Batch>();
         foreach (var parentBatchId in parentBatchIds)
         {
-            var batchNo = $"{fgItem.ItemCode}-BATCH-{NewGuid().ToString("N")[..8].ToUpper()}";
+            var batchNo = $"{fgItem.ItemCode}-BATCH-{NewGuid().ToShortCode()}";
             var child = new Batch(
                 NewGuid(),
                 fgItem.Id,

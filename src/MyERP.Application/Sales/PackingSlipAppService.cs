@@ -225,8 +225,8 @@ public class PackingSlipAppService : ApplicationService, IPackingSlipAppService
         await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
             GuidGenerator.Create(), "PackingSlip", entity.Id,
             "Submitted", entity.CompanyId,
-            entity.Id.ToString()[..8], "Draft", "Submitted", CurrentUser.Id,
-            $"Packing Slip ({entity.Id.ToString()[..8]}) submitted", CurrentTenant.Id));
+            entity.Id.ToShortCode(), "Draft", "Submitted", CurrentUser.Id,
+            $"Packing Slip ({entity.Id.ToShortCode()}) submitted", CurrentTenant.Id));
 
         return await MapToDtoAsync(entity);
     }
@@ -253,8 +253,8 @@ public class PackingSlipAppService : ApplicationService, IPackingSlipAppService
         await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
             GuidGenerator.Create(), "PackingSlip", entity.Id,
             "Cancelled", entity.CompanyId,
-            entity.Id.ToString()[..8], "Submitted", "Cancelled", CurrentUser.Id,
-            $"Packing Slip ({entity.Id.ToString()[..8]}) cancelled", CurrentTenant.Id));
+            entity.Id.ToShortCode(), "Submitted", "Cancelled", CurrentUser.Id,
+            $"Packing Slip ({entity.Id.ToShortCode()}) cancelled", CurrentTenant.Id));
 
         return await MapToDtoAsync(entity);
     }

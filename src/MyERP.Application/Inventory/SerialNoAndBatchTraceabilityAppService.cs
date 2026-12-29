@@ -442,7 +442,7 @@ public class SerialNoAndBatchTraceabilityAppService : ApplicationService, ISeria
             amcExpiryDate = sObj.AmcExpiryDate;
         }
 
-        string docNo = bundle.VoucherId.ToString()[..8];
+        string docNo = bundle.VoucherId.ToShortCode();
         Guid? supplierId = null;
         string? supplierName = null;
         Guid? customerId = null;
