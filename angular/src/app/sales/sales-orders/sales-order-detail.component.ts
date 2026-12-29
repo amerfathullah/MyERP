@@ -1,4 +1,4 @@
-import { Component, computed, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, computed, inject, OnDestroy, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
 import { DocumentEmailService } from '../../proxy/sales/document-email.service';
@@ -7,7 +7,7 @@ import { LocalizationPipe, LocalizationService, PermissionService } from '@abp/n
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
-import type { Observable } from 'rxjs';
+import type { Observable, Subscription } from 'rxjs';
 import { CompanyService } from '../../proxy/core/company.service';
 import { SalesOrderService } from '../../proxy/sales/sales-order.service';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
@@ -43,7 +43,8 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./sales-order-detail.component.scss'],
 })
-export class SalesOrderDetailComponent implements OnInit {
+export class SalesOrderDetailComponent implements OnInit, OnDestroy {
+  private routeSub?: Subscription;
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private service = inject(SalesOrderService);
@@ -266,7 +267,27 @@ export class SalesOrderDetailComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    const id = this.route.snapshot.paramMap.get('id')!;
+    if (this.route.paramMap) {
+      this.routeSub = this.route.paramMap.subscribe(params => {
+        const id = params.get('id');
+        if (id) this.loadOrder(id);
+      });
+    } else {
+      const id = this.route.snapshot?.paramMap?.get('id');
+      if (id) this.loadOrder(id);
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.routeSub?.unsubscribe();
+  }
+
+  private loadOrder(id: string): void {
+    this.deliverySchedule.set([]);
+    this.orderPayments.set([]);
+    this.proformaInvoices.set([]);
+    this.proformedTotals.set([]);
+    this.documentApprovals.set([]);
     this.service.get(id).subscribe((result) => {
       this.order = result;
       this.loadCompanyData(result.companyId);

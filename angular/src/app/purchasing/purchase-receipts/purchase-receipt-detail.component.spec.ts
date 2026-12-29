@@ -2,7 +2,7 @@ import { Injector, runInInjectionContext } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { describe, it, expect, vi } from 'vitest';
-import { of, throwError } from 'rxjs';
+import { BehaviorSubject, of, throwError } from 'rxjs';
 import { PurchaseReceiptDetailComponent } from './purchase-receipt-detail.component';
 import { PurchaseReceiptService } from '../../proxy/purchasing/purchase-receipt.service';
 import { PurchaseConversionService } from '../../proxy/purchasing/purchase-conversion.service';
@@ -302,6 +302,41 @@ describe('PurchaseReceiptDetailComponent', () => {
         items: [{ itemId: 'itm-1', rejectedQty: -2 }],
       } as any;
       expect(comp.workflowActions.map(a => a.name)).not.toContain('invoice');
+    });
+
+    it('offers Edit on Draft Purchase Receipts and reloads on same-route paramMap change', () => {
+      const paramMap$ = new BehaviorSubject(new Map([['id', 'pr-draft-1']]));
+      const prServiceMock = {
+        get: vi.fn((id: string) => of({ id, status: 'Draft', items: [] })),
+      };
+      const routerMock = { navigate: vi.fn() };
+      const injector = Injector.create({
+        providers: [
+          { provide: ActivatedRoute, useValue: { paramMap: paramMap$.asObservable(), snapshot: { paramMap: { get: () => 'pr-draft-1' } } } },
+          { provide: Router, useValue: routerMock },
+          { provide: PurchaseReceiptService, useValue: prServiceMock },
+          { provide: PurchaseConversionService, useValue: {} },
+          { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+          { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+          { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: QualityInspectionService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => null } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new PurchaseReceiptDetailComponent());
+      comp.ngOnInit();
+      expect(comp.receipt?.id).toBe('pr-draft-1');
+      expect(comp.workflowActions.map(a => a.name)).toContain('edit');
+
+      comp.onWorkflowAction('edit');
+      expect(routerMock.navigate).toHaveBeenCalledWith(['/purchasing/receipts', 'pr-draft-1', 'edit']);
+
+      paramMap$.next(new Map([['id', 'pr-amended-2']]));
+      expect(prServiceMock.get).toHaveBeenCalledWith('pr-amended-2');
+      expect(comp.receipt?.id).toBe('pr-amended-2');
+      comp.ngOnDestroy();
     });
   });
 });

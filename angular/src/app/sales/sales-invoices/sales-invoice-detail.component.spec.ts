@@ -656,5 +656,21 @@ describe('SalesInvoiceDetailComponent Logic', () => {
       expect(comp.showCancelLhdnDialog()).toBe(false);
       expect(toasterMock.success).toHaveBeenCalledWith('::LhdnInvoiceCancelled');
     });
+
+    it('offers cancel on Submitted invoices and hides MakePayment on returns or zero outstanding', () => {
+      const { comp } = createComponent();
+
+      comp.invoice = { id: 'si-1', status: 'Submitted' } as any;
+      expect(comp.workflowActions.map(a => a.name)).toContain('cancel');
+
+      comp.invoice = { id: 'si-2', status: 'Posted', isReturn: true, outstandingAmount: -500 } as any;
+      expect(comp.workflowActions.map(a => a.name)).not.toContain('payment');
+
+      comp.invoice = { id: 'si-3', status: 'Posted', isReturn: false, outstandingAmount: 0 } as any;
+      expect(comp.workflowActions.map(a => a.name)).not.toContain('payment');
+
+      comp.invoice = { id: 'si-4', status: 'Posted', isReturn: false, outstandingAmount: 250 } as any;
+      expect(comp.workflowActions.map(a => a.name)).toContain('payment');
+    });
   });
 });

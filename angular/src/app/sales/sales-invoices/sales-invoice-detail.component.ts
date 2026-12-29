@@ -1,5 +1,5 @@
 import { isAwaitingLhdnValidation, notifyLhdnSubmission } from '../../shared/utils/lhdn-submission.util';
-import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, OnDestroy, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { DocumentPrintService } from '../../proxy/core/document-print.service';
@@ -25,7 +25,7 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 import { buildQuickPayment } from '../../shared/utils/quick-payment.util';
 import type { CreatePaymentEntryDto } from '../../proxy/accounting/models';
 import type { ModeOfPaymentLookupDto } from '../../proxy/core/models';
-import { Observable, switchMap } from 'rxjs';
+import { Observable, Subscription, switchMap } from 'rxjs';
 
 export interface DetailWorkflowAction {
   name: string;
@@ -62,7 +62,8 @@ import { downloadPdfFromResult } from '../../shared/utils/pdf-download.util';
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./sales-invoice-detail.component.scss'],
 })
-export class SalesInvoiceDetailComponent implements OnInit {
+export class SalesInvoiceDetailComponent implements OnInit, OnDestroy {
+  private routeSub?: Subscription;
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private companyService = inject(CompanyService);
@@ -162,16 +163,21 @@ export class SalesInvoiceDetailComponent implements OnInit {
           break;
         }
         actions.push({ name: 'post', label: '::Post', icon: 'fa fa-check-double', btnClass: 'btn-success' });
+        if (canCancelSI) {
+          actions.push({ name: 'cancel', label: '::Cancel', icon: 'fa fa-ban', btnClass: 'btn-outline-danger' });
+        }
         break;
       case 'Posted':
-        actions.push({ name: 'payment', label: '::MakePayment', icon: 'fa fa-money-bill', btnClass: 'btn-success' });
+        const outstanding = (this.invoice as any).outstandingAmount ?? 0;
+        const grandTotal = this.invoice.grandTotal ?? 0;
+        if (!(this.invoice as any).isReturn && outstanding > 0) {
+          actions.push({ name: 'payment', label: '::MakePayment', icon: 'fa fa-money-bill', btnClass: 'btn-success' });
+        }
         // Per ERPNext: SI→DN enables goods delivery from an already-posted invoice (service→goods flow)
         if (!(this.invoice as any).updateStock && !(this.invoice as any).isReturn && canCreateDeliveryNote) {
           actions.push({ name: 'createDN', label: '::CreateDeliveryNote', icon: 'fa fa-truck', btnClass: 'btn-outline-info' });
         }
         // Per ERPNext #59367: Return / Credit Note respects Sales Invoice create permission
-        const outstanding = (this.invoice as any).outstandingAmount ?? 0;
-        const grandTotal = this.invoice.grandTotal ?? 0;
         if (canCreateSalesInvoice && !(this.invoice as any).isReturn && (outstanding >= 0 || Math.abs(outstanding) < grandTotal)) {
           actions.push({ name: 'return', label: '::CreateReturn', icon: 'fa fa-rotate-left', btnClass: 'btn-outline-warning' });
         }
@@ -238,7 +244,25 @@ export class SalesInvoiceDetailComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    const id = this.route.snapshot.paramMap.get('id')!;
+    if (this.route.paramMap) {
+      this.routeSub = this.route.paramMap.subscribe(params => {
+        const id = params.get('id');
+        if (id) this.loadInvoice(id);
+      });
+    } else {
+      const id = this.route.snapshot?.paramMap?.get('id');
+      if (id) this.loadInvoice(id);
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.routeSub?.unsubscribe();
+  }
+
+  private loadInvoice(id: string): void {
+    this.paymentSchedule.set([]);
+    this.linkedPayments.set([]);
+    this.timeLogs.set([]);
     this.service.get(id).subscribe((result) => {
       this.invoice = result;
       // Load payment schedule

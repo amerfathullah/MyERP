@@ -1,11 +1,11 @@
-import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, OnDestroy, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe, LocalizationService, PermissionService } from '@abp/ng.core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
-import type { Observable } from 'rxjs';
+import type { Observable, Subscription } from 'rxjs';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { DocumentWorkflowComponent, WorkflowAction } from '../../shared/components/document-workflow/document-workflow.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
@@ -33,7 +33,8 @@ import { extractAbpErrorMessage, extractAbpErrorOrNull } from '../../shared/util
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./purchase-order-detail.component.scss'],
 })
-export class PurchaseOrderDetailComponent implements OnInit {
+export class PurchaseOrderDetailComponent implements OnInit, OnDestroy {
+  private routeSub?: Subscription;
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private service = inject(PurchaseOrderService);
@@ -126,7 +127,26 @@ export class PurchaseOrderDetailComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    const id = this.route.snapshot.paramMap.get('id')!;
+    if (this.route.paramMap) {
+      this.routeSub = this.route.paramMap.subscribe(params => {
+        const id = params.get('id');
+        if (id) this.loadOrder(id);
+      });
+    } else {
+      const id = this.route.snapshot?.paramMap?.get('id');
+      if (id) this.loadOrder(id);
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.routeSub?.unsubscribe();
+  }
+
+  private loadOrder(id: string): void {
+    this.orderReceipts.set([]);
+    this.orderPayments.set([]);
+    this.supplierPerformance.set(null);
+    this.supplierContact.set(null);
     this.service.get(id).subscribe({
       next: (result) => {
         this.order = result;

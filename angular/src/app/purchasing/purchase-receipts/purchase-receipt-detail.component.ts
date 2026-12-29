@@ -1,11 +1,11 @@
-import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, OnDestroy, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { QualityInspectionService } from '../../proxy/inventory/quality-inspection.service';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
-import type { Observable } from 'rxjs';
+import type { Observable, Subscription } from 'rxjs';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { DocumentWorkflowComponent, WorkflowAction } from '../../shared/components/document-workflow/document-workflow.component';
 import { PurchaseReceiptService } from '../../proxy/purchasing/purchase-receipt.service';
@@ -31,7 +31,8 @@ import { WarehouseService } from '../../proxy/inventory/warehouse.service';
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./purchase-receipt-detail.component.scss'],
 })
-export class PurchaseReceiptDetailComponent implements OnInit {
+export class PurchaseReceiptDetailComponent implements OnInit, OnDestroy {
+  private routeSub?: Subscription;
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private service = inject(PurchaseReceiptService);
@@ -59,6 +60,7 @@ export class PurchaseReceiptDetailComponent implements OnInit {
     if (!this.receipt) return [];
     const actions: WorkflowAction[] = [];
     if (this.receipt.status === 'Draft') {
+      actions.push({ name: 'edit', label: '::Edit', icon: 'edit', color: 'secondary' });
       actions.push({ name: 'submit', label: '::Submit', icon: 'paper-plane', color: 'primary' });
     }
     if (this.receipt.status === 'Submitted') {
@@ -93,7 +95,29 @@ export class PurchaseReceiptDetailComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    const id = this.route.snapshot.paramMap.get('id')!;
+    if (this.route.paramMap) {
+      this.routeSub = this.route.paramMap.subscribe(params => {
+        const id = params.get('id');
+        if (id) this.loadReceipt(id);
+      });
+    } else {
+      const id = this.route.snapshot?.paramMap?.get('id');
+      if (id) this.loadReceipt(id);
+    }
+    this.loadCompanyData();
+    const cid = this.receipt?.companyId || this.companyContext.currentCompanyId() || undefined;
+    this.warehouseService.getList({ companyId: cid, skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
+      next: res => (res.items ?? []).forEach((w: any) => this.warehouseNames[w.id] = w.name),
+      error: (err: any) => this.handleError(err),
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.routeSub?.unsubscribe();
+  }
+
+  private loadReceipt(id: string): void {
+    this.qiStatus.set({});
     this.service.get(id).subscribe({
       next: (r) => {
         this.receipt = r;
@@ -101,12 +125,6 @@ export class PurchaseReceiptDetailComponent implements OnInit {
           this.loadQiStatus(r);
         }
       },
-      error: (err: any) => this.handleError(err),
-    });
-    this.loadCompanyData();
-    const cid = this.receipt?.companyId || this.companyContext.currentCompanyId() || undefined;
-    this.warehouseService.getList({ companyId: cid, skipCount: 0, maxResultCount: 200, sorting: '' } as any).subscribe({
-      next: res => (res.items ?? []).forEach((w: any) => this.warehouseNames[w.id] = w.name),
       error: (err: any) => this.handleError(err),
     });
   }
@@ -164,6 +182,9 @@ export class PurchaseReceiptDetailComponent implements OnInit {
   onWorkflowAction(action: string): void {
     const id = this.receipt!.id!;
     switch (action) {
+      case 'edit':
+        this.router.navigate(['/purchasing/receipts', id, 'edit']);
+        break;
       case 'submit':
         this.runAction(this.service.submit(id), '::SuccessfullySubmitted', '::SubmitFailed');
         break;

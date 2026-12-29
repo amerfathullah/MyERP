@@ -2,7 +2,7 @@ import { Injector, runInInjectionContext } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { LocalizationService } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
-import { of, throwError } from 'rxjs';
+import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { PickListDetailComponent } from './pick-list-detail.component';
 import { PickListService } from '../../proxy/inventory/pick-list.service';
@@ -100,5 +100,54 @@ describe('PickListDetailComponent Reservations & Transfers', () => {
       { id: 'so-draft', status: 'Draft' },
     ]);
     expect(eligibleSos.map(s => s.id)).toEqual(['so-open']);
+  });
+
+  it('chains checkAvailability insight after allocateStock, navigates on createDeliveryNote, and reloads on paramMap change', () => {
+    const paramMap$ = new BehaviorSubject(new Map([['id', 'pl-1']]));
+    const alloc$ = new Subject<any>();
+    const pickListMock = {
+      get: vi.fn((id: string) => of({ id, status: 1, purpose: 'Delivery', isFullyDelivered: false, items: [] })),
+      getPendingTransfers: vi.fn().mockReturnValue(of([])),
+      allocateStock: vi.fn().mockReturnValue(alloc$),
+      getStockAvailabilityInsight: vi.fn().mockReturnValue(of([{ itemId: 'i-1' }])),
+      createDeliveryNoteFromPickList: vi.fn().mockReturnValue(of('dn-99')),
+    };
+    const routerMock = { navigate: vi.fn() };
+    const toasterMock = { success: vi.fn(), error: vi.fn(), warn: vi.fn() };
+
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { paramMap: paramMap$.asObservable(), snapshot: { params: { id: 'pl-1' } } } },
+        { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+        { provide: Router, useValue: routerMock },
+        { provide: PickListService, useValue: pickListMock },
+        { provide: ToasterService, useValue: toasterMock },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new PickListDetailComponent());
+    comp.ngOnInit();
+    expect(comp.pickList()?.id).toBe('pl-1');
+
+    // checkAvailability waits for allocateStock before querying insight
+    comp.checkAvailability();
+    expect(comp.checkingAvailability()).toBe(true);
+    expect(pickListMock.getStockAvailabilityInsight).not.toHaveBeenCalled();
+
+    alloc$.next({ hasShortage: false });
+    expect(pickListMock.getStockAvailabilityInsight).toHaveBeenCalledWith('pl-1');
+    expect(comp.availabilityInsights()).toHaveLength(1);
+    expect(comp.checkingAvailability()).toBe(false);
+
+    // createDeliveryNote navigates to returned Delivery Note ID
+    comp.createDeliveryNote();
+    expect(routerMock.navigate).toHaveBeenCalledWith(['/sales/delivery-notes', 'dn-99']);
+
+    // Same-route paramMap change reloads the new pick list
+    paramMap$.next(new Map([['id', 'pl-2']]));
+    expect(pickListMock.get).toHaveBeenCalledWith('pl-2');
+    expect(comp.pickList()?.id).toBe('pl-2');
+    comp.ngOnDestroy();
   });
 });

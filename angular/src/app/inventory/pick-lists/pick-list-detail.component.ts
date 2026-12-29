@@ -1,4 +1,5 @@
-import { Component, OnInit, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, signal, computed, ChangeDetectionStrategy } from '@angular/core';
+import { switchMap, type Subscription } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -47,7 +48,7 @@ import { extractAbpErrorMessage, extractAbpErrorOrNull } from '../../shared/util
                   <i class="fa fa-unlock me-1"></i>{{ '::CancelStockReservation' | abpLocalization }}
                 </button>
               }
-              @if (!pickList()!.isFullyTransferred) {
+              @if ((pickList()!.purpose || 'Delivery') === 'Delivery' && !pickList()!.isFullyDelivered && pickList()!.deliveryStatus !== 'Fully Delivered') {
                 <button class="btn btn-outline-primary btn-sm" (click)="createDeliveryNote()">
                   <i class="fa fa-truck me-1"></i>{{ '::CreateDeliveryNote' | abpLocalization }}
                 </button>
@@ -298,7 +299,8 @@ import { extractAbpErrorMessage, extractAbpErrorOrNull } from '../../shared/util
     </div>
   `,
 })
-export class PickListDetailComponent implements OnInit {
+export class PickListDetailComponent implements OnInit, OnDestroy {
+  private routeSub?: Subscription;
   private route = inject(ActivatedRoute);
   private confirmation = inject(ConfirmationService);
   private router = inject(Router);
@@ -329,8 +331,27 @@ export class PickListDetailComponent implements OnInit {
   });
 
   ngOnInit() {
-    this.pickListId = this.route.snapshot.params['id'];
-    this.loadData();
+    if (this.route.paramMap) {
+      this.routeSub = this.route.paramMap.subscribe(params => {
+        const id = params.get('id');
+        if (id) {
+          this.pickListId = id;
+          this.allocationResult.set(null);
+          this.availabilityInsights.set([]);
+          this.pendingTransfers.set([]);
+          this.loadData();
+        }
+      });
+    } else {
+      this.pickListId = this.route.snapshot?.paramMap?.get('id') ?? this.route.snapshot?.params?.['id'];
+      if (this.pickListId) {
+        this.loadData();
+      }
+    }
+  }
+
+  ngOnDestroy() {
+    this.routeSub?.unsubscribe();
   }
 
   getStatusLabel(status: number | undefined): string {
@@ -399,15 +420,14 @@ export class PickListDetailComponent implements OnInit {
 
   checkAvailability() {
     this.checkingAvailability.set(true);
-    this.service.allocateStock(this.pickListId).subscribe({
-      next: (result) => {
+    this.service.allocateStock(this.pickListId).pipe(
+      switchMap((result) => {
         this.allocationResult.set(result);
         if (result.hasShortage) this.toaster.warn(this.l('::StockShortage'));
         else this.toaster.success(this.l('::FullyAvailable'));
-      },
-      error: (err) => { this.checkingAvailability.set(false); this.handleError(err); },
-    });
-    this.service.getStockAvailabilityInsight(this.pickListId).subscribe({
+        return this.service.getStockAvailabilityInsight(this.pickListId);
+      }),
+    ).subscribe({
       next: (insights) => {
         this.availabilityInsights.set(insights || []);
         this.checkingAvailability.set(false);
@@ -423,7 +443,14 @@ export class PickListDetailComponent implements OnInit {
 
   createDeliveryNote() {
     this.service.createDeliveryNoteFromPickList(this.pickListId).subscribe({
-      next: () => { this.toaster.success(this.l('::SuccessfullyCreated')); this.loadData(); },
+      next: (dnId) => {
+        this.toaster.success(this.l('::SuccessfullyCreated'));
+        if (dnId) {
+          this.router.navigate(['/sales/delivery-notes', dnId]);
+        } else {
+          this.loadData();
+        }
+      },
       error: (err) => this.handleError(err),
     });
   }

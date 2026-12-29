@@ -1,11 +1,11 @@
-import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, OnDestroy, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { CompanyService } from '../../proxy/core/company.service';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
-import type { Observable } from 'rxjs';
+import type { Observable, Subscription } from 'rxjs';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { DocumentWorkflowComponent, WorkflowAction } from '../../shared/components/document-workflow/document-workflow.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
@@ -35,7 +35,8 @@ import { extractAbpErrorMessage, extractAbpErrorOrNull } from '../../shared/util
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./delivery-note-detail.component.scss'],
 })
-export class DeliveryNoteDetailComponent implements OnInit {
+export class DeliveryNoteDetailComponent implements OnInit, OnDestroy {
+  private routeSub?: Subscription;
   private route = inject(ActivatedRoute);
   private service = inject(DeliveryNoteService);
   private conversionService = inject(DocumentConversionService);
@@ -129,7 +130,22 @@ export class DeliveryNoteDetailComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    const id = this.route.snapshot.paramMap.get('id')!;
+    if (this.route.paramMap) {
+      this.routeSub = this.route.paramMap.subscribe(params => {
+        const id = params.get('id');
+        if (id) this.loadDeliveryNote(id);
+      });
+    } else {
+      const id = this.route.snapshot?.paramMap?.get('id');
+      if (id) this.loadDeliveryNote(id);
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.routeSub?.unsubscribe();
+  }
+
+  private loadDeliveryNote(id: string): void {
     this.service.get(id).subscribe({
       next: (result) => {
         this.deliveryNote = result;

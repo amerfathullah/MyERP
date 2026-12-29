@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, OnDestroy, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DocumentEmailService } from '../../proxy/sales/document-email.service';
@@ -7,7 +7,7 @@ import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { CompanyService } from '../../proxy/core/company.service';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
-import type { Observable } from 'rxjs';
+import type { Observable, Subscription } from 'rxjs';
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { DocumentWorkflowComponent, WorkflowAction } from '../../shared/components/document-workflow/document-workflow.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
@@ -36,7 +36,8 @@ import { downloadPdfFromResult } from '../../shared/utils/pdf-download.util';
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./quotation-detail.component.scss'],
 })
-export class QuotationDetailComponent implements OnInit {
+export class QuotationDetailComponent implements OnInit, OnDestroy {
+  private routeSub?: Subscription;
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private companyService = inject(CompanyService);
@@ -91,7 +92,30 @@ export class QuotationDetailComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    const id = this.route.snapshot.paramMap.get('id')!;
+    if (this.route.paramMap) {
+      this.routeSub = this.route.paramMap.subscribe(params => {
+        const id = params.get('id');
+        if (id) this.loadQuotation(id);
+      });
+    } else {
+      const id = this.route.snapshot?.paramMap?.get('id');
+      if (id) this.loadQuotation(id);
+    }
+    this.competitorService.getList({ maxResultCount: 1000, skipCount: 0 }).subscribe({
+      next: (res: any) => this.competitors.set(res?.items ?? []),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
+    });
+    this.lostReasonService.getAllList().subscribe({
+      next: (list) => this.lostReasons.set(list ?? []),
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.routeSub?.unsubscribe();
+  }
+
+  private loadQuotation(id: string): void {
     this.service.get(id).subscribe({ next: (result) => {
       this.quotation = result;
       // Load company data for print layout
@@ -102,14 +126,6 @@ export class QuotationDetailComponent implements OnInit {
         });
       }
     }, error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')) });
-    this.competitorService.getList({ maxResultCount: 1000, skipCount: 0 }).subscribe({
-      next: (res: any) => this.competitors.set(res?.items ?? []),
-      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
-    });
-    this.lostReasonService.getAllList().subscribe({
-      next: (list) => this.lostReasons.set(list ?? []),
-      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::FailedToLoadData')),
-    });
   }
 
   competitorName(competitorId: string | undefined): string {

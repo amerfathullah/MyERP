@@ -1,5 +1,5 @@
 import { isAwaitingLhdnValidation, notifyLhdnSubmission } from '../../shared/utils/lhdn-submission.util';
-import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, OnDestroy, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe, LocalizationService, PermissionService } from '@abp/ng.core';
@@ -28,7 +28,7 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 import { buildQuickPayment } from '../../shared/utils/quick-payment.util';
 import type { CreatePaymentEntryDto } from '../../proxy/accounting/models';
 import type { ModeOfPaymentLookupDto } from '../../proxy/core/models';
-import { switchMap, type Observable } from 'rxjs';
+import { switchMap, type Observable, type Subscription } from 'rxjs';
 
 @Component({
   selector: 'app-purchase-invoice-detail',
@@ -40,7 +40,8 @@ import { switchMap, type Observable } from 'rxjs';
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./purchase-invoice-detail.component.scss'],
 })
-export class PurchaseInvoiceDetailComponent implements OnInit {
+export class PurchaseInvoiceDetailComponent implements OnInit, OnDestroy {
+  private routeSub?: Subscription;
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private companyService = inject(CompanyService);
@@ -119,12 +120,17 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
     }
     if (this.invoice.status === 'Submitted') {
       actions.push({ name: 'post', label: '::Post', icon: 'check-double', color: 'success' });
+      if (canCancelPI) {
+        actions.push({ name: 'cancel', label: '::Cancel', icon: 'ban', color: 'danger' });
+      }
     }
     if (this.invoice.status === 'Posted') {
-      actions.push({ name: 'payment', label: '::MakePayment', icon: 'money-bill', color: 'success' });
-      // Per ERPNext #59367: Return / Debit Note respects Purchase Invoice create permission
       const outstanding = (this.invoice as any).outstandingAmount ?? 0;
       const grandTotal = this.invoice.grandTotal ?? 0;
+      if (!this.invoice.isReturn && outstanding > 0) {
+        actions.push({ name: 'payment', label: '::MakePayment', icon: 'money-bill', color: 'success' });
+      }
+      // Per ERPNext #59367: Return / Debit Note respects Purchase Invoice create permission
       if (!this.invoice.isReturn && canCreatePurchaseInvoice && (outstanding >= 0 || Math.abs(outstanding) < grandTotal)) {
         actions.push({ name: 'return', label: '::CreateDebitNote', icon: 'rotate-left', color: 'warning' });
       }
@@ -193,7 +199,27 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    const id = this.route.snapshot.paramMap.get('id')!;
+    if (this.route.paramMap) {
+      this.routeSub = this.route.paramMap.subscribe(params => {
+        const id = params.get('id');
+        if (id) this.loadInvoice(id);
+      });
+    } else {
+      const id = this.route.snapshot?.paramMap?.get('id');
+      if (id) this.loadInvoice(id);
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.routeSub?.unsubscribe();
+  }
+
+  private loadInvoice(id: string): void {
+    this.paymentSchedule.set([]);
+    this.linkedPayments.set([]);
+    this.matchingData.set([]);
+    this.taxWithholdingEntries.set([]);
+    this.supplierHoldType.set(null);
     this.service.get(id).subscribe((result) => {
       this.invoice = result;
       this.service.getPaymentSchedule(id)
