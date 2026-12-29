@@ -122,7 +122,7 @@ public class PETaxAssetDetailLoyaltyTests
         pe.RecalculateTaxes();
 
         var doc = (IAccountableDocument)pe;
-        // GrandTotal = PaidAmount + TotalTaxes - TotalIncludedTaxes = 10000 + 600 - 0
+        // GrandTotal = PaidAmount + ApplicableTaxes = 10000 + 600
         Assert.Equal(10600m, doc.GrandTotal);
         Assert.Equal(600m, doc.TaxAmount);
     }
@@ -139,7 +139,7 @@ public class PETaxAssetDetailLoyaltyTests
         pe.RecalculateTaxes();
 
         var doc = (IAccountableDocument)pe;
-        // GrandTotal = 10000 + 600 - 600 = 10000 (tax included, so grand total = paid amount)
+        // The tax is inside the paid amount, so grand total = paid amount
         Assert.Equal(10000m, doc.GrandTotal);
     }
 

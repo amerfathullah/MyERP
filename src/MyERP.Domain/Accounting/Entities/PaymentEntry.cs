@@ -395,7 +395,8 @@ public class PaymentEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
     // IAccountableDocument
     string IAccountableDocument.DocumentType => "PaymentEntry";
     decimal IAccountableDocument.NetTotal => PaidAmount;
-    decimal IAccountableDocument.GrandTotal => PaidAmount + TotalTaxes - TotalIncludedTaxes;
+    // What moves through the bank: a charge outside the paid amount is added to it or deducted from it.
+    decimal IAccountableDocument.GrandTotal => PaidAmount + ApplicableTaxes;
     decimal IAccountableDocument.TaxAmount => TotalTaxes;
     Guid? IAccountableDocument.CustomerId => PartyType == "Customer" ? PartyId : null;
     Guid? IAccountableDocument.SupplierId => PartyType == "Supplier" ? PartyId : null;
