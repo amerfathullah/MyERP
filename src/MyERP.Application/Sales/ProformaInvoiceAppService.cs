@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
+using System.Net.Mail;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using MyERP.Core;
 using MyERP.Core.DomainServices;
+using MyERP.Core.Entities;
 using MyERP.Permissions;
 using MyERP.Sales;
 using MyERP.Sales.Entities;
@@ -244,12 +247,119 @@ public class ProformaInvoiceAppService : ApplicationService, IProformaInvoiceApp
         var proforma = await _repository.GetAsync(id);
         var customer = await _customerRepository.FindAsync(proforma.CustomerId);
         var so = await _salesOrderRepository.FindAsync(proforma.SalesOrderId);
+        var template = await FindEmailTemplateAsync();
+        var vars = GetEmailVariables(proforma, customer?.Name, so?.OrderNumber);
 
+        var (subject, message) = EmailTemplate.GetSubjectAndMessage(
+            template,
+            vars,
+            $"Proforma Invoice {proforma.ProformaNumber}",
+            $"Please find attached the proforma invoice {proforma.ProformaNumber}.");
+
+        return new ProformaEmailContentDto
+        {
+            Subject = subject,
+            Message = message,
+        };
+    }
+
+    /// <summary>
+    /// Emails the proforma with its PDF attached, as one message to all recipients.
+    /// It is marked as emailed only when the mail went out.
+    /// </summary>
+    [Authorize(MyERPPermissions.SalesInvoices.Edit)]
+    public async Task SendEmailAsync(Guid id, SendProformaEmailDto input)
+    {
+        var proforma = await _repository.GetAsync(id);
+        proforma.EnsureCanBeEmailed();
+
+        var recipients = input.Recipients.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (recipients.Length == 0)
+            throw new BusinessException(MyERPDomainErrorCodes.RecipientEmailRequired)
+                .WithData("reason", "Recipient email address is required");
+        var invalid = recipients.Where(r => !MailAddress.TryCreate(r, out _)).ToList();
+        if (invalid.Count > 0)
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Not a valid email address: {string.Join(", ", invalid)}");
+
+        var customer = await _customerRepository.GetAsync(proforma.CustomerId);
+        var so = await _salesOrderRepository.FindAsync(proforma.SalesOrderId);
+        var company = await LazyServiceProvider.LazyGetRequiredService<IRepository<Company, Guid>>()
+            .GetAsync(proforma.CompanyId);
+
+        var content = await GetEmailContentAsync(id);
+        var subject = !string.IsNullOrWhiteSpace(input.Subject) ? input.Subject : content.Subject;
+        var body = await BuildEmailBodyAsync(proforma, customer.Name, so?.OrderNumber, input.Message, content.Message);
+
+        var pdf = await LazyServiceProvider.LazyGetRequiredService<IDocumentPdfService>()
+            .GenerateProformaInvoicePdfAsync(BuildPdfData(proforma, company, customer, so?.OrderNumber));
+
+        var recipientList = string.Join(", ", recipients);
+        var emailService = LazyServiceProvider.LazyGetRequiredService<DocumentEmailService>();
+        if (!await emailService.SendCustomEmailAsync(recipientList, subject, body, pdf, $"{proforma.ProformaNumber}.pdf"))
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"The email to {recipientList} could not be sent. Check the email settings.");
+
+        proforma.MarkEmailed(string.Join(",", recipients));
+        await _repository.UpdateAsync(proforma);
+    }
+
+    /// <summary>
+    /// The dialog sends back the template text it was filled with. Unchanged template text keeps its HTML,
+    /// with the document's values encoded; anything the user typed is plain text and gets encoded.
+    /// </summary>
+    private async Task<string> BuildEmailBodyAsync(
+        ProformaInvoice proforma, string customerName, string? salesOrderNumber, string? typedMessage, string defaultMessage)
+    {
+        var isDefault = string.IsNullOrWhiteSpace(typedMessage)
+            || NormalizeNewLines(typedMessage) == NormalizeNewLines(defaultMessage);
+        var template = isDefault ? await FindEmailTemplateAsync() : null;
+        if (template != null)
+        {
+            var encoded = GetEmailVariables(proforma, customerName, salesOrderNumber)
+                .ToDictionary(v => v.Key, v => WebUtility.HtmlEncode(v.Value));
+            return template.RenderBody(encoded);
+        }
+
+        var text = NormalizeNewLines(isDefault ? defaultMessage : typedMessage!);
+        return $"<p>{WebUtility.HtmlEncode(text).Replace("\n", "<br>")}</p>";
+    }
+
+    private static string NormalizeNewLines(string text) => text.Trim().Replace("\r\n", "\n");
+
+    private static ProformaInvoicePdfData BuildPdfData(
+        ProformaInvoice proforma, Company company, Customer customer, string? salesOrderNumber)
+        => new()
+        {
+            CompanyName = company.Name,
+            CompanyAddress = company.Address,
+            ProformaNumber = proforma.ProformaNumber,
+            ProformaDate = proforma.ProformaDate,
+            SalesOrderNumber = salesOrderNumber,
+            CustomerName = customer.Name,
+            CustomerAddress = customer.Address,
+            Currency = proforma.CurrencyCode ?? company.CurrencyCode,
+            HideItemQty = proforma.HideItemQty,
+            NetTotal = proforma.Items.Sum(i => i.Amount),
+            GrandTotal = proforma.GrandTotal,
+            Items = proforma.Items.Select(i => new ProformaInvoicePdfLineItem
+            {
+                ItemName = string.IsNullOrWhiteSpace(i.ItemName) ? i.ItemCode : i.ItemName,
+                Description = i.Description,
+                Quantity = i.Quantity,
+                Uom = i.Uom,
+                Rate = i.Rate,
+                Amount = i.Amount,
+            }).ToList(),
+        };
+
+    private async Task<EmailTemplate?> FindEmailTemplateAsync()
+    {
         var templateSetting = await _settingProvider.GetOrNullAsync(MyERPSettings.Selling.ProformaEmailTemplate);
-        Core.Entities.EmailTemplate? template = null;
+        EmailTemplate? template = null;
         if (!string.IsNullOrWhiteSpace(templateSetting))
         {
-            var templateRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.EmailTemplate, Guid>>();
+            var templateRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<EmailTemplate, Guid>>();
             if (Guid.TryParse(templateSetting, out var templateId))
             {
                 template = await templateRepo.FindAsync(templateId);
@@ -261,9 +371,15 @@ public class ProformaInvoiceAppService : ApplicationService, IProformaInvoiceApp
             }
         }
 
-        var customerName = customer?.Name ?? string.Empty;
-        var soNumber = so?.OrderNumber ?? string.Empty;
-        var vars = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        return template;
+    }
+
+    private static Dictionary<string, string> GetEmailVariables(
+        ProformaInvoice proforma, string? customer, string? salesOrderNumber)
+    {
+        var customerName = customer ?? string.Empty;
+        var soNumber = salesOrderNumber ?? string.Empty;
+        return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["doc.name"] = proforma.ProformaNumber,
             ["name"] = proforma.ProformaNumber,
@@ -278,32 +394,6 @@ public class ProformaInvoiceAppService : ApplicationService, IProformaInvoiceApp
             ["doc.grand_total"] = proforma.GrandTotal.ToString("F2"),
             ["grand_total"] = proforma.GrandTotal.ToString("F2"),
         };
-
-        var (subject, message) = Core.Entities.EmailTemplate.GetSubjectAndMessage(
-            template,
-            vars,
-            $"Proforma Invoice {proforma.ProformaNumber}",
-            $"Please find attached the proforma invoice {proforma.ProformaNumber}.");
-
-        return new ProformaEmailContentDto
-        {
-            Subject = subject,
-            Message = message,
-        };
-    }
-
-    [Authorize(MyERPPermissions.SalesInvoices.Edit)]
-    public async Task SendEmailAsync(Guid id, SendProformaEmailDto input)
-    {
-        var proforma = await _repository.GetAsync(id);
-        var content = await GetEmailContentAsync(id);
-        var subject = !string.IsNullOrWhiteSpace(input.Subject) ? input.Subject : content.Subject;
-        var message = !string.IsNullOrWhiteSpace(input.Message) ? input.Message : content.Message;
-
-        proforma.MarkEmailed(input.Recipients);
-        await _repository.UpdateAsync(proforma);
-        // Note: actual email sending would be done via ABP email module with subject & message
-        // This records the intent + timestamps
     }
 
     private async Task<ProformaInvoiceDto> MapToDtoAsync(ProformaInvoice entity)

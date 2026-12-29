@@ -156,14 +156,19 @@ public class ProformaInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant
     }
 
     /// <summary>
-    /// Records that the proforma was emailed to recipients.
     /// Per ERPNext PR #58933 / commit e2b2940452: only issued proforma invoices can be emailed.
     /// </summary>
-    public void MarkEmailed(string recipients)
+    public void EnsureCanBeEmailed()
     {
         if (Status != ProformaInvoiceStatus.Issued)
             throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                 .WithData("detail", "Only an issued Proforma Invoice can be emailed.");
+    }
+
+    /// <summary>Records that the proforma was emailed to recipients.</summary>
+    public void MarkEmailed(string recipients)
+    {
+        EnsureCanBeEmailed();
 
         SentOn = DateTime.UtcNow;
         EmailedTo = recipients;

@@ -31,6 +31,9 @@ public interface IDocumentPdfService
     /// <summary>Generate PDF bytes for a Sales Order.</summary>
     Task<byte[]> GenerateSalesOrderPdfAsync(SalesOrderPdfData data);
 
+    /// <summary>Generate PDF bytes for a Proforma Invoice.</summary>
+    Task<byte[]> GenerateProformaInvoicePdfAsync(ProformaInvoicePdfData data);
+
     /// <summary>Generate PDF from any document using a named template.</summary>
     Task<byte[]> GenerateFromTemplateAsync(string templateName, Dictionary<string, object> data);
 }
@@ -353,6 +356,62 @@ public class DocumentPdfService : IDocumentPdfService, ITransientDependency
         return Task.FromResult(bytes);
     }
 
+    /// <summary>
+    /// Follows ERPNext's "Proforma Invoice" print format: each line shows the proforma's own amount,
+    /// and qty and rate are left out when HideItemQty is set.
+    /// </summary>
+    public Task<byte[]> GenerateProformaInvoicePdfAsync(ProformaInvoicePdfData d)
+    {
+        var bytes = Document.Create(container =>
+        {
+            container.Page(page =>
+            {
+                ConfigurePage(page);
+
+                page.Header().Row(row =>
+                {
+                    row.RelativeItem().Column(col =>
+                    {
+                        col.Item().Text(d.CompanyName).FontSize(16).Bold().FontColor(AccentColor);
+                        if (!string.IsNullOrEmpty(d.CompanyAddress)) col.Item().Text(d.CompanyAddress).FontSize(8).FontColor(MutedColor);
+                    });
+                    row.RelativeItem().Column(col =>
+                    {
+                        col.Item().AlignRight().Text("PROFORMA INVOICE").FontSize(14).Bold();
+                        col.Item().AlignRight().Text(d.ProformaNumber).FontSize(11).SemiBold();
+                        col.Item().AlignRight().Text($"Date: {d.ProformaDate:dd/MM/yyyy}").FontSize(9);
+                        if (!string.IsNullOrEmpty(d.SalesOrderNumber)) col.Item().AlignRight().Text($"Sales Order: {d.SalesOrderNumber}").FontSize(9);
+                    });
+                });
+
+                page.Content().Column(col =>
+                {
+                    col.Spacing(12);
+
+                    col.Item().PaddingTop(8).Column(party =>
+                    {
+                        party.Item().Text("BILL TO").FontSize(8).FontColor(MutedColor);
+                        party.Item().Text(d.CustomerName).Bold();
+                        if (!string.IsNullOrEmpty(d.CustomerAddress)) party.Item().Text(d.CustomerAddress).FontSize(9);
+                    });
+
+                    col.Item().Element(c => ComposeProformaItemsTable(c, d));
+
+                    col.Item().AlignRight().Width(220).Column(totals =>
+                    {
+                        AddTotalRow(totals, "Net Total", d.Currency, d.NetTotal);
+                        if (d.TaxesAndCharges != 0) AddTotalRow(totals, "Taxes and Charges", d.Currency, d.TaxesAndCharges);
+                        AddGrandTotalRow(totals, d.Currency, d.GrandTotal);
+                    });
+                });
+
+                ComposeFooter(page);
+            });
+        }).GeneratePdf();
+
+        return Task.FromResult(bytes);
+    }
+
     public Task<byte[]> GenerateFromTemplateAsync(string templateName, Dictionary<string, object> data)
     {
         var bytes = Document.Create(container =>
@@ -425,6 +484,54 @@ public class DocumentPdfService : IDocumentPdfService, ITransientDependency
                 BodyCell(table, item.Description);
                 BodyCell(table, item.Quantity.ToString("N2"), HorizontalAlignment.Right);
                 BodyCell(table, item.Rate.ToString("N2"), HorizontalAlignment.Right);
+                BodyCell(table, item.Amount.ToString("N2"), HorizontalAlignment.Right);
+            }
+        });
+    }
+
+    private static void ComposeProformaItemsTable(IContainer container, ProformaInvoicePdfData d)
+    {
+        container.Table(table =>
+        {
+            table.ColumnsDefinition(c =>
+            {
+                c.ConstantColumn(30);
+                c.RelativeColumn(4);
+                if (!d.HideItemQty)
+                {
+                    c.RelativeColumn(1.2f);
+                    c.RelativeColumn(1.2f);
+                }
+                c.RelativeColumn(1.2f);
+            });
+
+            table.Header(h =>
+            {
+                HeaderCell(h, "#");
+                HeaderCell(h, "Item");
+                if (!d.HideItemQty)
+                {
+                    HeaderCell(h, "Qty", HorizontalAlignment.Right);
+                    HeaderCell(h, "Rate", HorizontalAlignment.Right);
+                }
+                HeaderCell(h, "Amount", HorizontalAlignment.Right);
+            });
+
+            for (int i = 0; i < d.Items.Count; i++)
+            {
+                var item = d.Items[i];
+                BodyCell(table, (i + 1).ToString(), HorizontalAlignment.Center);
+                table.Cell().Border(1).BorderColor(BorderColor).Padding(4).Column(col =>
+                {
+                    col.Item().Text(item.ItemName).FontSize(9);
+                    if (!string.IsNullOrWhiteSpace(item.Description) && item.Description != item.ItemName)
+                        col.Item().Text(item.Description).FontSize(8).FontColor(MutedColor);
+                });
+                if (!d.HideItemQty)
+                {
+                    BodyCell(table, $"{item.Quantity:#,##0.####} {item.Uom}".Trim(), HorizontalAlignment.Right);
+                    BodyCell(table, item.Rate.ToString("#,##0.00##"), HorizontalAlignment.Right);
+                }
                 BodyCell(table, item.Amount.ToString("N2"), HorizontalAlignment.Right);
             }
         });
@@ -556,6 +663,34 @@ public class SalesOrderPdfData
     public decimal GrandTotal { get; set; }
     public string? Terms { get; set; }
     public List<PdfLineItem> Items { get; set; } = new();
+}
+
+public class ProformaInvoicePdfData
+{
+    public string CompanyName { get; set; } = "";
+    public string? CompanyAddress { get; set; }
+    public string ProformaNumber { get; set; } = "";
+    public DateTime ProformaDate { get; set; }
+    public string? SalesOrderNumber { get; set; }
+    public string CustomerName { get; set; } = "";
+    public string? CustomerAddress { get; set; }
+    public string Currency { get; set; } = "MYR";
+    public bool HideItemQty { get; set; }
+    public decimal NetTotal { get; set; }
+    public decimal TaxesAndCharges => GrandTotal - NetTotal;
+    public decimal GrandTotal { get; set; }
+    public List<ProformaInvoicePdfLineItem> Items { get; set; } = new();
+}
+
+public class ProformaInvoicePdfLineItem
+{
+    public string ItemName { get; set; } = "";
+    public string? Description { get; set; }
+    public decimal Quantity { get; set; }
+    public string? Uom { get; set; }
+    public decimal Rate { get; set; }
+    /// <summary>Stored amount. On Amount basis the rounded rate x qty can differ from it.</summary>
+    public decimal Amount { get; set; }
 }
 
 public class PdfLineItem

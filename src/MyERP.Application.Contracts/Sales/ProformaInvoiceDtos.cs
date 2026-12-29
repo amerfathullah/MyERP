@@ -71,7 +71,9 @@ public class CreateProformaInvoiceItemDto
 
 public class SendProformaEmailDto
 {
+    /// <summary>Comma-separated email addresses.</summary>
     [Required]
+    [StringLength(1000)]
     public string Recipients { get; set; } = null!;
     public string? Subject { get; set; }
     public string? Message { get; set; }

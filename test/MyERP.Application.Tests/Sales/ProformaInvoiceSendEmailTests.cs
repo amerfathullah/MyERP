@@ -31,8 +31,11 @@ public abstract class ProformaInvoiceSendEmailTests<TStartupModule> : MyERPAppli
             var proformaAppService = GetRequiredService<IProformaInvoiceAppService>();
 
             var company = await companyRepository.InsertAsync(new Company(Guid.NewGuid(), "Proforma Email Test Co"), autoSave: true);
+            var customer = await GetRequiredService<IRepository<Customer, Guid>>()
+                .InsertAsync(new Customer(Guid.NewGuid(), company.Id, "Acme Corp"), autoSave: true);
+            QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community; // the host sets this at startup
 
-            var proforma = new ProformaInvoice(Guid.NewGuid(), company.Id, Guid.NewGuid(), Guid.NewGuid(), DateTime.UtcNow.Date)
+            var proforma = new ProformaInvoice(Guid.NewGuid(), company.Id, Guid.NewGuid(), customer.Id, DateTime.UtcNow.Date)
             {
                 ProformaNumber = "PFI-TEST-001",
             };
