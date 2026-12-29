@@ -2724,6 +2724,9 @@ export interface SalesInvoiceItemDto {
   serviceStopDate?: string | null;
   isFixedAsset?: boolean;
   assetId?: string | null;
+  assetDisplayName?: string | null;
+  assetGrossValue?: number | null;
+  assetValueAfterDepreciation?: number | null;
   productBundleId?: string | null;
   classificationCode?: string | null;
   purchaseInvoiceItemId?: string | null;

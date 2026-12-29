@@ -805,6 +805,8 @@ export interface GetAssetListDto extends PagedAndSortedResultRequestDto {
   filter?: string | null;
   companyId?: string | null;
   assetCategoryId?: string | null;
+  itemId?: string | null;
+  onlySellable?: boolean;
   fromDate?: string | null;
   toDate?: string | null;
 }

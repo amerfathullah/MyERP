@@ -30653,8 +30653,14 @@ namespace MyERP.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<decimal?>("AssetGrossValue")
+                        .HasColumnType("decimal(18,4)");
+
                     b.Property<Guid?>("AssetId")
                         .HasColumnType("uuid");
+
+                    b.Property<decimal?>("AssetValueAfterDepreciation")
+                        .HasColumnType("decimal(18,4)");
 
                     b.Property<string>("ClassificationCode")
                         .HasMaxLength(10)

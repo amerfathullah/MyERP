@@ -18,8 +18,26 @@
         <tr [formGroup]="row">
           <td>
             <app-item-picker formControlName="itemId" [companyId]="companyId || null"
-              (itemSelected)="onItemSelected($index, $event)"></app-item-picker>
-            @if (showStockAvailability && row.get('itemId')?.value) {
+              (itemSelected)="onItemSelected($index, $event)"
+              (itemLoaded)="onItemLoaded(row, $event)"></app-item-picker>
+            @if (showAssetPicker && row.get('isFixedAsset')?.value) {
+              <div class="mt-1">
+                @if (assetReadOnly) {
+                  @if (row.get('assetDisplayName')?.value) {
+                    <small class="text-muted"><i class="fa fa-building me-1"></i>{{ '::Asset' | abpLocalization }}: {{ row.get('assetDisplayName')?.value }}</small>
+                  }
+                } @else {
+                  <app-link-picker formControlName="assetId"
+                    [searchFn]="assetSearchFn(row.get('itemId')?.value)" [getByIdFn]="getAssetFn" [displayFn]="displayAsset"
+                    [placeholder]="'::SearchAssetByNumberOrName' | abpLocalization"
+                    [invalid]="!!row.get('assetId')?.invalid && !!row.get('assetId')?.touched"></app-link-picker>
+                  @if (row.get('assetId')?.invalid && row.get('assetId')?.touched) {
+                    <small class="text-danger">{{ '::AssetRequiredForFixedAssetItem' | abpLocalization }}</small>
+                  }
+                }
+              </div>
+            }
+            @if (showStockAvailability && row.get('itemId')?.value && !row.get('isFixedAsset')?.value) {
               @let stock = getStockForItem(row.get('itemId')!.value);
               @if (stock) {
                 <div class="mt-1">

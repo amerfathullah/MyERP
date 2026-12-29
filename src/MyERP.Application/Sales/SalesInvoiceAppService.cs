@@ -145,9 +145,24 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
             }
         }
 
+        await FillAssetNamesAsync(dto);
         await AttachSalesTeamAsync(dto);
 
         return dto;
+    }
+
+    private async Task FillAssetNamesAsync(SalesInvoiceDto dto)
+    {
+        var assetIds = dto.Items.Where(i => i.AssetId.HasValue).Select(i => i.AssetId!.Value).Distinct().ToList();
+        if (assetIds.Count == 0)
+            return;
+
+        var assets = await LazyServiceProvider.LazyGetRequiredService<IRepository<Asset, Guid>>().GetQueryableAsync();
+        var names = (await AsyncExecuter.ToListAsync(assets
+                .Where(a => assetIds.Contains(a.Id)).Select(a => new { a.Id, a.AssetNumber, a.AssetName })))
+            .ToDictionary(a => a.Id, a => $"{a.AssetNumber}: {a.AssetName}");
+        foreach (var item in dto.Items.Where(i => i.AssetId.HasValue))
+            item.AssetDisplayName = names.GetValueOrDefault(item.AssetId!.Value);
     }
 
     /// <summary>
@@ -639,6 +654,9 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
                     .WithData("accountName", groupDeferred.AccountName);
             }
         }
+
+        foreach (var row in input.Items.Where(i => i.AssetId.HasValue))
+            row.IsFixedAsset = true;
 
         var assetIds = input.Items
             .Where(i => i.IsFixedAsset && i.AssetId.HasValue)
@@ -1447,50 +1465,9 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
             }
         }
 
-        // Per ERPNext PR #63881 (commit be69fdba29): reject duplicate assets on non-return sales invoices
-        invoice.ValidateFixedAssets();
-
-        // Fixed asset sales validation: item/company/status (commit af2b95e50e) and quantity aggregated by AssetId (PR #51363)
-        var fixedAssetItems = invoice.Items.Where(i => i.IsFixedAsset && i.AssetId.HasValue).ToList();
-        if (fixedAssetItems.Any())
-        {
-            var assetRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Assets.Entities.Asset, Guid>>();
-            var assetCache = new Dictionary<Guid, Assets.Entities.Asset?>();
-            for (var idx = 0; idx < invoice.Items.Count; idx++)
-            {
-                var row = invoice.Items[idx];
-                if (!row.IsFixedAsset || !row.AssetId.HasValue)
-                    continue;
-
-                if (!assetCache.TryGetValue(row.AssetId.Value, out var asset))
-                {
-                    asset = await assetRepo.FindAsync(row.AssetId.Value);
-                    assetCache[row.AssetId.Value] = asset;
-                }
-
-                if (asset != null)
-                {
-                    SalesInvoiceManager.ValidateFixedAssetSale(
-                        invoice.UpdateStock,
-                        invoice.IsReturn,
-                        invoice.CompanyId,
-                        row.ItemId,
-                        idx + 1,
-                        asset);
-                }
-            }
-
-            foreach (var group in fixedAssetItems.GroupBy(i => i.AssetId!.Value))
-            {
-                var totalSaleQty = group.Sum(i => i.Quantity);
-                assetCache.TryGetValue(group.Key, out var asset);
-                if (asset != null && totalSaleQty > asset.AssetQuantity)
-                {
-                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                        .WithData("detail", $"Sell quantity cannot exceed the asset quantity. Asset {asset.AssetName} has only {asset.AssetQuantity} item(s).");
-                }
-            }
-        }
+        // Fixed asset rows: duplicates (PR #63881), item/company/status (commit af2b95e50e), quantity (PR #51363)
+        var invoiceAssets = LazyServiceProvider.LazyGetRequiredService<SalesInvoiceAssetService>();
+        await invoiceAssets.ValidateForSubmitAsync(invoice);
 
         // Credit limit validation (enforced at SI submit per ERPNext rules, skip for returns)
         if (!invoice.IsReturn)
@@ -2156,20 +2133,8 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
         // Per ERPNext PR #60607: recalculate settled return status for sibling DNs sharing SO rows
         await RecalculateSettledReturnsForInvoiceAsync(invoice);
 
-        // Update linked Fixed Assets: mark asset as Sold (ERPNext PR #47326 / commit 05afad78fc)
-        if (fixedAssetItems.Any())
-        {
-            var assetRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Assets.Entities.Asset, Guid>>();
-            foreach (var item in fixedAssetItems)
-            {
-                var asset = await assetRepo.FindAsync(item.AssetId!.Value);
-                if (asset != null && asset.Status != AssetStatus.Sold)
-                {
-                    asset.Sell(invoice.IssueDate, item.LineTotal);
-                    await assetRepo.UpdateAsync(asset, autoSave: true);
-                }
-            }
-        }
+        // Book depreciation up to the sale and mark the assets sold, or take them back for a return
+        await invoiceAssets.ApplyOnSubmitAsync(invoice);
 
         await _repository.UpdateAsync(invoice, autoSave: true);
 
@@ -2428,6 +2393,9 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
         var deferredAccounting = LazyServiceProvider.LazyGetRequiredService<Accounting.DomainServices.DeferredAccountingService>();
         await deferredAccounting.ValidateReturnCancellationAsync(invoice);
 
+        var invoiceAssets = LazyServiceProvider.LazyGetRequiredService<SalesInvoiceAssetService>();
+        await invoiceAssets.ValidateForCancelAsync(invoice);
+
         invoice.Cancel();
 
         if (invoice.IsEInvoiceOnly)
@@ -2603,21 +2571,8 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
         // Per ERPNext PR #60607: recalculate settled return status for sibling DNs sharing SO rows
         await RecalculateSettledReturnsForInvoiceAsync(invoice);
 
-        // Restore linked Fixed Assets when Sales Invoice is cancelled (ERPNext PR #47326 / commit 05afad78fc)
-        var fixedAssetItemsOnCancel = invoice.Items.Where(i => i.IsFixedAsset && i.AssetId.HasValue).ToList();
-        if (fixedAssetItemsOnCancel.Any())
-        {
-            var assetRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Assets.Entities.Asset, Guid>>();
-            foreach (var item in fixedAssetItemsOnCancel)
-            {
-                var asset = await assetRepo.FindAsync(item.AssetId!.Value);
-                if (asset != null && asset.Status == AssetStatus.Sold)
-                {
-                    asset.Unsell();
-                    await assetRepo.UpdateAsync(asset, autoSave: true);
-                }
-            }
-        }
+        // Give sold assets back, or sell them again when a return is cancelled
+        await invoiceAssets.ApplyOnCancelAsync(invoice);
 
         await _repository.UpdateAsync(invoice, autoSave: true);
 
@@ -2834,6 +2789,8 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
             added.BatchId = item.BatchId;
             added.TaxCategoryId = item.TaxCategoryId;
             added.ClassificationCode = item.ClassificationCode;
+            added.IsFixedAsset = item.IsFixedAsset;
+            added.AssetId = item.AssetId;
             if (item.EnableDeferredRevenue)
             {
                 added.EnableDeferredRevenue = true;

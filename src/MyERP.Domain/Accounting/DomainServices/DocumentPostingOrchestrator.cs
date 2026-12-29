@@ -99,7 +99,8 @@ public class DocumentPostingOrchestrator : DomainService
         string accountCurrency = "MYR",
         decimal exchangeRate = 1m,
         IReadOnlyList<DeferredCarveOutLine>? deferredCarveOuts = null,
-        LoyaltyRedemptionGlSpec? loyaltyRedemption = null)
+        LoyaltyRedemptionGlSpec? loyaltyRedemption = null,
+        IReadOnlyList<AssetDisposalGlSpec>? assetDisposals = null)
     {
         await ValidatePostingPeriodAsync(invoice.CompanyId, invoice.PostingDate, invoice.DocumentType);
 
@@ -109,7 +110,7 @@ public class DocumentPostingOrchestrator : DomainService
         if (hasLoyaltyRedemption)
         {
             journal = await _ruleEngine.BuildDocumentJournalAsync(
-                invoice, warehouseStockAccountOverride: null, warehouseStockSplit: null, deferredCarveOuts, receivableAccountId);
+                invoice, warehouseStockAccountOverride: null, warehouseStockSplit: null, deferredCarveOuts, receivableAccountId, assetDisposals: assetDisposals);
 
             var fx = exchangeRate > 0m ? exchangeRate : 1m;
             var isMultiCurrency = fx != 1m;
@@ -157,7 +158,7 @@ public class DocumentPostingOrchestrator : DomainService
         else
         {
             journal = await _ruleEngine.PostDocumentAsync(
-                invoice, warehouseStockAccountOverride: null, warehouseStockSplit: null, deferredCarveOuts, receivableAccountId);
+                invoice, warehouseStockAccountOverride: null, warehouseStockSplit: null, deferredCarveOuts, receivableAccountId, assetDisposals: assetDisposals);
         }
 
         // Step 2: Validate mandatory accounting dimensions on GL lines
@@ -1201,7 +1202,9 @@ public class DocumentPostingOrchestrator : DomainService
     /// for the ReferenceType-based lookup to find. No-op if the JE isn't Posted (already
     /// reversed, or never existed).
     /// </summary>
-    public async Task ReverseGlForJournalEntryAsync(Guid journalEntryId)
+    /// <param name="journalEntryId">The Journal Entry to reverse.</param>
+    /// <param name="postingDate">Date of the reversal. Defaults to the date of the entry itself.</param>
+    public async Task ReverseGlForJournalEntryAsync(Guid journalEntryId, DateTime? postingDate = null)
     {
         var query = await GetJournalQueryWithLinesAsync();
         var original = query.FirstOrDefault(j => j.Id == journalEntryId);
@@ -1228,13 +1231,24 @@ public class DocumentPostingOrchestrator : DomainService
             return;
         }
 
-        await ReverseJournalEntryAsync(original);
+        await ReverseJournalEntryAsync(original, postingDate);
     }
 
-    private async Task ReverseJournalEntryAsync(JournalEntry original)
+    private async Task ReverseJournalEntryAsync(JournalEntry original, DateTime? postingDate = null)
     {
+        var fiscalYearId = original.FiscalYearId;
+        if (postingDate.HasValue && postingDate.Value.Date != original.PostingDate.Date)
+        {
+            var day = postingDate.Value.Date;
+            var nextDay = day.AddDays(1);
+            var fiscalYear = await _fiscalYearRepository.FindAsync(fy =>
+                fy.CompanyId == original.CompanyId && !fy.IsClosed && fy.StartDate < nextDay && fy.EndDate >= day);
+            fiscalYearId = fiscalYear?.Id
+                ?? throw new BusinessException(MyERPDomainErrorCodes.FiscalYearClosed).WithData("date", day);
+        }
+
         var reversal = new JournalEntry(
-            CreateGuid(), original.CompanyId, original.FiscalYearId, original.PostingDate, original.TenantId)
+            CreateGuid(), original.CompanyId, fiscalYearId, postingDate ?? original.PostingDate, original.TenantId)
         {
             ReferenceType = original.ReferenceType,
             ReferenceId = original.ReferenceId,

@@ -102,6 +102,14 @@ public class AssetAppService : ApplicationService, IAssetAppService
             query = query.Where(a => a.CompanyId == input.CompanyId.Value);
         if (input.AssetCategoryId.HasValue)
             query = query.Where(a => a.AssetCategoryId == input.AssetCategoryId.Value);
+        if (input.ItemId.HasValue)
+            query = query.Where(a => a.ItemId == input.ItemId.Value);
+        if (input.OnlySellable)
+        {
+            query = query.Where(a => a.Status == AssetStatus.Submitted
+                || a.Status == AssetStatus.PartiallyDepreciated
+                || a.Status == AssetStatus.FullyDepreciated);
+        }
         if (input.FromDate.HasValue)
         {
             var fromDate = DateRangeHelper.StartOfDay(input.FromDate.Value);
@@ -114,10 +122,10 @@ public class AssetAppService : ApplicationService, IAssetAppService
         }
         if (!string.IsNullOrWhiteSpace(input.Filter))
         {
-            var filter = input.Filter;
+            var filter = input.Filter.Trim().ToLower();
             query = query.Where(a =>
-                a.AssetName.Contains(filter) ||
-                a.AssetNumber.Contains(filter));
+                a.AssetName.ToLower().Contains(filter) ||
+                a.AssetNumber.ToLower().Contains(filter));
         }
 
         var totalCount = await AsyncExecuter.CountAsync(query);

@@ -164,6 +164,9 @@ public class GetAssetListDto : PagedAndSortedResultRequestDto
     public string? Filter { get; set; }
     public Guid? CompanyId { get; set; }
     public Guid? AssetCategoryId { get; set; }
+    public Guid? ItemId { get; set; }
+    /// <summary>Only assets that can be picked on a Sales Invoice: submitted and not yet disposed of.</summary>
+    public bool OnlySellable { get; set; }
     public DateTime? FromDate { get; set; }
     public DateTime? ToDate { get; set; }
 }

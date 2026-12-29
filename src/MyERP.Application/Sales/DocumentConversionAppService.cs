@@ -1614,7 +1614,11 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
         {
             foreach (var item in retSi.Items)
             {
-                var origItem = original.Items.FirstOrDefault(i =>
+                // Two assets of the same item are told apart by the asset itself.
+                var assetItem = item.AssetId.HasValue
+                    ? original.Items.FirstOrDefault(i => i.AssetId == item.AssetId)
+                    : null;
+                var origItem = assetItem ?? original.Items.FirstOrDefault(i =>
                     (item.SalesOrderItemId.HasValue && i.SalesOrderItemId == item.SalesOrderItemId) ||
                     (item.DeliveryNoteItemId.HasValue && i.DeliveryNoteItemId == item.DeliveryNoteItemId) ||
                     i.ItemId == item.ItemId);
@@ -1707,6 +1711,8 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
             addedItem.SerialNoId = origItem.SerialNoId;
             addedItem.TaxCategoryId = origItem.TaxCategoryId;
             addedItem.ClassificationCode = origItem.ClassificationCode;
+            addedItem.IsFixedAsset = origItem.IsFixedAsset;
+            addedItem.AssetId = origItem.AssetId;
 
             // Per ERPNext make_sales_return: the credit note row keeps the original row's deferred
             // revenue setup — that is what lets it reverse the deferred account while the original

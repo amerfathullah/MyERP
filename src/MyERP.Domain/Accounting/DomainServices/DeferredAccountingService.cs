@@ -103,8 +103,10 @@ public class DeferredAccountingService : DomainService
     /// </summary>
     public async Task<List<DeferredCarveOutLine>> ResolveRevenueCarveOutsAsync(SalesInvoice invoice)
     {
+        // A fixed asset row posts as a disposal, whatever its deferred revenue setup says.
         var rows = invoice.Items
-            .Where(i => i.EnableDeferredRevenue && i.DeferredRevenueAccountId.HasValue)
+            .Where(i => i.EnableDeferredRevenue && i.DeferredRevenueAccountId.HasValue
+                && !(i.IsFixedAsset && i.AssetId.HasValue))
             .ToList();
         if (rows.Count == 0) return new List<DeferredCarveOutLine>();
 

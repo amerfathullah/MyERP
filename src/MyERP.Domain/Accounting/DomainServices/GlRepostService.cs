@@ -7,6 +7,7 @@ using MyERP.Core;
 using MyERP.Core.Entities;
 using MyERP.Inventory.Entities;
 using MyERP.Purchasing.Entities;
+using MyERP.Sales.DomainServices;
 using MyERP.Sales.Entities;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Domain.Services;
@@ -213,6 +214,14 @@ public class GlRepostService : DomainService
         // row reverses it only while the original row's recognition has not started).
         var deferredCarveOuts = await DeferredAccounting.ResolveRevenueCarveOutsAsync(invoice);
         var loyaltyRedemption = await ResolveLoyaltyRedemptionGlSpecAsync(invoice, company);
+        // Fixed asset rows are disposals, not income.
+        List<AssetDisposalGlSpec>? assetDisposals = null;
+        if (SalesInvoiceAssetService.HasAssetRows(invoice))
+        {
+            var invoiceAssets = LazyServiceProvider?.LazyGetRequiredService<SalesInvoiceAssetService>();
+            if (invoiceAssets != null)
+                assetDisposals = await invoiceAssets.BuildGlSpecsAsync(invoice);
+        }
 
         var journal = await _postingOrchestrator.PostSalesInvoiceAsync(
             invoice,
@@ -221,7 +230,8 @@ public class GlRepostService : DomainService
             accountCurrency: invoice.CurrencyCode,
             exchangeRate: invoice.ExchangeRate,
             deferredCarveOuts: deferredCarveOuts,
-            loyaltyRedemption: loyaltyRedemption);
+            loyaltyRedemption: loyaltyRedemption,
+            assetDisposals: assetDisposals);
 
         var reconciliation = await _commonPartyService.ReconcileAsync(new CommonPartyReconciliationContext
         {

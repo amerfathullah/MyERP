@@ -88,6 +88,15 @@ public class SalesInvoiceItem : CreationAuditedEntity<Guid>
     /// <summary>Linked fixed asset ID for asset disposal/sale.</summary>
     public Guid? AssetId { get; set; }
 
+    /// <summary>
+    /// Gross value of the asset when the invoice was submitted, in company currency. Stored so that posting
+    /// and later reposts are not affected by changes to the asset (ERPNext asset_gross_value).
+    /// </summary>
+    public decimal? AssetGrossValue { get; set; }
+
+    /// <summary>Book value of the asset on the day of sale (ERPNext asset_value_after_depreciation).</summary>
+    public decimal? AssetValueAfterDepreciation { get; set; }
+
     /// <summary>LHDN MyInvois line classification code (001-045; defaults from Item master).</summary>
     public string? ClassificationCode { get; set; }
 

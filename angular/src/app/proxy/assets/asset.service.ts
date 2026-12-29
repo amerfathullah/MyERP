@@ -78,7 +78,7 @@ export class AssetService {
       method: 'GET',
       headers: { Accept: 'application/json' },
       url: '/api/app/asset',
-      params: { status: input.status, filter: input.filter, companyId: input.companyId, assetCategoryId: input.assetCategoryId, fromDate: input.fromDate, toDate: input.toDate, sorting: input.sorting, skipCount: input.skipCount, maxResultCount: input.maxResultCount },
+      params: { status: input.status, filter: input.filter, companyId: input.companyId, assetCategoryId: input.assetCategoryId, itemId: input.itemId, onlySellable: input.onlySellable, fromDate: input.fromDate, toDate: input.toDate, sorting: input.sorting, skipCount: input.skipCount, maxResultCount: input.maxResultCount },
     },
       { apiName: this.apiName,...config });
   

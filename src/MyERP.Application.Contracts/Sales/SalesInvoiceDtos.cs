@@ -170,6 +170,11 @@ public class SalesInvoiceItemDto
     public DateTime? ServiceStopDate { get; set; }
     public bool IsFixedAsset { get; set; }
     public Guid? AssetId { get; set; }
+    /// <summary>Number and name of the asset. Only filled when a single invoice is read.</summary>
+    public string? AssetDisplayName { get; set; }
+    /// <summary>Gross and book value the asset had when it was sold. Empty until submitted.</summary>
+    public decimal? AssetGrossValue { get; set; }
+    public decimal? AssetValueAfterDepreciation { get; set; }
     public Guid? ProductBundleId { get; set; }
     public string? ClassificationCode { get; set; }
     public Guid? PurchaseInvoiceItemId { get; set; }

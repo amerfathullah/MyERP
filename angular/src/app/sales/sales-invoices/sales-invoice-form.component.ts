@@ -271,6 +271,10 @@ export class SalesInvoiceFormComponent implements OnInit {
     this.loadTaxTemplates();
     this.form.get('companyId')?.valueChanges.pipe(distinctUntilChanged()).subscribe((companyId) => {
       this.loadWarehouses(companyId);
+      // An asset belongs to one company
+      if (!this.form.get('isReturn')?.value) {
+        this.items.controls.forEach(row => row.patchValue({ assetId: null }));
+      }
       const effectiveCompanyId = companyId || this.companyContext?.currentCompanyId?.() || '';
       if (effectiveCompanyId && effectiveCompanyId !== this.lastTaxTemplateCompanyId) {
         this.loadTaxTemplates();
@@ -360,6 +364,8 @@ export class SalesInvoiceFormComponent implements OnInit {
             ...item,
             salesOrderItemId: null,
             deliveryNoteItemId: null,
+            // The source invoice sold its asset; the copy has to name another one
+            assetId: null,
           }));
           this.recalculate();
         });
@@ -425,6 +431,9 @@ export class SalesInvoiceFormComponent implements OnInit {
       salesOrderItemId: [item?.salesOrderItemId ?? null],
       deliveryNoteItemId: [item?.deliveryNoteItemId ?? null],
       classificationCode: [item?.classificationCode ?? ''],
+      isFixedAsset: [item?.isFixedAsset ?? false],
+      assetId: [item?.assetId ?? null],
+      assetDisplayName: [item?.assetDisplayName ?? ''],
     }));
   }
 
@@ -995,6 +1004,8 @@ export class SalesInvoiceFormComponent implements OnInit {
         salesOrderItemId: item.salesOrderItemId || undefined,
         deliveryNoteItemId: item.deliveryNoteItemId || undefined,
         classificationCode: item.classificationCode || undefined,
+        isFixedAsset: !!item.isFixedAsset,
+        assetId: item.assetId || undefined,
       })),
       salesTeam: salesTeamRows.length > 0
         ? salesTeamRows.map((r): SalesTeamAllocationInputDto => ({

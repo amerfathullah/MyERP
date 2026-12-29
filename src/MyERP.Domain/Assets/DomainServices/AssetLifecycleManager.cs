@@ -81,35 +81,15 @@ public class AssetLifecycleManager : DomainService
                 .WithData("assetName", asset.AssetName)
                 .WithData("accountField", "SettlementAccountId");
 
-        var category = asset.AssetCategoryId.HasValue
-            ? (await _categoryRepository.WithDetailsAsync(c => c.Accounts))
-                .FirstOrDefault(c => c.Id == asset.AssetCategoryId.Value)
-            : null;
-        var accounts = category?.GetAccountForCompany(asset.CompanyId);
-        if (accounts == null)
-            throw new BusinessException(MyERPDomainErrorCodes.AssetDisposalAccountMissing)
-                .WithData("assetName", asset.AssetName)
-                .WithData("accountField", "AssetCategoryAccount");
-        var company = await _companyRepository.GetAsync(asset.CompanyId);
-        // Clear the same account depreciation was credited to, or the asset leaves a balance behind.
-        var accumulatedDepreciationAccountId = accounts.AccumulatedDepreciationAccountId
-            ?? category!.AccumulatedDepreciationAccountId
-            ?? company.AccumulatedDepreciationAccountId;
-        var costCenterId = asset.CostCenterId ?? company.DefaultCostCenterId;
         var grossAssetValue = asset.GrossAssetValue;
         var accumulatedDepreciation = grossAssetValue - preDisposalValueAfterDepreciation;
-        // Per ERPNext PR #47427 / commit 51ea33e743:
-        // Do not mandate depreciation account for assets without depreciation.
-        if (accumulatedDepreciation != 0 && !accumulatedDepreciationAccountId.HasValue)
-            throw new BusinessException(MyERPDomainErrorCodes.AssetDisposalAccountMissing)
-                .WithData("assetName", asset.AssetName)
-                .WithData("accountField", "AccumulatedDepreciationAccountId");
-
         var profitAmount = disposalAmount - preDisposalValueAfterDepreciation;
-        if (profitAmount != 0 && !company.DisposalAccountId.HasValue)
-            throw new BusinessException(MyERPDomainErrorCodes.AssetDisposalAccountMissing)
-                .WithData("assetName", asset.AssetName)
-                .WithData("accountField", "Company.DisposalAccountId");
+        var accounts = await GetDisposalAccountsAsync(
+            asset,
+            needsAccumulatedDepreciation: accumulatedDepreciation != 0,
+            needsDisposalAccount: profitAmount != 0);
+        var accumulatedDepreciationAccountId = accounts.AccumulatedDepreciationAccountId;
+        var costCenterId = accounts.CostCenterId;
 
         var disposalDate = asset.DisposalDate ?? DateTime.UtcNow;
         var disposalDay = disposalDate.Date;
@@ -141,10 +121,10 @@ public class AssetLifecycleManager : DomainService
             je.AddLine(settlementAccountId!.Value, disposalAmount, isDebit: true,
                 description: "Asset disposal — proceeds received", costCenterId: costCenterId);
         if (profitAmount > 0)
-            je.AddLine(company.DisposalAccountId!.Value, profitAmount, isDebit: false,
+            je.AddLine(accounts.DisposalAccountId!.Value, profitAmount, isDebit: false,
                 description: "Asset disposal — gain", costCenterId: costCenterId);
         else if (profitAmount < 0)
-            je.AddLine(company.DisposalAccountId!.Value, -profitAmount, isDebit: true,
+            je.AddLine(accounts.DisposalAccountId!.Value, -profitAmount, isDebit: true,
                 description: "Asset disposal — loss", costCenterId: costCenterId);
 
         je.Validate();
@@ -152,6 +132,43 @@ public class AssetLifecycleManager : DomainService
         await _journalEntryRepository.InsertAsync(je);
         return je.Id;
     }
+
+    /// <summary>
+    /// Accounts and cost center a disposal posts to. Throws when a needed one is not configured.
+    /// </summary>
+    public async Task<AssetDisposalAccounts> GetDisposalAccountsAsync(
+        Asset asset, bool needsAccumulatedDepreciation, bool needsDisposalAccount)
+    {
+        var category = asset.AssetCategoryId.HasValue
+            ? (await _categoryRepository.WithDetailsAsync(c => c.Accounts))
+                .FirstOrDefault(c => c.Id == asset.AssetCategoryId.Value)
+            : null;
+        var accounts = category?.GetAccountForCompany(asset.CompanyId)
+            ?? throw MissingDisposalAccount(asset, "AssetCategoryAccount");
+        var company = await _companyRepository.GetAsync(asset.CompanyId);
+
+        // Clear the same account depreciation was credited to, or the asset leaves a balance behind.
+        var accumulatedDepreciationAccountId = accounts.AccumulatedDepreciationAccountId
+            ?? category!.AccumulatedDepreciationAccountId
+            ?? company.AccumulatedDepreciationAccountId;
+        // Per ERPNext PR #47427 / commit 51ea33e743:
+        // Do not mandate depreciation account for assets without depreciation.
+        if (needsAccumulatedDepreciation && !accumulatedDepreciationAccountId.HasValue)
+            throw MissingDisposalAccount(asset, "AccumulatedDepreciationAccountId");
+        if (needsDisposalAccount && !company.DisposalAccountId.HasValue)
+            throw MissingDisposalAccount(asset, "Company.DisposalAccountId");
+
+        return new AssetDisposalAccounts(
+            accounts.FixedAssetAccountId,
+            accumulatedDepreciationAccountId,
+            company.DisposalAccountId,
+            asset.CostCenterId ?? company.DefaultCostCenterId);
+    }
+
+    private static BusinessException MissingDisposalAccount(Asset asset, string accountField) =>
+        new BusinessException(MyERPDomainErrorCodes.AssetDisposalAccountMissing)
+            .WithData("assetName", asset.AssetName)
+            .WithData("accountField", accountField);
 
     /// <summary>
     /// Posts the GL journal entry for an Asset Value Adjustment (revaluation/impairment).
@@ -1304,3 +1321,10 @@ public class AssetLifecycleManager : DomainService
         return null;
     }
 }
+
+/// <summary>Accounts and cost center used by the entry that removes an asset from the books.</summary>
+public sealed record AssetDisposalAccounts(
+    Guid FixedAssetAccountId,
+    Guid? AccumulatedDepreciationAccountId,
+    Guid? DisposalAccountId,
+    Guid? CostCenterId);

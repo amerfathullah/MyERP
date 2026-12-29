@@ -133,16 +133,22 @@ public class AccountingRuleEngine : DomainService
     /// The invoice's own party account (ERPNext debit_to / credit_to). Receivable and payable legs post
     /// here; without it they fall back to the company default.
     /// </param>
+    /// <param name="assetDisposals">
+    /// Fixed asset rows of a Sales Invoice: their net amount leaves the ItemIncome leg, and the entries
+    /// that remove the asset from the books take its place, per ERPNext get_gl_entries_for_fixed_asset.
+    /// </param>
     public async Task<JournalEntry> PostDocumentAsync(
         IAccountableDocument document,
         Guid? warehouseStockAccountOverride,
         IReadOnlyList<WarehouseStockSplitLine>? warehouseStockSplit,
         IReadOnlyList<DeferredCarveOutLine>? deferredCarveOuts = null,
         Guid? partyAccountId = null,
-        Guid? srbnbAccountOverride = null)
+        Guid? srbnbAccountOverride = null,
+        IReadOnlyList<AssetDisposalGlSpec>? assetDisposals = null)
     {
         var journal = await BuildDocumentJournalAsync(
-            document, warehouseStockAccountOverride, warehouseStockSplit, deferredCarveOuts, partyAccountId, srbnbAccountOverride);
+            document, warehouseStockAccountOverride, warehouseStockSplit, deferredCarveOuts, partyAccountId,
+            srbnbAccountOverride, assetDisposals);
 
         // Double-entry validation — will throw if unbalanced
         journal.Validate();
@@ -162,7 +168,8 @@ public class AccountingRuleEngine : DomainService
         IReadOnlyList<WarehouseStockSplitLine>? warehouseStockSplit = null,
         IReadOnlyList<DeferredCarveOutLine>? deferredCarveOuts = null,
         Guid? partyAccountId = null,
-        Guid? srbnbAccountOverride = null)
+        Guid? srbnbAccountOverride = null,
+        IReadOnlyList<AssetDisposalGlSpec>? assetDisposals = null)
     {
         var rules = await _ruleRepository.GetListAsync(r =>
             r.CompanyId == document.CompanyId &&
@@ -220,6 +227,8 @@ public class AccountingRuleEngine : DomainService
         }
 
         var splitAccounts = NormalizeWarehouseStockSplit(warehouseStockSplit);
+        // Company currency amount each asset row was sold for, taken out of the income leg below.
+        var assetSaleAmounts = new Dictionary<Guid, decimal>();
 
         foreach (var rule in rules.OrderBy(r => r.SortOrder))
         {
@@ -246,6 +255,13 @@ public class AccountingRuleEngine : DomainService
                 }
 
                 amountInTransactionCurrency = remaining;
+                if (amountInTransactionCurrency == 0) continue;
+            }
+
+            if (assetDisposals is { Count: > 0 } && rule.AccountSource == AccountSource.ItemIncome)
+            {
+                amountInTransactionCurrency = CarveOutAssetSales(
+                    assetDisposals, amountInTransactionCurrency, isMultiCurrency ? document.ExchangeRate : 1m, assetSaleAmounts);
                 if (amountInTransactionCurrency == 0) continue;
             }
 
@@ -327,6 +343,10 @@ public class AccountingRuleEngine : DomainService
             await ApplyCostCenterAllocationAsync(journal, document.CostCenterId.Value, document.PostingDate, company.CurrencyCode);
         }
 
+        // After the allocation, because disposal lines keep the cost center of the asset.
+        if (assetDisposals is { Count: > 0 })
+            AddAssetDisposalLines(journal, assetDisposals, assetSaleAmounts, document.FinanceBook);
+
         // Auto round-off small imbalances from independently-rounded tax/item lines, rather than
         // hard-erroring on a sub-cent difference. Added AFTER cost center allocation so the
         // round-off line is never split across dimensions — per ERPNext's own round-off exception.
@@ -335,6 +355,66 @@ public class AccountingRuleEngine : DomainService
         return journal;
     }
 
+
+    /// <summary>
+    /// Takes the asset rows out of the income leg and returns what is left of it. The company currency
+    /// amounts are derived from the leg itself, so the journal stays balanced to the last decimal.
+    /// </summary>
+    private static decimal CarveOutAssetSales(
+        IReadOnlyList<AssetDisposalGlSpec> disposals,
+        decimal legAmount,
+        decimal exchangeRate,
+        Dictionary<Guid, decimal> saleAmounts)
+    {
+        decimal ToBase(decimal amount) => exchangeRate == 1m ? amount : Math.Round(amount * exchangeRate, 4);
+
+        var remaining = legAmount;
+        for (var i = 0; i < disposals.Count; i++)
+        {
+            var share = Math.Min(disposals[i].NetAmount, remaining);
+            // Less than a cent left over is rounding of the row amounts, not income.
+            if (i == disposals.Count - 1 && remaining - share < 0.005m)
+                share = remaining;
+
+            saleAmounts[disposals[i].RowId] = ToBase(remaining) - ToBase(remaining - share);
+            remaining -= share;
+        }
+
+        return remaining;
+    }
+
+    /// <summary>
+    /// Entries that take a sold asset off the books, per ERPNext get_gl_entries_on_asset_disposal:
+    /// CR Fixed Asset for the gross value, DR Accumulated Depreciation, and the difference between sale
+    /// amount and book value to the disposal account (credit for a gain). A return posts the opposite
+    /// (get_gl_entries_on_asset_regain).
+    /// </summary>
+    private static void AddAssetDisposalLines(
+        JournalEntry journal,
+        IReadOnlyList<AssetDisposalGlSpec> disposals,
+        IReadOnlyDictionary<Guid, decimal> saleAmounts,
+        string? financeBook)
+    {
+        foreach (var disposal in disposals)
+        {
+            void Add(Guid? accountId, decimal credit, string description)
+            {
+                if (credit == 0m) return;
+                var (amount, isDebit) = ResolveDirectionAndAmount(credit, ruleIsDebit: disposal.IsReturn);
+                journal.AddLine(
+                    accountId!.Value, amount, isDebit, $"{description} ({disposal.AssetNumber})",
+                    costCenterId: disposal.CostCenterId);
+                journal.Lines[^1].FinanceBook = financeBook;
+                journal.Lines[^1].ReferenceDetailId = disposal.RowId;
+            }
+
+            var saleAmount = saleAmounts.GetValueOrDefault(disposal.RowId);
+            Add(disposal.FixedAssetAccountId, disposal.GrossValue, "Asset disposal: cost");
+            Add(disposal.AccumulatedDepreciationAccountId, disposal.BookValue - disposal.GrossValue,
+                "Asset disposal: accumulated depreciation");
+            Add(disposal.DisposalAccountId, saleAmount - disposal.BookValue, "Asset disposal: gain or loss");
+        }
+    }
 
     /// <summary>
     /// Collapses a per-warehouse split down to per-account totals, and returns null when there is
@@ -628,3 +708,19 @@ public sealed record WarehouseStockSplitLine(Guid AccountId, decimal Value);
 /// of income/expense, in transaction currency, and the row it belongs to.
 /// </summary>
 public sealed record DeferredCarveOutLine(Guid AccountId, decimal Value, Guid ReferenceDetailId);
+
+/// <summary>
+/// One fixed asset row of a Sales Invoice. <paramref name="NetAmount"/> is in transaction currency and
+/// always positive; gross and book value are in company currency.
+/// </summary>
+public sealed record AssetDisposalGlSpec(
+    Guid RowId,
+    decimal NetAmount,
+    decimal GrossValue,
+    decimal BookValue,
+    bool IsReturn,
+    string AssetNumber,
+    Guid FixedAssetAccountId,
+    Guid? AccumulatedDepreciationAccountId,
+    Guid DisposalAccountId,
+    Guid? CostCenterId);

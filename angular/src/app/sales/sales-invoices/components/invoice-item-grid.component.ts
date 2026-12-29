@@ -7,10 +7,15 @@ import { ItemDetailsService } from '../../../proxy/inventory/item-details.servic
 import { TaxCalculationService } from '../../../shared/services/tax-calculation.service';
 import { PricingRuleService } from '../../../proxy/sales/pricing-rule.service';
 import { BlanketOrderService } from '../../../proxy/sales/blanket-order.service';
+import { AssetService } from '../../../proxy/assets/asset.service';
+import { ItemType } from '../../../proxy/inventory/item-type.enum';
+import { LinkPickerComponent } from '../../../shared/components/link-picker/link-picker.component';
 import { ItemPickerComponent } from '../../../shared/components/item-picker/item-picker.component';
 import { LHDN_CLASSIFICATION_CODES } from '../../../shared/constants/lhdn-classification-codes';
+import type { AssetDto } from '../../../proxy/assets/models';
 import type { ItemDto } from '../../../proxy/inventory/models';
 import type { BlanketOrderDto } from '../../../proxy/sales/models';
+import { map, Observable } from 'rxjs';
 import { formatLocalDate, todayLocalDate } from '../../../shared/utils/date-defaults.util';
 
 @Component({
@@ -20,7 +25,8 @@ import { formatLocalDate, todayLocalDate } from '../../../shared/utils/date-defa
     CommonModule,
     ReactiveFormsModule,
     LocalizationPipe,
-    ItemPickerComponent],
+    ItemPickerComponent,
+    LinkPickerComponent],
   templateUrl: './invoice-item-grid.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./invoice-item-grid.component.scss'],
@@ -104,6 +110,10 @@ export class InvoiceItemGridComponent {
   @Input() showClassificationCode: boolean = false;
   /** Returns carry negative quantities; every other document needs a positive one. */
   @Input() isReturn: boolean = false;
+  /** Lets rows of Fixed Asset items name the asset being sold (sales invoice only). */
+  @Input() showAssetPicker: boolean = false;
+  /** A return takes back the assets of the original invoice, so they are shown but cannot be changed. */
+  @Input() assetReadOnly: boolean = false;
   @Output() rowChanged = new EventEmitter<void>();
 
   classificationCodes = LHDN_CLASSIFICATION_CODES;
@@ -113,6 +123,7 @@ export class InvoiceItemGridComponent {
   private itemDetailsService = inject(ItemDetailsService);
   private pricingRuleService = inject(PricingRuleService);
   private blanketOrderService = inject(BlanketOrderService, { optional: true });
+  private assetService = inject(AssetService, { optional: true });
   private toaster = inject(ToasterService, { optional: true });
 
   /** Per-item stock availability: { [itemId]: { actualQty, projectedQty } } */
@@ -144,8 +155,53 @@ export class InvoiceItemGridComponent {
       amount: [{ value: 0, disabled: true }],
       blanketOrderId: [null as string | null],
       classificationCode: [''],
+      ...(this.showAssetPicker
+        ? { isFixedAsset: [false], assetId: [null as string | null], assetDisplayName: [''] }
+        : {}),
     }));
   }
+
+  /** Rows mapped from another document carry only the item id; its type is known once the picker has loaded it. */
+  onItemLoaded(row: FormGroup, item: ItemDto): void {
+    if (row.get('itemId')?.value !== item.id) return;
+    this.setFixedAsset(row, item.itemType === ItemType.FixedAsset);
+  }
+
+  private setFixedAsset(row: FormGroup, isFixedAsset: boolean): void {
+    const asset = row.get('assetId');
+    if (!this.showAssetPicker || !asset) return;
+    row.patchValue({ isFixedAsset });
+    asset.setValidators(isFixedAsset && !this.assetReadOnly ? Validators.required : null);
+    asset.updateValueAndValidity();
+  }
+
+  private assetSearches = new Map<string, (filter: string) => Observable<AssetDto[]>>();
+
+  /** Search among the item's assets that can be sold; one stable function per item for the picker input. */
+  assetSearchFn(itemId: string): (filter: string) => Observable<AssetDto[]> {
+    let search = this.assetSearches.get(itemId);
+    if (!search) {
+      search = (filter) =>
+        this.assetService!.getList({
+          filter,
+          itemId,
+          companyId: this.companyId || undefined,
+          onlySellable: true,
+          skipCount: 0,
+          maxResultCount: 20,
+          sorting: '',
+        }).pipe(map(res => {
+          const taken = this.items.controls.map(r => r.get('assetId')?.value);
+          return (res.items ?? []).filter(a => !taken.includes(a.id));
+        }));
+      this.assetSearches.set(itemId, search);
+    }
+    return search;
+  }
+
+  getAssetFn = (id: string): Observable<AssetDto> => this.assetService!.get(id);
+
+  displayAsset = (asset: AssetDto): string => `${asset.assetNumber} — ${asset.assetName}`;
 
   onItemSelected(index: number, item: ItemDto | null): void {
     const row = this.items.at(index) as FormGroup;
@@ -163,6 +219,9 @@ export class InvoiceItemGridComponent {
       delete next[index];
       return next;
     });
+
+    if (row.get('assetId')) row.patchValue({ assetId: null, assetDisplayName: '' });
+    this.setFixedAsset(row, item?.itemType === ItemType.FixedAsset);
 
     if (selectedId) {
       const itemPatch: Record<string, unknown> = { itemName: item!.itemName ?? item!.itemCode ?? '' };

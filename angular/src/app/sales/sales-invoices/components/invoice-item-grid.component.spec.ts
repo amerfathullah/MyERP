@@ -7,6 +7,8 @@ import { TaxCalculationService } from '../../../shared/services/tax-calculation.
 import { ItemDetailsService } from '../../../proxy/inventory/item-details.service';
 import { PricingRuleService } from '../../../proxy/sales/pricing-rule.service';
 import { BlanketOrderService } from '../../../proxy/sales/blanket-order.service';
+import { AssetService } from '../../../proxy/assets/asset.service';
+import { ItemType } from '../../../proxy/inventory/item-type.enum';
 
 /**
  * Tests for InvoiceItemGridComponent logic: row management, item amount calculations,
@@ -300,6 +302,92 @@ describe('InvoiceItemGrid logic', () => {
       expect(comp.items.at(0).get('blanketOrderId')?.value).toBeNull();
       expect(comp.getBlanketOrderInfo(0)).toBeNull();
       expect(comp.items.at(0).get('rate')?.value).toBe(120);
+    });
+  });
+
+  describe('asset picker', () => {
+    function createGrid(options: { showAssetPicker?: boolean; assets?: any[] } = {}) {
+      const fb = new FormBuilder();
+      const getList = vi.fn().mockReturnValue(of({ items: options.assets ?? [], totalCount: 0 }));
+      const injector = Injector.create({
+        providers: [
+          { provide: FormBuilder, useValue: fb },
+          { provide: TaxCalculationService, useValue: new TaxCalculationService() },
+          { provide: ItemDetailsService, useValue: { getItemDetails: vi.fn().mockReturnValue(of({ rate: 0 })) } },
+          { provide: PricingRuleService, useValue: { apply: vi.fn().mockReturnValue(of([])) } },
+          { provide: BlanketOrderService, useValue: { getActiveForParty: vi.fn().mockReturnValue(of([])) } },
+          { provide: AssetService, useValue: { getList, get: vi.fn() } },
+        ],
+      });
+      const comp = runInInjectionContext(injector, () => new InvoiceItemGridComponent());
+      comp.items = fb.array([]);
+      comp.companyId = 'comp-1';
+      comp.showAssetPicker = options.showAssetPicker ?? true;
+      comp.addRow();
+      return { comp, getList, row: comp.items.at(0) as any };
+    }
+    const machine = { id: 'item-fa', itemName: 'Machine', itemCode: 'FA-1', itemType: ItemType.FixedAsset } as any;
+    const widget = { id: 'item-1', itemName: 'Widget', itemCode: 'W-1', itemType: ItemType.Goods } as any;
+
+    it('requires an asset once a fixed asset item is selected', () => {
+      const { comp, row } = createGrid();
+      comp.onItemSelected(0, machine);
+      expect(row.get('isFixedAsset').value).toBe(true);
+      expect(row.get('assetId').invalid).toBe(true);
+      row.patchValue({ assetId: 'asset-1' });
+      expect(row.get('assetId').valid).toBe(true);
+    });
+
+    it('drops the asset when the item changes', () => {
+      const { comp, row } = createGrid();
+      comp.onItemSelected(0, machine);
+      row.patchValue({ assetId: 'asset-1' });
+      comp.onItemSelected(0, widget);
+      expect(row.get('isFixedAsset').value).toBe(false);
+      expect(row.get('assetId').value).toBeNull();
+      expect(row.get('assetId').valid).toBe(true);
+    });
+
+    it('recognises a fixed asset item on a mapped row and keeps its asset', () => {
+      const { comp, row } = createGrid();
+      row.patchValue({ itemId: 'item-fa', assetId: 'asset-1' });
+      comp.onItemLoaded(row, machine);
+      expect(row.get('isFixedAsset').value).toBe(true);
+      expect(row.get('assetId').value).toBe('asset-1');
+    });
+
+    it('ignores an item that loads after the row moved on to another one', () => {
+      const { comp, row } = createGrid();
+      row.patchValue({ itemId: 'item-1' });
+      comp.onItemLoaded(row, machine);
+      expect(row.get('isFixedAsset').value).toBe(false);
+    });
+
+    it('does not ask for an asset on a return', () => {
+      const { comp, row } = createGrid();
+      comp.assetReadOnly = true;
+      row.patchValue({ itemId: 'item-fa' });
+      comp.onItemLoaded(row, machine);
+      expect(row.get('assetId').valid).toBe(true);
+    });
+
+    it('searches sellable assets of the item and leaves out those of other rows', () => {
+      const { comp, getList } = createGrid({ assets: [{ id: 'asset-1' }, { id: 'asset-2' }] });
+      comp.items.at(0).patchValue({ assetId: 'asset-1' });
+      let found: any[] = [];
+      comp.assetSearchFn('item-fa')('ast').subscribe(r => (found = r));
+      expect(getList).toHaveBeenCalledWith(expect.objectContaining({
+        filter: 'ast', itemId: 'item-fa', companyId: 'comp-1', onlySellable: true,
+      }));
+      expect(found.map(a => a.id)).toEqual(['asset-2']);
+      expect(comp.assetSearchFn('item-fa')).toBe(comp.assetSearchFn('item-fa'));
+    });
+
+    it('leaves rows of other documents without asset controls', () => {
+      const { comp, row } = createGrid({ showAssetPicker: false });
+      comp.onItemSelected(0, machine);
+      expect(row.get('assetId')).toBeNull();
+      expect(row.get('isFixedAsset')).toBeNull();
     });
   });
 });

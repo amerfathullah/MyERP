@@ -1347,6 +1347,7 @@ public partial class SalesInvoiceMapper : MapperBase<Sales.Entities.SalesInvoice
     [MapperIgnoreTarget(nameof(Sales.SalesInvoiceDto.IsInternalCustomer))]
     [MapperIgnoreTarget(nameof(Sales.SalesInvoiceDto.CanCreateInterCompanyPurchaseInvoice))]
     public override partial void Map(Sales.Entities.SalesInvoice source, Sales.SalesInvoiceDto destination);
+    [MapperIgnoreTarget(nameof(Sales.SalesInvoiceItemDto.AssetDisplayName))]
     private partial Sales.SalesInvoiceItemDto MapChild(Sales.Entities.SalesInvoiceItem source);
 }
 

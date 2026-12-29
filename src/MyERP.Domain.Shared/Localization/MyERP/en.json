@@ -7175,6 +7175,8 @@
     "ShowingRangeOfTotal": "Showing {0}–{1} of {2}",
     "Pagination": "Pagination",
     "SearchItemByCodeOrName": "Search item by code or name...",
+    "SearchAssetByNumberOrName": "Search asset by number or name...",
+    "AssetRequiredForFixedAssetItem": "Select the asset being sold.",
     "About": "About",
     "Privacy": "Privacy",
     "SstNo": "SST No",

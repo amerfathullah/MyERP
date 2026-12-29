@@ -68,6 +68,9 @@ export class ItemPickerComponent implements ControlValueAccessor {
   /** Emits the full selected ItemDto (or null when cleared) — use for auto-filling related fields (uom, rate, etc). */
   @Output() itemSelected = new EventEmitter<ItemDto | null>();
 
+  /** Emits the ItemDto behind a value written by the form (mapped or duplicated rows), without a user selection. */
+  @Output() itemLoaded = new EventEmitter<ItemDto>();
+
   @ViewChild('inputEl') inputEl!: ElementRef<HTMLInputElement>;
 
   searchText = '';
@@ -131,7 +134,10 @@ export class ItemPickerComponent implements ControlValueAccessor {
       return;
     }
     this.itemService.get(value).subscribe({
-      next: (item) => { this.searchText = `${item.itemCode} — ${item.itemName}`; },
+      next: (item) => {
+        this.searchText = `${item.itemCode} — ${item.itemName}`;
+        this.itemLoaded.emit(item);
+      },
       error: () => {
         this.searchText = '';
         this.toaster?.error('::FailedToLoadData');

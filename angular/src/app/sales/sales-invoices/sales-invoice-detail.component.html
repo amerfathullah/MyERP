@@ -214,7 +214,15 @@
             <tbody>
               @for (item of invoice.items ?? []; track item.id ?? $index) {
                 <tr>
-                  <td>{{ item.description }}</td>
+                  <td>
+                    {{ item.description }}
+                    @if (item.assetId) {
+                      <div class="small">
+                        <span class="text-muted me-1">{{ '::Asset' | abpLocalization }}:</span>
+                        <a [routerLink]="['/assets', item.assetId]">{{ item.assetDisplayName }}</a>
+                      </div>
+                    }
+                  </td>
                   <td class="text-end">{{ item.quantity }}</td>
                   <td class="text-end font-monospace">{{ item.unitPrice | number:'1.2-2' }}</td>
                   <td class="text-end font-monospace">{{ item.taxAmount | number:'1.2-2' }}</td>
