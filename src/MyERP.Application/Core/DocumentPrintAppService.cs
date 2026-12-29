@@ -77,6 +77,11 @@ public class DocumentPrintAppService : ApplicationService, IDocumentPrintAppServ
             IssueDate = invoice.IssueDate,
             DueDate = invoice.DueDate,
             IsReturn = invoice.IsReturn,
+            IsDebitNote = invoice.IsDebitNote,
+            LhdnUuid = invoice.LhdnUuid,
+            LhdnLongId = invoice.LhdnLongId,
+            LhdnValidationDate = invoice.LhdnValidationDate,
+            QrCodeUrl = invoice.QrCodeUrl,
             CustomerName = customer.Name,
             CustomerTin = customer.Tin,
             CustomerAddress = customer.Address,
@@ -99,7 +104,7 @@ public class DocumentPrintAppService : ApplicationService, IDocumentPrintAppServ
         {
             PdfBytes = pdfBytes,
             FileName = $"{invoice.InvoiceNumber}.pdf",
-            DocumentType = invoice.IsReturn ? "Credit Note" : "Tax Invoice",
+            DocumentType = invoice.IsReturn ? "Credit Note" : (invoice.IsDebitNote ? "Debit Note" : "Tax Invoice"),
         };
     }
 

@@ -70,7 +70,8 @@ public class DocumentPdfService : IDocumentPdfService, ITransientDependency
                         });
                         row.RelativeItem().Column(col =>
                         {
-                            col.Item().AlignRight().Text(d.IsReturn ? "CREDIT NOTE" : "TAX INVOICE").FontSize(14).Bold();
+                            var title = d.IsReturn ? "CREDIT NOTE" : (d.IsDebitNote ? "DEBIT NOTE" : "TAX INVOICE");
+                            col.Item().AlignRight().Text(title).FontSize(14).Bold();
                             col.Item().AlignRight().Text(d.InvoiceNumber).FontSize(11).SemiBold();
                             col.Item().AlignRight().Text($"Date: {d.IssueDate:dd/MM/yyyy}").FontSize(9);
                             if (d.DueDate.HasValue) col.Item().AlignRight().Text($"Due: {d.DueDate:dd/MM/yyyy}").FontSize(9);
@@ -108,6 +109,22 @@ public class DocumentPdfService : IDocumentPdfService, ITransientDependency
                             bank.Item().Text("BANK DETAILS").FontSize(8).FontColor(MutedColor);
                             bank.Item().Text(d.BankDetails).FontSize(9);
                         });
+
+                    if (!string.IsNullOrEmpty(d.LhdnUuid) || !string.IsNullOrEmpty(d.QrCodeUrl))
+                    {
+                        col.Item().Border(1).BorderColor(BorderColor).Padding(8).Column(lhdn =>
+                        {
+                            lhdn.Item().Text("LHDN MYINVOIS E-INVOICE").FontSize(8).Bold().FontColor(AccentColor);
+                            if (!string.IsNullOrEmpty(d.LhdnUuid))
+                                lhdn.Item().Text($"UUID: {d.LhdnUuid}").FontSize(8);
+                            if (!string.IsNullOrEmpty(d.LhdnLongId))
+                                lhdn.Item().Text($"Long ID: {d.LhdnLongId}").FontSize(8);
+                            if (d.LhdnValidationDate.HasValue)
+                                lhdn.Item().Text($"Validated: {d.LhdnValidationDate.Value:dd/MM/yyyy HH:mm} UTC").FontSize(8);
+                            if (!string.IsNullOrEmpty(d.QrCodeUrl))
+                                lhdn.Item().Text($"Verify: {d.QrCodeUrl}").FontSize(7).FontColor(MutedColor);
+                        });
+                    }
 
                     col.Item().AlignCenter().PaddingTop(10).Text("Thank you for your business.").Italic().FontColor(MutedColor);
                 });
@@ -682,6 +699,11 @@ public class SalesInvoicePdfData
     public DateTime IssueDate { get; set; }
     public DateTime? DueDate { get; set; }
     public bool IsReturn { get; set; }
+    public bool IsDebitNote { get; set; }
+    public string? LhdnUuid { get; set; }
+    public string? LhdnLongId { get; set; }
+    public DateTime? LhdnValidationDate { get; set; }
+    public string? QrCodeUrl { get; set; }
     public string CustomerName { get; set; } = "";
     public string? CustomerTin { get; set; }
     public string? CustomerAddress { get; set; }

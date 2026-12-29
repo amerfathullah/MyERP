@@ -995,9 +995,13 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
 
         // Build document with generic buyer for walk-in POS customers
         var company = await _companyRepository.GetAsync(input.CompanyId);
-        if (!company.EnableLhdnInvoice)
+        if (!EInvoiceValidationService.ShouldProceedWithLhdnSubmission(
+            company.EnableLhdnInvoice,
+            invoice.IsSubmitToLhdn,
+            isExplicitManualSubmission: input.IsExplicitManualSubmission))
         {
-            // Per MyInvois PR d9adf36: Gracefully bypass LHDN submission if disabled.
+            // Per MyInvois PR d9adf36: Gracefully bypass LHDN submission if disabled in automatic hooks;
+            // explicit manual submissions throw clear validation error instead of silently skipping.
             return new EInvoiceSubmissionDto { Status = "NotSubmitted" };
         }
 
