@@ -474,5 +474,44 @@ describe('PurchaseInvoiceDetailComponent', () => {
       expect(comp.showCancelLhdnDialog()).toBe(false);
       expect(toasterMock.success).toHaveBeenCalledWith('::LhdnInvoiceCancelled');
     });
+
+    it('hides submitLhdn and cancelLhdn when EInvoice Submit/Cancel permissions are denied', () => {
+      const injector = Injector.create({
+        providers: [
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'pi-1' } } } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: CompanyService, useValue: { get: vi.fn() } },
+          { provide: PurchaseInvoiceService, useValue: { get: vi.fn() } },
+          { provide: PurchaseConversionService, useValue: {} },
+          { provide: ConfirmationService, useValue: {} },
+          { provide: ToasterService, useValue: {} },
+          { provide: EInvoiceService, useValue: {} },
+          { provide: SupplierService, useValue: {} },
+          { provide: MasterDataService, useValue: {} },
+          { provide: PaymentEntryService, useValue: {} },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+          {
+            provide: PermissionService,
+            useValue: {
+              getGrantedPolicy: (policy: string) =>
+                policy !== 'MyERP.EInvoice.Submit' && policy !== 'MyERP.EInvoice.Cancel',
+            },
+          },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new PurchaseInvoiceDetailComponent());
+      comp.invoice = { id: 'pi-1', status: 'Posted', eInvoiceStatus: 'NotSubmitted' } as any;
+      expect(comp.workflowActions.map(a => a.name)).not.toContain('submitLhdn');
+
+      comp.invoice = {
+        id: 'pi-2',
+        status: 'Posted',
+        eInvoiceStatus: 'Valid',
+        lhdnSubmittedAt: new Date().toISOString(),
+      } as any;
+      expect(comp.workflowActions.map(a => a.name)).not.toContain('cancelLhdn');
+      expect(comp.workflowActions.map(a => a.name)).toContain('refreshLhdn');
+    });
   });
 });

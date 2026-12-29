@@ -248,7 +248,8 @@ export class EinvoiceConsolidationComponent implements OnInit {
         companyId: consol.companyId,
         sourceDocumentType: 'SalesInvoice',
         sourceDocumentId: consol.consolidatedInvoiceId,
-        documentTypeCode: '01'
+        documentTypeCode: '01',
+        isExplicitManualSubmission: true
       }).subscribe({
         next: (submission) => {
           notifyLhdnSubmission(this.toaster, submission);

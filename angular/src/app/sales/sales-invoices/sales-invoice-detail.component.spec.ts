@@ -672,5 +672,25 @@ describe('SalesInvoiceDetailComponent Logic', () => {
       comp.invoice = { id: 'si-4', status: 'Posted', isReturn: false, outstandingAmount: 250 } as any;
       expect(comp.workflowActions.map(a => a.name)).toContain('payment');
     });
+
+    it('hides submitLhdn and cancelLhdn when EInvoice Submit/Cancel permissions are denied', () => {
+      const { comp } = createComponent();
+      (comp as any).permissionService = {
+        getGrantedPolicy: (policy: string) =>
+          policy !== 'MyERP.EInvoice.Submit' && policy !== 'MyERP.EInvoice.Cancel',
+      };
+
+      comp.invoice = { id: 'si-1', status: 'Posted', eInvoiceStatus: 'NotSubmitted' } as any;
+      expect(comp.workflowActions.map(a => a.name)).not.toContain('submitLhdn');
+
+      comp.invoice = {
+        id: 'si-2',
+        status: 'Posted',
+        eInvoiceStatus: 'Valid',
+        lhdnSubmittedAt: new Date().toISOString(),
+      } as any;
+      expect(comp.workflowActions.map(a => a.name)).not.toContain('cancelLhdn');
+      expect(comp.workflowActions.map(a => a.name)).toContain('refreshLhdn');
+    });
   });
 });

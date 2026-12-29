@@ -166,12 +166,14 @@ export class PurchaseInvoiceDetailComponent implements OnInit, OnDestroy {
       if ((this.invoice as any).updateStock && canCreateLCV) {
         actions.push({ name: 'createLCV', label: '::CreateLandedCostVoucher', icon: 'receipt', color: 'info' });
       }
-      const canSubmitLhdn = !this.invoice.eInvoiceStatus
+      const canSubmitEInvoice = this.permissionService.getGrantedPolicy('MyERP.EInvoice.Submit');
+      const canCancelEInvoice = this.permissionService.getGrantedPolicy('MyERP.EInvoice.Cancel');
+      const canSubmitLhdn = canSubmitEInvoice && (!this.invoice.eInvoiceStatus
         || this.invoice.eInvoiceStatus === 'NotSubmitted'
         || this.invoice.eInvoiceStatus === 'Invalid'
         || this.invoice.eInvoiceStatus === 'Rejected'
         || this.invoice.eInvoiceStatus === 'Failed'
-        || this.invoice.eInvoiceStatus === 'Cancelled';
+        || this.invoice.eInvoiceStatus === 'Cancelled');
       if (canSubmitLhdn) {
         const isResubmit = this.invoice.eInvoiceStatus === 'Invalid'
           || this.invoice.eInvoiceStatus === 'Rejected'
@@ -186,7 +188,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit, OnDestroy {
       if (this.invoice.eInvoiceStatus === 'Valid' || isAwaitingLhdnValidation(this.invoice.eInvoiceStatus)) {
         actions.push({ name: 'refreshLhdn', label: '::RefreshStatus', icon: 'rotate', color: 'info' });
       }
-      if ((this.invoice.eInvoiceStatus === 'Valid' || isAwaitingLhdnValidation(this.invoice.eInvoiceStatus)) && this.isWithin72HourWindow()) {
+      if (canCancelEInvoice && (this.invoice.eInvoiceStatus === 'Valid' || isAwaitingLhdnValidation(this.invoice.eInvoiceStatus)) && this.isWithin72HourWindow()) {
         actions.push({ name: 'cancelLhdn', label: '::CancelEInvoice', icon: 'cloud-xmark', color: 'warning' });
       }
       if (canCancelPI) {

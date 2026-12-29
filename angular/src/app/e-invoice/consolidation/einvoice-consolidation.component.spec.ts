@@ -151,6 +151,11 @@ describe('E-Invoice B2C Consolidation Logic', () => {
 
     eInvoiceMock.submitConsolidated.mockReturnValueOnce(of({ status: 'NotSubmitted' }));
     comp.submitConsolidatedToLhdn(consol);
+    expect(eInvoiceMock.submitConsolidated).toHaveBeenCalledWith(expect.objectContaining({
+      companyId: 'comp-1',
+      sourceDocumentId: 'cinv-1',
+      isExplicitManualSubmission: true,
+    }));
     expect(toasterMock.warn).toHaveBeenCalledWith('::LhdnSubmissionSkipped');
     expect(toasterMock.success).not.toHaveBeenCalled();
 

@@ -1,5 +1,5 @@
 import { Injector, runInInjectionContext } from '@angular/core';
-import { LocalizationService } from '@abp/ng.core';
+import { LocalizationService, PermissionService } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
@@ -162,5 +162,43 @@ describe('EInvoiceListComponent', () => {
     comp.refreshStatus({ id: 'sub-1' } as any);
     expect(serviceMock.getStatus).toHaveBeenCalledWith('sub-1');
     expect(comp.refreshingId()).toBeNull();
+  });
+
+  it('includes Rejected filter, counts Invalid/Rejected/Failed in invalidCount, builds source routes, and respects Cancel permission', () => {
+    const serviceMock = {
+      getList: vi.fn().mockReturnValue(of({
+        items: [
+          { id: '1', sourceDocumentType: 'SalesInvoice', sourceDocumentId: 'si-1', status: 'Invalid' },
+          { id: '2', sourceDocumentType: 'PurchaseInvoice', sourceDocumentId: 'pi-1', status: 'Rejected' },
+          { id: '3', sourceDocumentType: 'SalesInvoice', sourceDocumentId: 'si-2', status: 'Failed' },
+          { id: '4', sourceDocumentType: 'Other', sourceDocumentId: 'x-1', status: 'Valid' },
+        ],
+        totalCount: 4,
+      })),
+      getStatus: vi.fn(),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: EInvoiceService, useValue: serviceMock },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: PermissionService, useValue: { getGrantedPolicy: (p: string) => p !== 'MyERP.EInvoice.Cancel' } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new EInvoiceListComponent());
+    comp.ngOnInit();
+
+    expect(comp.statuses).toContain('Rejected');
+    expect(comp.invalidCount()).toBe(3);
+    comp.setFilter('Rejected');
+    expect(comp.filtered().map(i => i.id)).toEqual(['2']);
+    expect(comp.getSourceDocumentRoute({ sourceDocumentType: 'SalesInvoice', sourceDocumentId: 'si-1' } as any))
+      .toEqual(['/sales/invoices', 'si-1']);
+    expect(comp.getSourceDocumentRoute({ sourceDocumentType: 'PurchaseInvoice', sourceDocumentId: 'pi-1' } as any))
+      .toEqual(['/purchasing/invoices', 'pi-1']);
+    expect(comp.getSourceDocumentRoute({ sourceDocumentType: 'Other', sourceDocumentId: 'x-1' } as any))
+      .toBeNull();
+    expect(comp.canCancelEInvoice()).toBe(false);
   });
 });

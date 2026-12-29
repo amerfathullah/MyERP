@@ -138,7 +138,7 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         var pfxBase64 = await _settingProvider.GetOrNullAsync("EInvoice.CertificatePfxBase64");
         var pfxPassword = await _settingProvider.GetOrNullAsync("EInvoice.CertificatePassword");
         var configuredVersion = await _settingProvider.GetOrNullAsync("EInvoice.DocumentVersion");
-        var hasCertificate = !string.IsNullOrEmpty(pfxBase64) && !string.IsNullOrEmpty(pfxPassword);
+        var hasCertificate = !string.IsNullOrEmpty(pfxBase64);
         var effectiveVersion = string.IsNullOrWhiteSpace(configuredVersion)
             ? (hasCertificate ? "1.1" : "1.0")
             : InvoiceDocumentBuilder.ResolveDocumentVersion(hasCertificate, configuredVersion);
@@ -151,7 +151,7 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         if (hasCertificate && effectiveVersion == "1.1")
         {
             var pfxBytes = Convert.FromBase64String(pfxBase64!);
-            xmlDocument = _documentSigner.Sign(xmlDocument, pfxBytes, pfxPassword!);
+            xmlDocument = _documentSigner.Sign(xmlDocument, pfxBytes, pfxPassword ?? string.Empty);
         }
 
         // Step 4: Get credentials from settings (auto-fetch via ClientId/ClientSecret if token missing per myinvois taxpayerlogin.py)
@@ -1088,7 +1088,7 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         var pfxBase64 = await _settingProvider.GetOrNullAsync("EInvoice.CertificatePfxBase64");
         var pfxPassword = await _settingProvider.GetOrNullAsync("EInvoice.CertificatePassword");
         var configuredVersion = await _settingProvider.GetOrNullAsync("EInvoice.DocumentVersion");
-        var hasCertificate = !string.IsNullOrEmpty(pfxBase64) && !string.IsNullOrEmpty(pfxPassword);
+        var hasCertificate = !string.IsNullOrEmpty(pfxBase64);
         var effectiveVersion = string.IsNullOrWhiteSpace(configuredVersion)
             ? (hasCertificate ? "1.1" : "1.0")
             : InvoiceDocumentBuilder.ResolveDocumentVersion(hasCertificate, configuredVersion);
@@ -1159,7 +1159,7 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         if (hasCertificate && effectiveVersion == "1.1")
         {
             var pfxBytes = Convert.FromBase64String(pfxBase64!);
-            xmlDocument = _documentSigner.Sign(xmlDocument, pfxBytes, pfxPassword!);
+            xmlDocument = _documentSigner.Sign(xmlDocument, pfxBytes, pfxPassword ?? string.Empty);
         }
 
         var environment = TaxpayerValidationService.ParseEnvironment(await _settingProvider.GetOrNullAsync("EInvoice.Environment"));

@@ -4,7 +4,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
-import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
+import { LocalizationPipe, LocalizationService, PermissionService } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { EInvoiceService } from '../proxy/einvoice/einvoice.service';
 import { PaginationComponent, type PageEvent } from '../shared/components/pagination/pagination.component';
@@ -105,7 +105,11 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
                 @for (inv of filtered(); track inv.id) {
                   <tr>
                     <td class="fw-semibold small">{{ inv.sourceDocumentType }}<br>
-                      <span class="text-muted">{{ inv.sourceDocumentId }}</span>
+                      @if (getSourceDocumentRoute(inv); as route) {
+                        <a [routerLink]="route" class="text-decoration-none">{{ inv.sourceDocumentId }}</a>
+                      } @else {
+                        <span class="text-muted">{{ inv.sourceDocumentId }}</span>
+                      }
                     </td>
                     <td><span class="badge bg-info text-dark">{{ inv.documentTypeCode || '01' }}</span></td>
                     <td class="small">{{ inv.submittedAt ? (inv.submittedAt | date:'dd/MM/yyyy HH:mm') : '—' }}</td>
@@ -132,7 +136,7 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
                         <button class="btn btn-outline-primary" [disabled]="refreshingId() === inv.id" [title]="'::RefreshStatus' | abpLocalization" (click)="refreshStatus(inv)">
                           <i class="fa fa-refresh" [class.fa-spin]="refreshingId() === inv.id"></i>
                         </button>
-                        @if (inv.status === 'Valid' || isAwaiting(inv.status)) {
+                        @if (canCancelEInvoice() && (inv.status === 'Valid' || isAwaiting(inv.status))) {
                           <button
                             class="btn btn-outline-danger"
                             [disabled]="isCancellationWindowExpired(inv)"
@@ -206,6 +210,7 @@ export class EInvoiceListComponent implements OnInit {
   private l = inject(LocalizationService);
   private toaster = inject(ToasterService);
   private companyContext = inject(CompanyContextService, { optional: true });
+  private permissionService = inject(PermissionService, { optional: true });
 
   items = signal<EInvoiceSubmissionDto[]>([]);
   totalCount = signal(0);
@@ -220,7 +225,7 @@ export class EInvoiceListComponent implements OnInit {
 
   readonly awaitingFilter = 'AwaitingValidation';
   readonly isAwaiting = isAwaitingLhdnValidation;
-  statuses = ['', this.awaitingFilter, 'Valid', 'Invalid', 'Failed', 'Cancelled'];
+  statuses = ['', this.awaitingFilter, 'Valid', 'Invalid', 'Rejected', 'Failed', 'Cancelled'];
   cancelPresets = ['Wrong buyer details', 'Incorrect invoice amount', 'Duplicate submission', 'Order cancelled'];
 
   companyItems = computed(() => {
@@ -243,8 +248,19 @@ export class EInvoiceListComponent implements OnInit {
 
   awaitingCount = computed(() => this.companyItems().filter(i => isAwaitingLhdnValidation(i.status)).length);
   validCount = computed(() => this.companyItems().filter(i => i.status === 'Valid').length);
-  invalidCount = computed(() => this.companyItems().filter(i => i.status === 'Invalid').length);
+  invalidCount = computed(() => this.companyItems().filter(i => i.status === 'Invalid' || i.status === 'Rejected' || i.status === 'Failed').length);
   cancelledCount = computed(() => this.companyItems().filter(i => i.status === 'Cancelled').length);
+
+  canCancelEInvoice(): boolean {
+    return this.permissionService?.getGrantedPolicy?.('MyERP.EInvoice.Cancel') ?? true;
+  }
+
+  getSourceDocumentRoute(inv: EInvoiceSubmissionDto): string[] | null {
+    if (!inv.sourceDocumentId) return null;
+    if (inv.sourceDocumentType === 'SalesInvoice') return ['/sales/invoices', inv.sourceDocumentId];
+    if (inv.sourceDocumentType === 'PurchaseInvoice') return ['/purchasing/invoices', inv.sourceDocumentId];
+    return null;
+  }
 
   ngOnInit(): void {
     this.companyContext?.load?.();

@@ -227,9 +227,11 @@ export class SalesInvoiceDetailComponent implements OnInit, OnDestroy {
   private addLhdnActions(actions: DetailWorkflowAction[]): void {
     const invoice = this.invoice!;
     const status = invoice.eInvoiceStatus;
+    const canSubmitEInvoice = this.permissionService.getGrantedPolicy('MyERP.EInvoice.Submit');
+    const canCancelEInvoice = this.permissionService.getGrantedPolicy('MyERP.EInvoice.Cancel');
     // Per MyInvois commit 0e3fc83 & 37d716d: allow submit/resubmit for NotSubmitted, Invalid, Rejected, Failed, or Cancelled (unless already consolidated)
     const isResubmit = status === 'Invalid' || status === 'Rejected' || status === 'Failed' || status === 'Cancelled';
-    if ((!status || status === 'NotSubmitted' || isResubmit) && !invoice.consolidatedSalesInvoiceId) {
+    if (canSubmitEInvoice && (!status || status === 'NotSubmitted' || isResubmit) && !invoice.consolidatedSalesInvoiceId) {
       actions.push({ name: 'submitLhdn', label: isResubmit ? '::ResubmitToLhdn' : '::SubmitToLhdn', icon: 'fa fa-cloud-arrow-up', btnClass: 'btn-outline-primary' });
     }
     // Per MyInvois public/js/sales.js (custom_check_customer_tin): allow on-demand LHDN TIN lookup from Sales Invoice
@@ -239,7 +241,7 @@ export class SalesInvoiceDetailComponent implements OnInit, OnDestroy {
     if (status === 'Valid' || isAwaitingLhdnValidation(status)) {
       actions.push({ name: 'refreshLhdn', label: '::RefreshStatus', icon: 'fa fa-rotate', btnClass: 'btn-outline-info' });
     }
-    if ((status === 'Valid' || isAwaitingLhdnValidation(status)) && this.isWithin72HourWindow()) {
+    if (canCancelEInvoice && (status === 'Valid' || isAwaitingLhdnValidation(status)) && this.isWithin72HourWindow()) {
       actions.push({ name: 'cancelLhdn', label: '::CancelEInvoice', icon: 'fa fa-cloud-xmark', btnClass: 'btn-outline-warning' });
     }
   }
