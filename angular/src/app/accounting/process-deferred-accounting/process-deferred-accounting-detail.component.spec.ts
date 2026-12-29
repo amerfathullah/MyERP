@@ -21,7 +21,7 @@ describe('ProcessDeferredAccountingDetailComponent', () => {
     const injector = Injector.create({
       providers: [
         FormBuilder,
-        { provide: ActivatedRoute, useValue: { snapshot: { params: { id: 'pda-1' } } } },
+        { provide: ActivatedRoute, useValue: { paramMap: of(new Map([['id', 'pda-1']])) } },
         { provide: Router, useValue: { navigate: vi.fn() } },
         { provide: ProcessDeferredAccountingService, useValue: serviceMock },
         { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
@@ -55,7 +55,7 @@ describe('ProcessDeferredAccountingDetailComponent', () => {
     const injector = Injector.create({
       providers: [
         FormBuilder,
-        { provide: ActivatedRoute, useValue: { snapshot: { params: { id: 'new' } } } },
+        { provide: ActivatedRoute, useValue: { paramMap: of(new Map([['id', 'new']])) } },
         { provide: Router, useValue: { navigate: vi.fn() } },
         { provide: ProcessDeferredAccountingService, useValue: {} },
         { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [{ id: 'co-1' }, { id: 'co-2' }] })) } },

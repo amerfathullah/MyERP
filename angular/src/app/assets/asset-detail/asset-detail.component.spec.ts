@@ -161,7 +161,7 @@ describe('AssetDetailComponent Logic', () => {
 
       const injector = Injector.create({
         providers: [
-          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'asset-1' } } } },
+          { provide: ActivatedRoute, useValue: { paramMap: of(new Map([['id', 'asset-1']])) } },
           { provide: Router, useValue: { navigate: vi.fn() } },
           { provide: AssetService, useValue: { get: vi.fn().mockReturnValue(of({ id: 'asset-1', assetName: 'Chiller' })) } },
           { provide: AssetActivityService, useValue: { getListByAsset: vi.fn().mockReturnValue(of([])) } },
@@ -200,7 +200,7 @@ describe('AssetDetailComponent Logic', () => {
 
       const injector = Injector.create({
         providers: [
-          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'asset-1' } } } },
+          { provide: ActivatedRoute, useValue: { paramMap: of(new Map([['id', 'asset-1']])) } },
           { provide: Router, useValue: { navigate: vi.fn() } },
           { provide: AssetService, useValue: assetServiceMock },
           { provide: AssetActivityService, useValue: activityMock },
@@ -264,7 +264,7 @@ describe('AssetDetailComponent Logic', () => {
       };
       const injector = Injector.create({
         providers: [
-          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'asset-1' } } } },
+          { provide: ActivatedRoute, useValue: { paramMap: of(new Map([['id', 'asset-1']])) } },
           { provide: Router, useValue: { navigate: vi.fn() } },
           { provide: AssetService, useValue: { get: vi.fn().mockReturnValue(of({ id: 'asset-1', companyId: 'co-1', assetName: 'Forklift', status: 1 })) } },
           { provide: AssetActivityService, useValue: { getListByAsset: vi.fn().mockReturnValue(of([])) } },

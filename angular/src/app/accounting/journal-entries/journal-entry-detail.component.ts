@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, OnDestroy, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
@@ -13,6 +13,7 @@ import { DocumentConnectionsComponent } from '../../shared/components/document-c
 import { JournalEntryService } from '../../proxy/accounting/journal-entry.service';
 import type { JournalEntryDto } from '../../proxy/accounting/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { Subscription } from 'rxjs';
 
 const VOUCHER_TYPE_LABELS: Record<number, string> = {
   0: 'Journal Entry', 1: 'Inter Company Journal Entry', 2: 'Bank Entry', 3: 'Cash Entry',
@@ -168,7 +169,10 @@ const VOUCHER_TYPE_LABELS: Record<number, string> = {
     </abp-page>
   `
 })
-export class JournalEntryDetailComponent implements OnInit {
+export class JournalEntryDetailComponent implements OnInit, OnDestroy {
+  private routeSub?: Subscription;
+  /** Requests for the document on screen. Dropped when the URL moves to another one. */
+  private loadSub = new Subscription();
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private journalEntryService = inject(JournalEntryService);
@@ -220,8 +224,25 @@ export class JournalEntryDetailComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    const id = this.route.snapshot.paramMap.get('id')!;
-    this.loadEntry(id);
+    // Amend and Reverse open the new entry on this same route, which keeps the component.
+    this.routeSub = this.route.paramMap.subscribe((params) => {
+      this.clearEntry();
+      this.loadEntry(params.get('id')!);
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.routeSub?.unsubscribe();
+    this.loadSub.unsubscribe();
+  }
+
+  private clearEntry(): void {
+    this.loadSub.unsubscribe();
+    this.loadSub = new Subscription();
+    this.je.set(null);
+    this.totalDebit.set(0);
+    this.totalCredit.set(0);
+    this.difference.set(0);
   }
 
   private handleError(err: any): void {
@@ -278,7 +299,7 @@ export class JournalEntryDetailComponent implements OnInit {
   }
 
   private loadEntry(id: string): void {
-    this.journalEntryService.get(id).subscribe(data => {
+    this.loadSub.add(this.journalEntryService.get(id).subscribe(data => {
       this.je.set(data);
       const lines = (data as any).lines || [];
       const dr = lines.filter((l: any) => l.isDebit).reduce((s: number, l: any) => s + l.amount, 0);
@@ -286,7 +307,7 @@ export class JournalEntryDetailComponent implements OnInit {
       this.totalDebit.set(dr);
       this.totalCredit.set(cr);
       this.difference.set(Math.round((dr - cr) * 100) / 100);
-    });
+    }));
   }
 
   private reload(): void {

@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, OnDestroy, OnInit, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
@@ -8,6 +8,7 @@ import { PaymentOrderService } from '../../proxy/accounting/payment-order.servic
 import type { PaymentOrderDto } from '../../proxy/accounting/models';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { Subscription } from 'rxjs';
 
 const STATUS_LABELS = ['Draft', 'Submitted', 'Approved', 'Posted', 'Cancelled'];
 
@@ -80,7 +81,10 @@ const STATUS_LABELS = ['Draft', 'Submitted', 'Approved', 'Posted', 'Cancelled'];
     </abp-page>
   `,
 })
-export class PaymentOrderDetailComponent implements OnInit {
+export class PaymentOrderDetailComponent implements OnInit, OnDestroy {
+  private routeSub?: Subscription;
+  /** Requests for the document on screen. Dropped when the URL moves to another one. */
+  private loadSub = new Subscription();
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private service = inject(PaymentOrderService);
@@ -90,14 +94,27 @@ export class PaymentOrderDetailComponent implements OnInit {
   d: PaymentOrderDto | null = null;
   generatingBankFile = false;
 
-  ngOnInit(): void { this.load(); }
+  ngOnInit(): void {
+    // Amend opens the new order on this same route, which keeps the component.
+    this.routeSub = this.route.paramMap.subscribe(() => {
+      this.loadSub.unsubscribe();
+      this.loadSub = new Subscription();
+      this.d = null;
+      this.load();
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.routeSub?.unsubscribe();
+    this.loadSub.unsubscribe();
+  }
 
   load(): void {
     const id = this.route.snapshot.paramMap.get('id')!;
-    this.service.get(id).subscribe({
+    this.loadSub.add(this.service.get(id).subscribe({
       next: (r) => this.d = r,
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
-    });
+    }));
   }
 
   statusLabel(status: number | undefined): string { return STATUS_LABELS[status ?? 0] ?? 'Draft'; }
@@ -133,9 +150,9 @@ export class PaymentOrderDetailComponent implements OnInit {
   }
 
   cancel(): void {
+    const id = this.route.snapshot.paramMap.get('id')!;
     this.confirmation.warn('::AreYouSureToCancel', '::AreYouSure').subscribe((status) => {
       if (status === 'confirm') {
-        const id = this.route.snapshot.paramMap.get('id')!;
         this.service.cancel(id).subscribe({
           next: () => { this.toaster.success('::SuccessfullyCancelled'); this.load(); },
           error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::CancelFailed')),

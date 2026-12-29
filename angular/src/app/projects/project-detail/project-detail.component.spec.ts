@@ -29,7 +29,7 @@ describe('ProjectDetailComponent Task Dependencies', () => {
 
     const injector = Injector.create({
       providers: [
-        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'proj-1' } } } },
+        { provide: ActivatedRoute, useValue: { paramMap: of(new Map([['id', 'proj-1']])) } },
         { provide: ConfirmationService, useValue: { warn: vi.fn().mockReturnValue(of(Confirmation.Status.confirm)) } },
         { provide: Router, useValue: { navigate: vi.fn() } },
         { provide: ProjectService, useValue: projectMock },

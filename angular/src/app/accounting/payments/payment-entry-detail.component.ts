@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, signal, computed, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, OnDestroy, OnInit, signal, computed, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
@@ -16,6 +16,7 @@ import { PaymentEntryService } from '../../proxy/accounting/payment-entry.servic
 import { PaymentReconciliationService } from '../../proxy/accounting/payment-reconciliation.service';
 import type { PaymentEntryDto, LinkedAllocationDto, UnreconcileDto } from '../../proxy/accounting/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { Subscription } from 'rxjs';
 
 @Component({
   selector: 'app-payment-entry-detail',
@@ -266,7 +267,10 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
     </abp-page>
   `
 })
-export class PaymentEntryDetailComponent implements OnInit {
+export class PaymentEntryDetailComponent implements OnInit, OnDestroy {
+  private routeSub?: Subscription;
+  /** Requests for the document on screen. Dropped when the URL moves to another one. */
+  private loadSub = new Subscription();
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private paymentEntryService = inject(PaymentEntryService);
@@ -339,13 +343,13 @@ export class PaymentEntryDetailComponent implements OnInit {
   }
 
   private fetchLinkedAllocations(id: string): void {
-    this.paymentReconciliationService.getLinkedAllocations('PaymentEntry', id).subscribe({
+    this.loadSub.add(this.paymentReconciliationService.getLinkedAllocations('PaymentEntry', id).subscribe({
       next: (allocs) => this.linkedAllocations.set((allocs || []).map(a => ({ ...a, selected: true }))),
       error: (err: any) => {
         this.linkedAllocations.set([]);
         this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
-    });
+    }));
   }
 
   get workflowActions(): WorkflowAction[] {
@@ -368,23 +372,56 @@ export class PaymentEntryDetailComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    const id = this.route.snapshot.paramMap.get('id')!;
-    this.paymentEntryService.get(id).subscribe(data => {
-      this.entry.set(data);
-      this.references.set((data as any).references || []);
-      this.taxes.set((data as any).taxes || []);
-      if (data.status === 'Posted') {
-        this.fetchLinkedAllocations(id);
-      }
-      // Load company data for print layout
-      if ((data as any).companyId) {
-        this.companyService.get((data as any).companyId).subscribe({
-          next: (c) => this.companyData.set({ name: c.name || '', tin: c.taxId || '', sst: c.sstRegistrationNumber || '', address: c.address || '', phone: c.phone || '' }),
-          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
-        });
-      }
+    // Amend opens the new payment on this same route, which keeps the component.
+    this.routeSub = this.route.paramMap.subscribe((params) => {
+      this.clearEntry();
+      this.loadEntry(params.get('id')!);
     });
   }
+
+  ngOnDestroy(): void {
+    this.routeSub?.unsubscribe();
+    this.loadSub.unsubscribe();
+  }
+
+  private clearEntry(): void {
+    this.loadSub.unsubscribe();
+    this.loadSub = new Subscription();
+    this.entry.set(null);
+    this.references.set([]);
+    this.taxes.set([]);
+    this.linkedAllocations.set([]);
+    this.companyData.set({ name: '', tin: '', sst: '', address: '', phone: '' });
+    this.showUnreconcileModal.set(false);
+  }
+
+  private loadEntry(id: string): void {
+    this.loadSub.add(this.paymentEntryService.get(id).subscribe({
+      next: (data) => {
+        this.entry.set(data);
+        this.references.set((data as any).references || []);
+        this.taxes.set((data as any).taxes || []);
+        if (data.status === 'Posted') {
+          this.fetchLinkedAllocations(id);
+        } else {
+          this.linkedAllocations.set([]);
+        }
+        if ((data as any).companyId) {
+          this.loadCompanyData((data as any).companyId);
+        }
+      },
+      error: (err: any) => this.showError(err),
+    }));
+  }
+
+  /** Company details for the print layout */
+  private loadCompanyData(companyId: string): void {
+    this.loadSub.add(this.companyService.get(companyId).subscribe({
+      next: (c) => this.companyData.set({ name: c.name || '', tin: c.taxId || '', sst: c.sstRegistrationNumber || '', address: c.address || '', phone: c.phone || '' }),
+      error: (err: any) => this.showError(err),
+    }));
+  }
+
   private showError(err: any): void {
     this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
   }
@@ -415,25 +452,14 @@ export class PaymentEntryDetailComponent implements OnInit {
   }
 
   private reload(): void {
-    const id = this.route.snapshot.paramMap.get('id')!;
-    this.paymentEntryService.get(id).subscribe({
-      next: (data) => {
-        this.entry.set(data);
-        this.references.set((data as any).references || []);
-        if (data.status === 'Posted') {
-          this.fetchLinkedAllocations(id);
-        } else {
-          this.linkedAllocations.set([]);
-        }
-      },
-      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
-    });
+    this.loadEntry(this.route.snapshot.paramMap.get('id')!);
   }
 
   deleteEntry(): void {
+    const id = this.entry()!.id;
     this.confirmation.warn('::DeleteConfirmation', '::AreYouSure').subscribe((status) => {
       if (status !== Confirmation.Status.confirm) return;
-      this.paymentEntryService.delete(this.entry()!.id).subscribe({
+      this.paymentEntryService.delete(id).subscribe({
         next: () => this.router.navigate(['/accounting/payments']),
         error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });

@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, signal, computed, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, OnDestroy, OnInit, signal, computed, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -10,6 +10,7 @@ import { ActivityLogComponent } from '../../shared/components/activity-log/activ
 import type { ProjectDto, ProjectTaskDto, ProjectUserDto, UpdateProjectTaskDto } from '../../proxy/projects/models';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { Subscription } from 'rxjs';
 
 @Component({
   selector: 'app-project-detail',
@@ -503,7 +504,11 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
     .progress-bar { transition: width 0.3s; }
   `]
 })
-export class ProjectDetailComponent implements OnInit {
+export class ProjectDetailComponent implements OnInit, OnDestroy {
+  private routeSub?: Subscription;
+  /** Requests for the document on screen. Dropped when the URL moves to another one. */
+  private loadSub = new Subscription();
+  private projectId: string | null = null;
   private route = inject(ActivatedRoute);
   private confirmation = inject(ConfirmationService);
   private router = inject(Router);
@@ -566,27 +571,57 @@ export class ProjectDetailComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    const id = this.route.snapshot.paramMap.get('id');
-    if (!id) return;
+    // Duplicate opens the copy on this same route, which keeps the component.
+    this.routeSub = this.route.paramMap.subscribe((params) => {
+      this.clearProject();
+      this.projectId = params.get('id');
+      this.reload();
+    });
+  }
 
-    this.service.get(id).subscribe({
+  ngOnDestroy(): void {
+    this.routeSub?.unsubscribe();
+    this.loadSub.unsubscribe();
+  }
+
+  private clearProject(): void {
+    this.loadSub.unsubscribe();
+    this.loadSub = new Subscription();
+    this.project.set(null);
+    this.tasks.set([]);
+    this.loading.set(true);
+    this.newMemberUserId = '';
+    this.showTaskForm = false;
+    this.newTask = { subject: '', priority: 1, expectedStartDate: '', expectedEndDate: '' };
+    this.dependencyTask.set(null);
+    this.dependsOnTaskId.set('');
+    this.editingTask.set(null);
+    this.showDuplicateForm.set(false);
+    this.duplicateName = '';
+  }
+
+  /** Reloads the project in the URL, which may no longer be the one an action was started on. */
+  private reload(): void {
+    if (!this.projectId) return;
+    this.loadSub.add(this.service.get(this.projectId).subscribe({
       next: (p) => {
         this.project.set(p);
         this.loading.set(false);
-        this.loadTasks(id);
+        this.reloadTasks();
       },
       error: (err: any) => {
         this.loading.set(false);
         this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       }
-    });
+    }));
   }
 
-  private loadTasks(projectId: string): void {
-    this.service.getTasks(projectId).subscribe({
+  private reloadTasks(): void {
+    if (!this.projectId) return;
+    this.loadSub.add(this.service.getTasks(this.projectId).subscribe({
       next: (res: any) => this.tasks.set(res?.items ?? res ?? []),
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
-    });
+    }));
   }
 
   showDuplicateForm = signal(false);
@@ -619,14 +654,14 @@ export class ProjectDetailComponent implements OnInit {
 
     if (action === 'complete') {
       this.service.complete(id).subscribe({
-        next: () => this.ngOnInit(),
+        next: () => this.reload(),
         error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
       });
     } else if (action === 'cancel') {
       this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe(status => {
         if (status !== Confirmation.Status.confirm) return;
         this.service.cancel(id).subscribe({
-          next: () => this.ngOnInit(),
+          next: () => this.reload(),
           error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
         });
       });
@@ -663,7 +698,7 @@ export class ProjectDetailComponent implements OnInit {
         this.toaster.success('::TaskCreated');
         this.showTaskForm = false;
         this.newTask = { subject: '', priority: 1, expectedStartDate: '', expectedEndDate: '' };
-        this.loadTasks(projectId);
+        this.reloadTasks();
       },
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
@@ -672,7 +707,7 @@ export class ProjectDetailComponent implements OnInit {
   startTask(task: ProjectTaskDto): void {
     if (!task.id) return;
     this.service.startTask(task.id).subscribe({
-      next: () => this.loadTasks(this.project()!.id!),
+      next: () => this.reloadTasks(),
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
@@ -680,7 +715,7 @@ export class ProjectDetailComponent implements OnInit {
   completeTask(task: ProjectTaskDto): void {
     if (!task.id) return;
     this.service.completeTask(task.id).subscribe({
-      next: () => this.loadTasks(this.project()!.id!),
+      next: () => this.reloadTasks(),
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
   }
@@ -690,7 +725,7 @@ export class ProjectDetailComponent implements OnInit {
     this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe(status => {
       if (status !== Confirmation.Status.confirm) return;
       this.service.cancelTask(task.id!).subscribe({
-        next: () => this.loadTasks(this.project()!.id!),
+        next: () => this.reloadTasks(),
         error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
@@ -701,7 +736,7 @@ export class ProjectDetailComponent implements OnInit {
     this.confirmation.warn('::DeleteTaskConfirmation', '::AreYouSure').subscribe(status => {
       if (status !== Confirmation.Status.confirm) return;
       this.service.deleteTask(task.id!).subscribe({
-        next: () => this.loadTasks(this.project()!.id!),
+        next: () => this.reloadTasks(),
         error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
@@ -712,7 +747,7 @@ export class ProjectDetailComponent implements OnInit {
     this.service.updateTaskStatus(task.id, status as any).subscribe({
       next: () => {
         this.toaster.success('::SuccessfullyUpdated');
-        this.loadTasks(this.project()!.id!);
+        this.reloadTasks();
       },
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
     });
@@ -745,7 +780,7 @@ export class ProjectDetailComponent implements OnInit {
         this.savingTask.set(false);
         this.editingTask.set(null);
         this.toaster.success('::SuccessfullyUpdated');
-        if (this.project()?.id) this.loadTasks(this.project()!.id!);
+        this.reloadTasks();
       },
       error: (err: any) => {
         this.savingTask.set(false);
@@ -765,7 +800,7 @@ export class ProjectDetailComponent implements OnInit {
         this.dependencyTask.set(null);
         this.dependsOnTaskId.set('');
         this.toaster.success('::SuccessfullyDeleted');
-        if (this.project()?.id) this.loadTasks(this.project()!.id!);
+        this.reloadTasks();
       },
       error: (err: any) => {
         this.addingDependency.set(false);
@@ -786,7 +821,7 @@ export class ProjectDetailComponent implements OnInit {
         this.dependencyTask.set(null);
         this.dependsOnTaskId.set('');
         this.toaster.success('::DependencyAdded');
-        if (this.project()?.id) this.loadTasks(this.project()!.id!);
+        this.reloadTasks();
       },
       error: (err: any) => {
         this.addingDependency.set(false);
@@ -817,7 +852,7 @@ export class ProjectDetailComponent implements OnInit {
     this.service.createUser({ projectId, userId }).subscribe({
       next: () => {
         this.newMemberUserId = '';
-        this.ngOnInit();
+        this.reload();
       },
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
@@ -828,7 +863,7 @@ export class ProjectDetailComponent implements OnInit {
     this.confirmation.warn('::RemoveMemberConfirmation', '::AreYouSure').subscribe(status => {
       if (status !== Confirmation.Status.confirm) return;
       this.service.deleteUser(member.id!).subscribe({
-        next: () => this.ngOnInit(),
+        next: () => this.reload(),
         error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
       });
     });
@@ -839,7 +874,7 @@ export class ProjectDetailComponent implements OnInit {
     const updated = { viewAttachments: !!member.viewAttachments, hideTimesheets: !!member.hideTimesheets };
     updated[flag] = !updated[flag];
     this.service.updateUser(member.id, updated).subscribe({
-      next: () => this.ngOnInit(),
+      next: () => this.reload(),
       error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'))
     });
   }

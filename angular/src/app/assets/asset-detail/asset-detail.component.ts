@@ -1,4 +1,4 @@
-import { Component, computed, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, computed, inject, OnDestroy, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
@@ -22,6 +22,7 @@ import type { AccountDto } from '../../proxy/accounting/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { Subscription } from 'rxjs';
 
 @Component({
   selector: 'app-asset-detail',
@@ -333,7 +334,12 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
     </abp-page>
   `,
 })
-export class AssetDetailComponent implements OnInit {
+export class AssetDetailComponent implements OnInit, OnDestroy {
+  private routeSub?: Subscription;
+  /** Requests for the document on screen. Dropped when the URL moves to another one. */
+  private loadSub = new Subscription();
+  private assetId: string | null = null;
+
   getAssetStatusLabel(status?: AssetStatus | number | null): string {
     return AssetStatus[status ?? AssetStatus.Draft] ?? 'Draft';
   }
@@ -385,18 +391,14 @@ export class AssetDetailComponent implements OnInit {
   };
 
   ngOnInit(): void {
-    const id = this.route.snapshot.paramMap.get('id');
-    if (id) {
-      this.service.get(id).subscribe({
-        next: a => {
-          this.asset.set(a);
-          this.refreshAccounts();
-        },
-        error: (err: any) => this.handleError(err),
-      });
-      this.loadActivities(id);
-      this.loadMaintenance(id);
-    }
+    // Split opens the new asset on this same route, which keeps the component.
+    this.routeSub = this.route.paramMap.subscribe((params) => {
+      this.clearAsset();
+      this.assetId = params.get('id');
+      this.reload();
+      this.reloadActivities();
+      if (this.assetId) this.loadMaintenance(this.assetId);
+    });
     const cid = this.asset()?.companyId || this.companyContext?.currentCompanyId?.() || undefined;
     this.accountService.getList({ companyId: cid, skipCount: 0, maxResultCount: 500, sorting: 'accountCode asc' } as any).subscribe({
       next: res => {
@@ -407,6 +409,46 @@ export class AssetDetailComponent implements OnInit {
     });
   }
 
+  ngOnDestroy(): void {
+    this.routeSub?.unsubscribe();
+    this.loadSub.unsubscribe();
+  }
+
+  private clearAsset(): void {
+    this.loadSub.unsubscribe();
+    this.loadSub = new Subscription();
+    this.asset.set(null);
+    this.assetActivities.set([]);
+    this.assetMaintenance.set(null);
+    this.maintenanceLogs.set([]);
+    this.showSellForm = false;
+    this.showScrapForm = false;
+    this.showSplitForm = false;
+    this.showActivityForm = false;
+    this.activityForm = {
+      activityType: AssetActivityType.Repaired,
+      transactionDate: todayLocalDate(),
+      subject: '',
+      details: '',
+    };
+  }
+
+  /** Reloads the asset in the URL, which may no longer be the one an action was started on. */
+  private reload(): void {
+    if (!this.assetId) return;
+    this.loadSub.add(this.service.get(this.assetId).subscribe({
+      next: a => {
+        this.asset.set(a);
+        this.refreshAccounts();
+      },
+      error: (err: any) => this.handleError(err),
+    }));
+  }
+
+  private reloadActivities(): void {
+    if (this.assetId) this.loadActivities(this.assetId);
+  }
+
   private refreshAccounts(): void {
     const cid = this.asset()?.companyId || '';
     this.accounts = this.allAccounts.filter(
@@ -415,21 +457,21 @@ export class AssetDetailComponent implements OnInit {
   }
 
   loadActivities(assetId: string): void {
-    this.assetActivityService.getListByAsset(assetId).subscribe({
+    this.loadSub.add(this.assetActivityService.getListByAsset(assetId).subscribe({
       next: list => this.assetActivities.set(list ?? []),
       error: (err: any) => this.handleError(err),
-    });
+    }));
   }
 
   loadMaintenance(assetId: string): void {
-    this.assetMaintenanceService.getByAsset(assetId).subscribe({
+    this.loadSub.add(this.assetMaintenanceService.getByAsset(assetId).subscribe({
       next: m => this.assetMaintenance.set(m ?? null),
       error: (err: any) => { this.assetMaintenance.set(null); this.handleError(err); },
-    });
-    this.assetMaintenanceLogService.getLogsByAsset(assetId).subscribe({
+    }));
+    this.loadSub.add(this.assetMaintenanceLogService.getLogsByAsset(assetId).subscribe({
       next: logs => this.maintenanceLogs.set(logs ?? []),
       error: (err: any) => { this.maintenanceLogs.set([]); this.handleError(err); },
-    });
+    }));
   }
 
   getActivityTypeLabel(activityType: AssetActivityType | undefined): string {
@@ -454,7 +496,7 @@ export class AssetDetailComponent implements OnInit {
           this.showActivityForm = false;
           this.activityForm.subject = '';
           this.activityForm.details = '';
-          this.loadActivities(assetId);
+          this.reloadActivities();
         },
         error: (err: any) => this.handleError(err),
       });
@@ -477,14 +519,10 @@ export class AssetDetailComponent implements OnInit {
 
   onAction(name: string): void {
     const id = this.asset()!.id!;
-    const reload = () => this.service.get(id).subscribe({
-      next: a => this.asset.set(a),
-      error: (err: any) => this.handleError(err),
-    });
     const today = todayLocalDate();
     switch (name) {
       case 'submit':
-        this.service.submit(id).subscribe({ next: reload, error: (err: any) => this.handleError(err) });
+        this.service.submit(id).subscribe({ next: () => this.reload(), error: (err: any) => this.handleError(err) });
         break;
       case 'sell':
         this.sellForm = { disposalDate: today, amount: 0, settlementAccountId: '' };
@@ -506,13 +544,13 @@ export class AssetDetailComponent implements OnInit {
       case 'restore':
         this.confirmation.warn('::AssetRestoreConfirmation', '::AreYouSure').subscribe(status => {
           if (status !== Confirmation.Status.confirm) return;
-          this.service.restore(id).subscribe({ next: reload, error: (err: any) => this.handleError(err) });
+          this.service.restore(id).subscribe({ next: () => this.reload(), error: (err: any) => this.handleError(err) });
         });
         break;
       case 'cancel':
         this.confirmation.warn('::AssetCancelConfirmation', '::AreYouSure').subscribe(status => {
           if (status !== Confirmation.Status.confirm) return;
-          this.service.cancel(id).subscribe({ next: reload, error: (err: any) => this.handleError(err) });
+          this.service.cancel(id).subscribe({ next: () => this.reload(), error: (err: any) => this.handleError(err) });
         });
         break;
     }
@@ -525,11 +563,8 @@ export class AssetDetailComponent implements OnInit {
       next: () => {
         this.isDisposing.set(false);
         this.showScrapForm = false;
-        this.service.get(id).subscribe({
-          next: a => this.asset.set(a),
-          error: (err: any) => this.handleError(err),
-        });
-        this.loadActivities(id);
+        this.reload();
+        this.reloadActivities();
       },
       error: (err: any) => {
         this.isDisposing.set(false);
@@ -540,16 +575,12 @@ export class AssetDetailComponent implements OnInit {
 
   confirmSell(): void {
     const id = this.asset()!.id!;
-    const reload = () => this.service.get(id).subscribe({
-      next: a => this.asset.set(a),
-      error: (err: any) => this.handleError(err),
-    });
     this.isDisposing.set(true);
     this.service.sell(id, this.sellForm.disposalDate, this.sellForm.amount, this.sellForm.settlementAccountId || null).subscribe({
       next: () => {
         this.isDisposing.set(false);
         this.showSellForm = false;
-        reload();
+        this.reload();
       },
       error: (err: any) => {
         this.isDisposing.set(false);
@@ -560,15 +591,11 @@ export class AssetDetailComponent implements OnInit {
 
   confirmSplit(): void {
     const id = this.asset()!.id!;
-    const reload = () => this.service.get(id).subscribe({
-      next: a => this.asset.set(a),
-      error: (err: any) => this.handleError(err),
-    });
     this.service.split(id, this.splitQty).subscribe({
       next: newAsset => {
         this.showSplitForm = false;
-        reload();
         if (newAsset?.id) this.router.navigate(['/assets', newAsset.id]);
+        else this.reload();
       },
       error: (err: any) => this.handleError(err),
     });

@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
@@ -11,6 +11,7 @@ import { DeferredAccountingType } from '../../proxy/accounting/deferred-accounti
 import type { DeferredAccountingPreviewDto, ProcessDeferredAccountingDto } from '../../proxy/accounting/models';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { Subscription } from 'rxjs';
 
 @Component({
   selector: 'app-process-deferred-accounting-detail',
@@ -157,7 +158,11 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
     </div>
   `
 })
-export class ProcessDeferredAccountingDetailComponent implements OnInit {
+export class ProcessDeferredAccountingDetailComponent implements OnInit, OnDestroy {
+  private routeSub?: Subscription;
+  /** Requests for the document on screen. Dropped when the URL moves to another one. */
+  private loadSub = new Subscription();
+  private accountsSub?: Subscription;
   private fb = inject(FormBuilder);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
@@ -180,56 +185,92 @@ export class ProcessDeferredAccountingDetailComponent implements OnInit {
   private allAccounts: any[] = [];
 
   constructor() {
-    const today = todayLocalDate();
     this.form = this.fb.group({
       companyId: ['', Validators.required],
       type: [DeferredAccountingType.Income, Validators.required],
       accountId: [null],
-      postingDate: [today, Validators.required],
-      startDate: [today, Validators.required],
-      endDate: [today, Validators.required],
+      postingDate: ['', Validators.required],
+      startDate: ['', Validators.required],
+      endDate: ['', Validators.required],
     });
+    this.form.patchValue(this.defaults());
+  }
+
+  private defaults() {
+    const today = todayLocalDate();
+    return {
+      companyId: '', type: DeferredAccountingType.Income, accountId: null,
+      postingDate: today, startDate: today, endDate: today,
+    };
   }
 
   ngOnInit() {
-    this.processId = this.route.snapshot.params['id'];
-    this.isNew = !this.processId || this.processId === 'new';
-
     this.form.get('companyId')?.valueChanges.subscribe((companyId: string | null) => {
       this.loadAccounts(companyId);
     });
 
-    this.companyService.getList({ skipCount: 0, maxResultCount: 100 } as any).subscribe(res => {
-      this.companies = res.items || [];
-      if (this.isNew && this.companies.length > 0 && !this.form.get('companyId')?.value) {
-        this.form.patchValue({ companyId: this.companies[0].id });
-      }
+    // Saving a new process opens it on this same route, which keeps the component.
+    this.routeSub = this.route.paramMap.subscribe((params) => {
+      this.clearProcess();
+      this.processId = params.get('id');
+      this.isNew = !this.processId || this.processId === 'new';
+      this.loadAccounts();
+      this.selectDefaultCompany();
+      if (!this.isNew && this.processId) this.loadProcess(this.processId);
     });
 
-    this.loadAccounts(this.form.get('companyId')?.value);
+    this.companyService.getList({ skipCount: 0, maxResultCount: 100 } as any).subscribe(res => {
+      this.companies = res.items || [];
+      this.selectDefaultCompany();
+    });
+  }
 
-    if (!this.isNew && this.processId) {
-      this.service.get(this.processId).subscribe(res => {
-        this.process = res;
-        this.form.patchValue({
-          companyId: res.companyId,
-          type: res.type,
-          accountId: res.accountId,
-          postingDate: res.postingDate.split('T')[0],
-          startDate: res.startDate.split('T')[0],
-          endDate: res.endDate.split('T')[0],
-        });
+  ngOnDestroy() {
+    this.routeSub?.unsubscribe();
+    this.loadSub.unsubscribe();
+    this.accountsSub?.unsubscribe();
+  }
 
-        if (res.isSubmitted || res.isCancelled) {
-          this.form.disable();
-        }
-      });
+  private clearProcess(): void {
+    this.loadSub.unsubscribe();
+    this.loadSub = new Subscription();
+    this.process = null;
+    this.previewResult = null;
+    this.previewLoading = false;
+    // A submitted process left the form disabled
+    this.form.enable({ emitEvent: false });
+    this.form.reset(this.defaults(), { emitEvent: false });
+  }
+
+  private selectDefaultCompany(): void {
+    if (this.isNew && this.companies.length > 0 && !this.form.get('companyId')?.value) {
+      this.form.patchValue({ companyId: this.companies[0].id });
     }
+  }
+
+  private loadProcess(id: string): void {
+    this.loadSub.add(this.service.get(id).subscribe(res => {
+      this.process = res;
+      this.form.patchValue({
+        companyId: res.companyId,
+        type: res.type,
+        accountId: res.accountId,
+        postingDate: res.postingDate.split('T')[0],
+        startDate: res.startDate.split('T')[0],
+        endDate: res.endDate.split('T')[0],
+      });
+
+      if (res.isSubmitted || res.isCancelled) {
+        this.form.disable();
+      }
+    }));
   }
 
   private loadAccounts(companyId?: string | null): void {
     const cid = companyId || this.form.get('companyId')?.value || undefined;
-    this.accountService.getList({ companyId: cid, skipCount: 0, maxResultCount: 500 } as any).subscribe(res => {
+    // A late list for the previous company would clear the account chosen for this one
+    this.accountsSub?.unsubscribe();
+    this.accountsSub = this.accountService.getList({ companyId: cid, skipCount: 0, maxResultCount: 500 } as any).subscribe(res => {
       this.allAccounts = res.items || [];
       this.refreshAccounts(cid);
     });
@@ -250,7 +291,7 @@ export class ProcessDeferredAccountingDetailComponent implements OnInit {
     if (this.form.invalid) return;
     const v = this.form.getRawValue();
     this.previewLoading = true;
-    this.service.previewDeferredAccounting({
+    this.loadSub.add(this.service.previewDeferredAccounting({
       companyId: v.companyId,
       type: v.type,
       accountId: v.accountId || null,
@@ -265,7 +306,7 @@ export class ProcessDeferredAccountingDetailComponent implements OnInit {
         this.previewLoading = false;
         this.toaster.error(extractAbpErrorMessage(err, '::Failed'));
       },
-    });
+    }));
   }
 
   save() {
@@ -278,9 +319,10 @@ export class ProcessDeferredAccountingDetailComponent implements OnInit {
         error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::Failed')),
       });
     } else if (this.processId) {
-      this.service.update(this.processId, this.form.value).subscribe({
+      const id = this.processId;
+      this.service.update(id, this.form.value).subscribe({
         next: (res) => {
-          this.process = res;
+          if (this.processId === id) this.process = res;
           this.toaster.success('::SuccessfullySaved');
         },
         error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::Failed')),
@@ -290,10 +332,13 @@ export class ProcessDeferredAccountingDetailComponent implements OnInit {
 
   submit() {
     if (!this.processId) return;
-    this.service.submit(this.processId).subscribe({
+    const id = this.processId;
+    this.service.submit(id).subscribe({
       next: (res) => {
-        this.process = res;
-        this.form.disable();
+        if (this.processId === id) {
+          this.process = res;
+          this.form.disable();
+        }
         this.toaster.success(
           this.localization.instant('::ProcessDeferredProcessed', String(res.entriesProcessed ?? 0))
         );
@@ -309,7 +354,7 @@ export class ProcessDeferredAccountingDetailComponent implements OnInit {
       if (status !== Confirmation.Status.confirm) return;
       this.service.cancel(id).subscribe({
         next: (res) => {
-          this.process = res;
+          if (this.processId === id) this.process = res;
           this.toaster.success('::ProcessDeferredCancelled');
         },
         error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::Failed')),

@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormArray, FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
@@ -8,6 +8,7 @@ import { CashierClosingService } from '../../proxy/accounting/cashier-closing.se
 import type { CashierClosingDto } from '../../proxy/accounting/models';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { Subscription } from 'rxjs';
 
 @Component({
   selector: 'app-cashier-closing-detail',
@@ -146,7 +147,10 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
     </div>
   `
 })
-export class CashierClosingDetailComponent implements OnInit {
+export class CashierClosingDetailComponent implements OnInit, OnDestroy {
+  private routeSub?: Subscription;
+  /** Requests for the document on screen. Dropped when the URL moves to another one. */
+  private loadSub = new Subscription();
   private fb = inject(FormBuilder);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
@@ -161,16 +165,20 @@ export class CashierClosingDetailComponent implements OnInit {
   netAmountDisplay = 0;
 
   constructor() {
-    const today = todayLocalDate();
     this.form = this.fb.group({
-      date: [today, Validators.required],
-      fromTime: ['08:00:00', Validators.required],
-      toTime: ['17:00:00', Validators.required],
+      date: ['', Validators.required],
+      fromTime: ['', Validators.required],
+      toTime: ['', Validators.required],
       custody: [0],
       expense: [0],
       returns: [0],
       payments: this.fb.array([]),
     });
+    this.form.patchValue(this.defaults());
+  }
+
+  private defaults() {
+    return { date: todayLocalDate(), fromTime: '08:00:00', toTime: '17:00:00', custody: 0, expense: 0, returns: 0 };
   }
 
   get payments(): FormArray {
@@ -182,35 +190,55 @@ export class CashierClosingDetailComponent implements OnInit {
   }
 
   ngOnInit() {
-    this.closingId = this.route.snapshot.params['id'];
-    this.isNew = !this.closingId || this.closingId === 'new';
+    // Saving a new closing opens it on this same route, which keeps the component.
+    this.routeSub = this.route.paramMap.subscribe((params) => {
+      this.clearClosing();
+      this.closingId = params.get('id');
+      this.isNew = !this.closingId || this.closingId === 'new';
+      if (!this.isNew && this.closingId) this.loadClosing(this.closingId);
+    });
+  }
 
-    if (!this.isNew && this.closingId) {
-      this.service.get(this.closingId).subscribe(res => {
-        this.closing = res;
-        this.outstandingDisplay = res.outstandingAmount.toFixed(2);
-        this.netAmountDisplay = res.netAmount;
+  ngOnDestroy() {
+    this.routeSub?.unsubscribe();
+    this.loadSub.unsubscribe();
+  }
 
-        this.form.patchValue({
-          date: res.date.split('T')[0],
-          fromTime: res.fromTime,
-          toTime: res.toTime,
-          custody: res.custody,
-          expense: res.expense,
-          returns: res.returns,
-        });
+  private clearClosing(): void {
+    this.loadSub.unsubscribe();
+    this.loadSub = new Subscription();
+    this.closing = null;
+    this.outstandingDisplay = '0.00';
+    this.netAmountDisplay = 0;
+    this.payments.clear();
+    this.form.reset(this.defaults());
+  }
 
-        this.payments.clear();
-        if (res.payments) {
-          res.payments.forEach(p => {
-            this.payments.push(this.fb.group({
-              modeOfPayment: [p.modeOfPayment, Validators.required],
-              amount: [p.amount, Validators.required]
-            }));
-          });
-        }
+  private loadClosing(id: string): void {
+    this.loadSub.add(this.service.get(id).subscribe(res => {
+      this.closing = res;
+      this.outstandingDisplay = res.outstandingAmount.toFixed(2);
+      this.netAmountDisplay = res.netAmount;
+
+      this.form.patchValue({
+        date: res.date.split('T')[0],
+        fromTime: res.fromTime,
+        toTime: res.toTime,
+        custody: res.custody,
+        expense: res.expense,
+        returns: res.returns,
       });
-    }
+
+      this.payments.clear();
+      if (res.payments) {
+        res.payments.forEach(p => {
+          this.payments.push(this.fb.group({
+            modeOfPayment: [p.modeOfPayment, Validators.required],
+            amount: [p.amount, Validators.required]
+          }));
+        });
+      }
+    }));
   }
 
   addPayment() {
@@ -240,7 +268,7 @@ export class CashierClosingDetailComponent implements OnInit {
   }
 
   fetchShiftTotals() {
-    this.service.calculateShiftTotals({
+    this.loadSub.add(this.service.calculateShiftTotals({
       date: this.form.get('date')?.value,
       fromTime: this.form.get('fromTime')?.value,
       toTime: this.form.get('toTime')?.value,
@@ -257,7 +285,7 @@ export class CashierClosingDetailComponent implements OnInit {
       }
       this.recalculateLocalNet();
       this.toaster.info('::ShiftTotalsUpdated');
-    });
+    }));
   }
 
   save() {
@@ -270,9 +298,10 @@ export class CashierClosingDetailComponent implements OnInit {
         error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::Failed')),
       });
     } else if (this.closingId) {
-      this.service.update(this.closingId, this.form.value).subscribe({
+      const id = this.closingId;
+      this.service.update(id, this.form.value).subscribe({
         next: (res) => {
-          this.closing = res;
+          if (this.closingId === id) this.closing = res;
           this.toaster.success('::SuccessfullySaved');
         },
         error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::Failed')),
@@ -282,9 +311,10 @@ export class CashierClosingDetailComponent implements OnInit {
 
   submit() {
     if (!this.closingId) return;
-    this.service.submit(this.closingId).subscribe({
+    const id = this.closingId;
+    this.service.submit(id).subscribe({
       next: (res) => {
-        this.closing = res;
+        if (this.closingId === id) this.closing = res;
         this.toaster.success('::CashierClosingSubmittedSuccessfully');
       },
       error: (err) => this.toaster.error(extractAbpErrorMessage(err, '::Failed')),
