@@ -25,6 +25,8 @@ public class PaymentLedgerService : DomainService
         _accountRepository = accountRepository;
     }
 
+    private Guid CreateGuid() => LazyServiceProvider != null ? GuidGenerator.Create() : Guid.NewGuid();
+
     /// <summary>
     /// Create a PLE entry (e.g., when an invoice is submitted).
     /// </summary>
@@ -38,7 +40,7 @@ public class PaymentLedgerService : DomainService
         Guid? tenantId = null)
     {
         var ple = new PaymentLedgerEntry(
-            GuidGenerator.Create(), companyId, postingDate,
+            CreateGuid(), companyId, postingDate,
             accountId, partyType, partyId,
             voucherType, voucherId,
             againstVoucherType, againstVoucherId,
@@ -184,7 +186,7 @@ public class PaymentLedgerService : DomainService
     public async Task<PaymentLedgerEntry> CreateReversalAsync(PaymentLedgerEntry original, Guid? tenantId = null)
     {
         var reversal = new PaymentLedgerEntry(
-            GuidGenerator.Create(), original.CompanyId, DateTime.UtcNow,
+            CreateGuid(), original.CompanyId, DateTime.UtcNow,
             original.AccountId, original.PartyType, original.PartyId,
             original.VoucherType, original.VoucherId,
             original.AgainstVoucherType, original.AgainstVoucherId,
@@ -202,7 +204,8 @@ public class PaymentLedgerService : DomainService
     /// <summary>
     /// Reconcile a payment against an invoice.
     /// Creates a new PLE entry that points from the payment voucher to the target invoice voucher,
-    /// reducing outstanding on the invoice.
+    /// reducing outstanding on the invoice, and splits/shrinks any unallocated self-referencing PLE
+    /// on the payment voucher so party PLE balances are never double-counted (ERPNext accounts/utils.py).
     /// 
     /// Validates stale outstanding at execution time (not just allocation UI time).
     /// </summary>
@@ -222,12 +225,78 @@ public class PaymentLedgerService : DomainService
         Guid? tenantId = null)
     {
         // Real-time outstanding validation at reconcile time (prevents over-allocation)
-        var currentOutstanding = await GetOutstandingAsync(invoiceVoucherType, invoiceVoucherId);
+        var currentOutstanding = await GetOutstandingAsync(
+            invoiceVoucherType,
+            invoiceVoucherId,
+            accountId != Guid.Empty ? accountId : null);
         if (Math.Abs(allocatedAmountInAccountCurrency) > Math.Abs(currentOutstanding) + 0.01m)
         {
             throw new Volo.Abp.BusinessException("MyERP:02009")
                 .WithData("outstanding", currentOutstanding)
                 .WithData("allocatedAmount", allocatedAmountInAccountCurrency);
+        }
+
+        // Validate and shrink/delink any active self-referencing unallocated PLE on the payment voucher
+        // so reconciling never double-counts party PLE balance or leaves stale unallocated amounts.
+        var pleQuery = await _pleRepository.GetQueryableAsync();
+        var selfPlesQuery = pleQuery.Where(p =>
+            p.VoucherType == paymentVoucherType
+            && p.VoucherId == paymentVoucherId
+            && p.AgainstVoucherType == paymentVoucherType
+            && p.AgainstVoucherId == paymentVoucherId
+            && !p.Delinked
+            && !p.IsReversal);
+        if (accountId != Guid.Empty)
+        {
+            selfPlesQuery = selfPlesQuery.Where(p => p.AccountId == accountId);
+        }
+
+        var selfPles = selfPlesQuery.ToList();
+        if (selfPles.Count > 0)
+        {
+            var availableAcc = selfPles.Sum(p => p.AmountInAccountCurrency);
+            var availableBase = selfPles.Sum(p => p.Amount);
+            if (Math.Abs(allocatedAmountInAccountCurrency) > Math.Abs(availableAcc) + 0.01m)
+            {
+                throw new Volo.Abp.BusinessException("MyERP:02009")
+                    .WithData("unallocated", Math.Abs(availableAcc))
+                    .WithData("allocatedAmount", allocatedAmountInAccountCurrency);
+            }
+
+            foreach (var sp in selfPles)
+            {
+                sp.Delinked = true;
+            }
+            await _pleRepository.UpdateManyAsync(selfPles);
+
+            var selfSign = availableAcc < 0m ? -1m : 1m;
+            var remainingAcc = availableAcc - (selfSign * Math.Abs(allocatedAmountInAccountCurrency));
+            var remainingBase = availableBase - (selfSign * Math.Abs(allocatedAmount));
+
+            if (Math.Abs(remainingAcc) > 0.005m)
+            {
+                var template = selfPles[0];
+                var remainderPle = new PaymentLedgerEntry(
+                    CreateGuid(),
+                    template.CompanyId,
+                    template.PostingDate,
+                    template.AccountId,
+                    template.PartyType,
+                    template.PartyId,
+                    paymentVoucherType,
+                    paymentVoucherId,
+                    paymentVoucherType,
+                    paymentVoucherId,
+                    remainingBase,
+                    remainingAcc,
+                    template.AccountCurrency,
+                    tenantId ?? template.TenantId)
+                {
+                    DueDate = template.DueDate,
+                    CostCenterId = template.CostCenterId,
+                };
+                await _pleRepository.InsertAsync(remainderPle);
+            }
         }
 
         // Per ERPNext commit 7623dae273: determine Receivable vs Payable direction from the selected
@@ -237,7 +306,7 @@ public class PaymentLedgerService : DomainService
         var effectiveSign = allocatedAmount < 0m ? -sign : sign;
 
         var ple = new PaymentLedgerEntry(
-            GuidGenerator.Create(), companyId, postingDate,
+            CreateGuid(), companyId, postingDate,
             accountId, partyType, partyId,
             paymentVoucherType, paymentVoucherId,
             invoiceVoucherType, invoiceVoucherId,
@@ -281,6 +350,12 @@ public class PaymentLedgerService : DomainService
         string invoiceVoucherType,
         Guid invoiceVoucherId)
     {
+        if (string.Equals(paymentVoucherType, invoiceVoucherType, StringComparison.OrdinalIgnoreCase)
+            && paymentVoucherId == invoiceVoucherId)
+        {
+            return;
+        }
+
         var query = await _pleRepository.GetQueryableAsync();
         var entries = query
             .Where(p => p.VoucherType == paymentVoucherType
@@ -298,6 +373,52 @@ public class PaymentLedgerService : DomainService
         if (entries.Count > 0)
         {
             await _pleRepository.UpdateManyAsync(entries);
+
+            // Restore self-referencing unallocated PLE so party balance stays invariant
+            // and the unlinked payment/credit note becomes available for re-reconciliation.
+            var restoredGroups = entries
+                .Where(e => !e.IsReversal)
+                .GroupBy(e => new
+                {
+                    e.CompanyId,
+                    e.AccountId,
+                    e.PartyType,
+                    e.PartyId,
+                    e.AccountCurrency,
+                    e.CostCenterId,
+                    e.TenantId,
+                });
+
+            foreach (var group in restoredGroups)
+            {
+                var sumBase = group.Sum(e => e.Amount);
+                var sumAcc = group.Sum(e => e.AmountInAccountCurrency);
+                if (Math.Abs(sumAcc) <= 0.005m)
+                {
+                    continue;
+                }
+
+                var first = group.First();
+                var restoredSelfPle = new PaymentLedgerEntry(
+                    CreateGuid(),
+                    group.Key.CompanyId,
+                    first.PostingDate,
+                    group.Key.AccountId,
+                    group.Key.PartyType,
+                    group.Key.PartyId,
+                    paymentVoucherType,
+                    paymentVoucherId,
+                    paymentVoucherType,
+                    paymentVoucherId,
+                    sumBase,
+                    sumAcc,
+                    group.Key.AccountCurrency,
+                    group.Key.TenantId)
+                {
+                    CostCenterId = group.Key.CostCenterId,
+                };
+                await _pleRepository.InsertAsync(restoredSelfPle);
+            }
         }
     }
 

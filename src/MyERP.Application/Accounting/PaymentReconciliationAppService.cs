@@ -64,24 +64,33 @@ public class PaymentReconciliationAppService : ApplicationService, IPaymentRecon
         ValidateLimit(invoiceLimit, "Invoice Limit");
 
         var vouchers = await _pleService.GetOutstandingVouchersAsync(partyType, partyId, accountId);
-        var query = vouchers.Select(v => new OutstandingInvoiceDto
+        var filtered = new List<OutstandingInvoiceDto>();
+        foreach (var v in vouchers)
         {
-            AccountId = v.AccountId,
-            VoucherId = v.VoucherId,
-            VoucherType = v.VoucherType,
-            Outstanding = v.Outstanding,
-        });
+            if (invoiceLimit.HasValue && invoiceLimit.Value > 0 && filtered.Count >= invoiceLimit.Value)
+            {
+                break;
+            }
 
-        if (invoiceLimit.HasValue && invoiceLimit.Value > 0)
-        {
-            query = query.Take(invoiceLimit.Value);
+            if (!await _engine.IsInvoiceSideOutstandingAsync(partyType, v.AccountId ?? accountId, v.VoucherType, v.Outstanding))
+            {
+                continue;
+            }
+
+            filtered.Add(new OutstandingInvoiceDto
+            {
+                AccountId = v.AccountId,
+                VoucherId = v.VoucherId,
+                VoucherType = v.VoucherType,
+                Outstanding = v.Outstanding,
+            });
         }
 
-        return query.ToList();
+        return filtered;
     }
 
     /// <summary>
-    /// Get unallocated payments (Payment Entries and Journal Entries) for a party — the payment
+    /// Get unallocated payments (Payment Entries, Journal Entries, and Credit/Debit Notes) for a party — the payment
     /// side of the reconciliation UI, optionally filtered by Receivable/Payable account (ERPNext commit 7623dae273).
     /// </summary>
     public async Task<List<UnreconciledPaymentDto>> GetUnreconciledPaymentsAsync(
@@ -119,6 +128,8 @@ public class PaymentReconciliationAppService : ApplicationService, IPaymentRecon
                 var je = await _journalEntryRepository.FindAsync(p.VoucherId);
                 if (je == null) continue;
                 var jeCompany = await _companyRepository.GetAsync(je.CompanyId);
+                var partyLine = je.Lines?.FirstOrDefault(l =>
+                    (!accountId.HasValue || l.AccountId == accountId.Value) && l.ExchangeRate > 0m);
                 result.Add(new UnreconciledPaymentDto
                 {
                     VoucherType = p.VoucherType,
@@ -127,8 +138,42 @@ public class PaymentReconciliationAppService : ApplicationService, IPaymentRecon
                     PostingDate = je.PostingDate,
                     TotalAmount = p.TotalAmount,
                     UnallocatedAmount = p.UnallocatedAmount,
-                    CurrencyCode = jeCompany.CurrencyCode,
-                    ExchangeRate = 1m,
+                    CurrencyCode = !string.IsNullOrWhiteSpace(partyLine?.AccountCurrency)
+                        ? partyLine!.AccountCurrency!
+                        : jeCompany.CurrencyCode,
+                    ExchangeRate = partyLine?.ExchangeRate ?? 1m,
+                });
+            }
+            else if (p.VoucherType == "SalesInvoice")
+            {
+                var cn = await _salesInvoiceRepository.FindAsync(p.VoucherId);
+                if (cn == null) continue;
+                result.Add(new UnreconciledPaymentDto
+                {
+                    VoucherType = p.VoucherType,
+                    VoucherId = p.VoucherId,
+                    DocumentNumber = cn.InvoiceNumber,
+                    PostingDate = cn.IssueDate,
+                    TotalAmount = p.TotalAmount,
+                    UnallocatedAmount = p.UnallocatedAmount,
+                    CurrencyCode = cn.CurrencyCode,
+                    ExchangeRate = cn.ExchangeRate,
+                });
+            }
+            else if (p.VoucherType == "PurchaseInvoice")
+            {
+                var dn = await _purchaseInvoiceRepository.FindAsync(p.VoucherId);
+                if (dn == null) continue;
+                result.Add(new UnreconciledPaymentDto
+                {
+                    VoucherType = p.VoucherType,
+                    VoucherId = p.VoucherId,
+                    DocumentNumber = dn.InvoiceNumber,
+                    PostingDate = dn.IssueDate,
+                    TotalAmount = p.TotalAmount,
+                    UnallocatedAmount = p.UnallocatedAmount,
+                    CurrencyCode = dn.CurrencyCode,
+                    ExchangeRate = dn.ExchangeRate,
                 });
             }
         }
@@ -198,7 +243,15 @@ public class PaymentReconciliationAppService : ApplicationService, IPaymentRecon
     public async Task<List<ReconcileAllocationDto>> GetAutoAllocationAsync(string partyType, Guid partyId, Guid? accountId = null)
     {
         var payments = await _engine.GetUnreconciledPaymentsAsync(partyType, partyId, accountId);
-        var invoices = await _pleService.GetOutstandingVouchersAsync(partyType, partyId, accountId);
+        var rawInvoices = await _pleService.GetOutstandingVouchersAsync(partyType, partyId, accountId);
+        var invoices = new List<OutstandingVoucher>();
+        foreach (var v in rawInvoices)
+        {
+            if (await _engine.IsInvoiceSideOutstandingAsync(partyType, v.AccountId ?? accountId, v.VoucherType, v.Outstanding))
+            {
+                invoices.Add(v);
+            }
+        }
 
         var plan = PaymentReconciliationEngine.AutoAllocate(payments, invoices);
         return plan.Select(a => new ReconcileAllocationDto
@@ -268,12 +321,8 @@ public class PaymentReconciliationAppService : ApplicationService, IPaymentRecon
                     ?? await _paymentEntryRepository.FindAsync(input.PaymentVoucherId);
                 if (pe != null)
                 {
-                    var matchingRef = pe.References.FirstOrDefault(r =>
-                        r.ReferenceType == input.InvoiceVoucherType && r.ReferenceId == input.InvoiceVoucherId);
-                    if (matchingRef != null)
-                    {
-                        pe.References.Remove(matchingRef);
-                    }
+                    PaymentReconciliationEngine.RestoreAdvanceAllocationOnInvoiceUnlink(
+                        pe, input.InvoiceVoucherType, input.InvoiceVoucherId);
                     if (pe.AgainstInvoiceType == input.InvoiceVoucherType && pe.AgainstInvoiceId == input.InvoiceVoucherId)
                     {
                         pe.AgainstInvoiceId = null;
@@ -538,6 +587,24 @@ public class PaymentReconciliationAppService : ApplicationService, IPaymentRecon
                     {
                         paymentNumber = je.EntryNumber ?? string.Empty;
                         paymentDate = je.PostingDate;
+                    }
+                }
+                else if (item.VoucherType == "SalesInvoice")
+                {
+                    var cn = await _salesInvoiceRepository.FindAsync(item.VoucherId);
+                    if (cn != null)
+                    {
+                        paymentNumber = cn.InvoiceNumber ?? string.Empty;
+                        paymentDate = cn.IssueDate;
+                    }
+                }
+                else if (item.VoucherType == "PurchaseInvoice")
+                {
+                    var dn = await _purchaseInvoiceRepository.FindAsync(item.VoucherId);
+                    if (dn != null)
+                    {
+                        paymentNumber = dn.InvoiceNumber ?? string.Empty;
+                        paymentDate = dn.IssueDate;
                     }
                 }
 

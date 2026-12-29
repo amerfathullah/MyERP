@@ -28,6 +28,7 @@ public class ProcessPaymentReconciliationJob : AsyncBackgroundJob<ProcessPayment
     private readonly IRepository<Company, Guid> _companyRepository;
     private readonly IBackgroundJobManager _jobManager;
     private readonly ILogger<ProcessPaymentReconciliationJob> _logger;
+    private readonly IRepository<Account, Guid>? _accountRepository;
 
     public ProcessPaymentReconciliationJob(
         IRepository<ProcessPaymentReconciliation, Guid> requestRepository,
@@ -36,6 +37,18 @@ public class ProcessPaymentReconciliationJob : AsyncBackgroundJob<ProcessPayment
         IRepository<Company, Guid> companyRepository,
         IBackgroundJobManager jobManager,
         ILogger<ProcessPaymentReconciliationJob> logger)
+        : this(requestRepository, engine, pleService, companyRepository, jobManager, logger, null)
+    {
+    }
+
+    public ProcessPaymentReconciliationJob(
+        IRepository<ProcessPaymentReconciliation, Guid> requestRepository,
+        PaymentReconciliationEngine engine,
+        PaymentLedgerService pleService,
+        IRepository<Company, Guid> companyRepository,
+        IBackgroundJobManager jobManager,
+        ILogger<ProcessPaymentReconciliationJob> logger,
+        IRepository<Account, Guid>? accountRepository)
     {
         _requestRepository = requestRepository;
         _engine = engine;
@@ -43,6 +56,7 @@ public class ProcessPaymentReconciliationJob : AsyncBackgroundJob<ProcessPayment
         _companyRepository = companyRepository;
         _jobManager = jobManager;
         _logger = logger;
+        _accountRepository = accountRepository;
     }
 
     public override async Task ExecuteAsync(ProcessPaymentReconciliationJobArgs args)
@@ -68,10 +82,18 @@ public class ProcessPaymentReconciliationJob : AsyncBackgroundJob<ProcessPayment
             var accountFilter = request.ReceivablePayableAccountId != Guid.Empty
                 ? request.ReceivablePayableAccountId
                 : (Guid?)null;
-            var invoices = (await _pleService.GetOutstandingVouchersAsync(request.PartyType, request.PartyId, accountFilter))
+            var rawInvoices = (await _pleService.GetOutstandingVouchersAsync(request.PartyType, request.PartyId, accountFilter))
                 .Where(v => v.VoucherType is "SalesInvoice" or "PurchaseInvoice")
                 .ToList();
-            var payments = await _engine.GetUnreconciledPaymentsAsync(request.PartyType, request.PartyId);
+            var invoices = new System.Collections.Generic.List<OutstandingVoucher>();
+            foreach (var inv in rawInvoices)
+            {
+                if (await _engine.IsInvoiceSideOutstandingAsync(request.PartyType, inv.AccountId ?? accountFilter, inv.VoucherType, inv.Outstanding))
+                {
+                    invoices.Add(inv);
+                }
+            }
+            var payments = await _engine.GetUnreconciledPaymentsAsync(request.PartyType, request.PartyId, accountFilter);
 
             if (invoices.Count == 0 || payments.Count == 0)
             {
@@ -99,9 +121,15 @@ public class ProcessPaymentReconciliationJob : AsyncBackgroundJob<ProcessPayment
             }
 
             var company = await _companyRepository.GetAsync(request.CompanyId);
+            var partyAccount = _accountRepository != null && request.ReceivablePayableAccountId != Guid.Empty
+                ? await _accountRepository.FindAsync(request.ReceivablePayableAccountId)
+                : null;
+            var accountCurrency = !string.IsNullOrWhiteSpace(partyAccount?.Currency)
+                ? partyAccount!.Currency!
+                : company.CurrencyCode;
             var result = await _engine.ReconcileAndApplyAsync(
                 request.CompanyId, request.PartyType, request.PartyId,
-                request.ReceivablePayableAccountId, company.CurrencyCode, allocations);
+                request.ReceivablePayableAccountId, accountCurrency, allocations);
 
             if (result.HasErrors && result.ReconciledCount == 0)
             {

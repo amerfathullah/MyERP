@@ -64,6 +64,8 @@ public class PaymentReconciliationEngine : DomainService
         _accountRepository = accountRepository;
     }
 
+    private Guid CreateGuid() => LazyServiceProvider != null ? GuidGenerator.Create() : Guid.NewGuid();
+
     /// <summary>
     /// Get unreconciled payments for a party — payments that have unallocated amounts.
     /// Per ERPNext: includes Payment Entries, Journal Entries, and return invoices
@@ -81,30 +83,95 @@ public class PaymentReconciliationEngine : DomainService
             query = query.Where(p => p.AccountId == accountId.Value);
         }
 
-        // Get all PLE entries for this party grouped by voucher
+        // Group active PLE entries by (VoucherType, VoucherId, AccountId).
+        // Unallocated balance = sum of self-referencing rows (AgainstVoucherId == VoucherId).
+        // Including IsReversal automatically nets cancelled vouchers to zero.
         var grouped = query
-            .GroupBy(p => new { p.VoucherType, p.VoucherId })
+            .GroupBy(p => new { p.VoucherType, p.VoucherId, p.AccountId })
             .Select(g => new
             {
                 g.Key.VoucherType,
                 g.Key.VoucherId,
+                g.Key.AccountId,
                 TotalAmount = g.Sum(p => p.AmountInAccountCurrency),
-                AllocatedAmount = g.Where(p => p.AgainstVoucherId != p.VoucherId)
+                UnallocatedSigned = g.Where(p => p.AgainstVoucherId == p.VoucherId)
                     .Sum(p => p.AmountInAccountCurrency),
             })
             .ToList();
 
-        return grouped
-            .Where(g => g.VoucherType is "PaymentEntry" or "JournalEntry")
-            .Where(g => Math.Abs(g.TotalAmount - g.AllocatedAmount) > 0.01m)
-            .Select(g => new UnreconciledPayment
+        var payableCache = new Dictionary<Guid, bool>();
+        var results = new List<UnreconciledPayment>();
+
+        foreach (var g in grouped)
+        {
+            if (Math.Abs(g.UnallocatedSigned) <= 0.01m)
+            {
+                continue;
+            }
+
+            if (g.VoucherType == "PaymentEntry")
+            {
+                results.Add(new UnreconciledPayment
+                {
+                    VoucherType = g.VoucherType,
+                    VoucherId = g.VoucherId,
+                    TotalAmount = Math.Abs(g.TotalAmount),
+                    UnallocatedAmount = Math.Abs(g.UnallocatedSigned),
+                });
+                continue;
+            }
+
+            if (g.VoucherType is not ("JournalEntry" or "SalesInvoice" or "PurchaseInvoice"))
+            {
+                continue;
+            }
+
+            if (!payableCache.TryGetValue(g.AccountId, out var isPayable))
+            {
+                isPayable = await IsPayableAccountAsync(g.AccountId, partyType);
+                payableCache[g.AccountId] = isPayable;
+            }
+
+            // Payment/credit direction: negative for Receivable accounts (Credit Notes / CR JEs),
+            // positive for Payable accounts (Debit Notes / DR JEs).
+            var isPaymentDirection = isPayable ? g.UnallocatedSigned > 0.01m : g.UnallocatedSigned < -0.01m;
+            if (!isPaymentDirection)
+            {
+                continue;
+            }
+
+            results.Add(new UnreconciledPayment
             {
                 VoucherType = g.VoucherType,
                 VoucherId = g.VoucherId,
                 TotalAmount = Math.Abs(g.TotalAmount),
-                UnallocatedAmount = Math.Abs(g.TotalAmount - g.AllocatedAmount),
-            })
-            .ToList();
+                UnallocatedAmount = Math.Abs(g.UnallocatedSigned),
+            });
+        }
+
+        return results;
+    }
+
+    /// <summary>
+    /// Returns true when an outstanding voucher has invoice-side direction for the party/account
+    /// (positive for Receivable accounts, negative for Payable accounts) and is not a PaymentEntry.
+    /// Excludes unallocated Payment Entries and Credit/Debit Notes from the invoice list so they
+    /// appear exclusively on the payment side.
+    /// </summary>
+    public async Task<bool> IsInvoiceSideOutstandingAsync(string partyType, Guid? accountId, string voucherType, decimal outstanding)
+    {
+        if (string.Equals(voucherType, "PaymentEntry", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (Math.Abs(outstanding) <= 0.01m)
+        {
+            return false;
+        }
+
+        var isPayable = await IsPayableAccountAsync(accountId ?? Guid.Empty, partyType);
+        return isPayable ? outstanding < -0.01m : outstanding > 0.01m;
     }
 
     /// <summary>
@@ -124,6 +191,7 @@ public class PaymentReconciliationEngine : DomainService
     {
         var result = new ReconciliationResult();
         var remainingOutstandingMap = new Dictionary<(string VoucherType, Guid VoucherId), decimal>();
+        var remainingUnallocatedMap = new Dictionary<(string VoucherType, Guid VoucherId), decimal?>();
 
         foreach (var alloc in allocations)
         {
@@ -134,7 +202,9 @@ public class PaymentReconciliationEngine : DomainService
                 {
                     // Stale outstanding validation (real-time, not from UI snapshot)
                     remainingOutstanding = Math.Abs(await _pleService.GetOutstandingAsync(
-                        alloc.InvoiceVoucherType, alloc.InvoiceVoucherId));
+                        alloc.InvoiceVoucherType,
+                        alloc.InvoiceVoucherId,
+                        accountId != Guid.Empty ? accountId : null));
                     remainingOutstandingMap[key] = remainingOutstanding;
                 }
 
@@ -150,16 +220,58 @@ public class PaymentReconciliationEngine : DomainService
                     continue;
                 }
 
-                // Create PLE reconciliation entry
+                var paymentKey = (alloc.PaymentVoucherType, alloc.PaymentVoucherId);
+                if (!remainingUnallocatedMap.TryGetValue(paymentKey, out var remainingUnallocated))
+                {
+                    var pleQuery = await _pleRepository.GetQueryableAsync();
+                    var selfPles = pleQuery.Where(p =>
+                        p.VoucherType == alloc.PaymentVoucherType
+                        && p.VoucherId == alloc.PaymentVoucherId
+                        && p.AgainstVoucherType == alloc.PaymentVoucherType
+                        && p.AgainstVoucherId == alloc.PaymentVoucherId
+                        && !p.Delinked
+                        && !p.IsReversal);
+                    if (accountId != Guid.Empty)
+                    {
+                        selfPles = selfPles.Where(p => p.AccountId == accountId);
+                    }
+                    var selfList = selfPles.ToList();
+                    remainingUnallocated = selfList.Count > 0
+                        ? Math.Abs(selfList.Sum(p => p.AmountInAccountCurrency))
+                        : (decimal?)null;
+                    remainingUnallocatedMap[paymentKey] = remainingUnallocated;
+                }
+
+                if (remainingUnallocated.HasValue && Math.Abs(alloc.AllocatedAmount) > remainingUnallocated.Value + 0.01m)
+                {
+                    result.Errors.Add(new ReconciliationError
+                    {
+                        InvoiceVoucherId = alloc.InvoiceVoucherId,
+                        Message = $"Payment unallocated balance exceeded: requested {alloc.AllocatedAmount:N2}, remaining {remainingUnallocated.Value:N2}",
+                    });
+                    continue;
+                }
+
+                // Resolve payment exchange rate so company base-currency PLE amount matches payment rate
+                var paymentRate = await ResolvePaymentExchangeRateAsync(
+                    alloc.PaymentVoucherType, alloc.PaymentVoucherId, accountId);
+                var allocatedBaseAmount = Math.Round(alloc.AllocatedAmount * paymentRate, 2, MidpointRounding.AwayFromZero);
+
+                // Create PLE reconciliation entry (and shrink self-PLE on payment voucher)
                 await _pleService.ReconcileAsync(
                     companyId, DateTime.UtcNow.Date, accountId,
                     partyType, partyId,
                     alloc.PaymentVoucherType, alloc.PaymentVoucherId,
                     alloc.InvoiceVoucherType, alloc.InvoiceVoucherId,
-                    alloc.AllocatedAmount, alloc.AllocatedAmount,
+                    allocatedBaseAmount, alloc.AllocatedAmount,
                     accountCurrency);
 
                 remainingOutstandingMap[key] = Math.Max(0m, remainingOutstanding - Math.Abs(alloc.AllocatedAmount));
+                if (remainingUnallocated.HasValue)
+                {
+                    remainingUnallocatedMap[paymentKey] = Math.Max(0m, remainingUnallocated.Value - Math.Abs(alloc.AllocatedAmount));
+                }
+
                 result.ReconciledCount++;
                 result.TotalAllocated += alloc.AllocatedAmount;
                 result.AppliedAllocations.Add(alloc);
@@ -175,6 +287,33 @@ public class PaymentReconciliationEngine : DomainService
         }
 
         return result;
+    }
+
+    private async Task<decimal> ResolvePaymentExchangeRateAsync(string paymentVoucherType, Guid paymentVoucherId, Guid accountId)
+    {
+        if (paymentVoucherType == "PaymentEntry")
+        {
+            var pe = await _paymentEntryRepository.FindAsync(paymentVoucherId);
+            if (pe != null && pe.ExchangeRate > 0m) return pe.ExchangeRate;
+        }
+        else if (paymentVoucherType == "JournalEntry")
+        {
+            var je = await _journalEntryRepository.FindAsync(paymentVoucherId);
+            var rate = je?.Lines.FirstOrDefault(l => l.AccountId == accountId && l.ExchangeRate > 0m)?.ExchangeRate;
+            if (rate.HasValue && rate.Value > 0m) return rate.Value;
+        }
+        else if (paymentVoucherType == "SalesInvoice")
+        {
+            var si = await _salesInvoiceRepository.FindAsync(paymentVoucherId);
+            if (si != null && si.ExchangeRate > 0m) return si.ExchangeRate;
+        }
+        else if (paymentVoucherType == "PurchaseInvoice")
+        {
+            var pi = await _purchaseInvoiceRepository.FindAsync(paymentVoucherId);
+            if (pi != null && pi.ExchangeRate > 0m) return pi.ExchangeRate;
+        }
+
+        return 1m;
     }
 
     /// <summary>
@@ -204,15 +343,17 @@ public class PaymentReconciliationEngine : DomainService
             if (alloc.InvoiceVoucherType == "SalesInvoice")
             {
                 await UpdateInvoiceAmountPaidAsync("SalesInvoice", alloc.InvoiceVoucherId, alloc.AllocatedAmount);
+                await AllocatePaymentScheduleAsync("SalesInvoice", alloc.InvoiceVoucherId, alloc.AllocatedAmount);
                 var si = await _salesInvoiceRepository.GetAsync(alloc.InvoiceVoucherId);
-                await CreateExchangeGainLossJeIfNeededAsync(company, alloc, si.ExchangeRate, partyType, partyAccountId);
+                await CreateExchangeGainLossJeIfNeededAsync(company, alloc, si.ExchangeRate, si.IssueDate, partyType, partyAccountId);
                 await UpdatePaymentEntryReferenceReconciliationAsync(company, alloc, si.IssueDate);
             }
             else if (alloc.InvoiceVoucherType == "PurchaseInvoice")
             {
                 await UpdateInvoiceAmountPaidAsync("PurchaseInvoice", alloc.InvoiceVoucherId, alloc.AllocatedAmount);
+                await AllocatePaymentScheduleAsync("PurchaseInvoice", alloc.InvoiceVoucherId, alloc.AllocatedAmount);
                 var pi = await _purchaseInvoiceRepository.GetAsync(alloc.InvoiceVoucherId);
-                await CreateExchangeGainLossJeIfNeededAsync(company, alloc, pi.ExchangeRate, partyType, partyAccountId);
+                await CreateExchangeGainLossJeIfNeededAsync(company, alloc, pi.ExchangeRate, pi.IssueDate, partyType, partyAccountId);
                 await UpdatePaymentEntryReferenceReconciliationAsync(company, alloc, pi.IssueDate);
             }
             else if (alloc.InvoiceVoucherType == "JournalEntry")
@@ -221,7 +362,7 @@ public class PaymentReconciliationEngine : DomainService
                 if (je != null)
                 {
                     var jeRate = je.Lines.FirstOrDefault(l => l.AccountId == partyAccountId && l.ExchangeRate > 0)?.ExchangeRate ?? 1m;
-                    await CreateExchangeGainLossJeIfNeededAsync(company, alloc, jeRate, partyType, partyAccountId);
+                    await CreateExchangeGainLossJeIfNeededAsync(company, alloc, jeRate, je.PostingDate, partyType, partyAccountId);
                     await UpdatePaymentEntryReferenceReconciliationAsync(company, alloc, je.PostingDate);
                 }
             }
@@ -283,7 +424,7 @@ public class PaymentReconciliationEngine : DomainService
         else
         {
             var newRef = new PaymentEntryReference(
-                GuidGenerator.Create(), pe.Id, alloc.InvoiceVoucherType, alloc.InvoiceVoucherId,
+                CreateGuid(), pe.Id, alloc.InvoiceVoucherType, alloc.InvoiceVoucherId,
                 totalAmount: alloc.AllocatedAmount, outstandingAmount: 0, allocatedAmount: alloc.AllocatedAmount)
             {
                 ReconcileEffectOn = reconcileEffectOn,
@@ -302,6 +443,42 @@ public class PaymentReconciliationEngine : DomainService
         await _paymentEntryRepository.UpdateAsync(pe);
     }
 
+    private static DateTime ResolveReconcileEffectDate(string? rule, DateTime paymentPostingDate, DateTime invoicePostingDate) =>
+        rule switch
+        {
+            "Advance Payment Date" => paymentPostingDate.Date,
+            "Reconciliation Date" => DateTime.UtcNow.Date,
+            _ => invoicePostingDate.Date < paymentPostingDate.Date ? paymentPostingDate.Date : invoicePostingDate.Date
+        };
+
+    private async Task AllocatePaymentScheduleAsync(string invoiceType, Guid invoiceId, decimal amount)
+    {
+        if (amount <= 0m) return;
+
+        var scheduleRepo = LazyServiceProvider?.LazyGetService<IRepository<PaymentScheduleEntry, Guid>>();
+        if (scheduleRepo == null) return;
+
+        var scheduleQuery = await scheduleRepo.GetQueryableAsync();
+        if (scheduleQuery == null) return;
+
+        var entries = scheduleQuery
+            .Where(s => s.ParentType == invoiceType && s.ParentId == invoiceId)
+            .OrderBy(s => s.DueDate)
+            .ToList();
+
+        var remaining = amount;
+        foreach (var entry in entries)
+        {
+            if (remaining <= 0m) break;
+            var unpaid = Math.Max(0m, entry.PaymentAmount - entry.PaidAmount);
+            var allocatable = Math.Min(remaining, unpaid);
+            if (allocatable <= 0m) continue;
+            entry.PaidAmount += allocatable;
+            remaining -= allocatable;
+            await scheduleRepo.UpdateAsync(entry);
+        }
+    }
+
     /// <summary>
     /// Creates an Exchange Gain/Loss Journal Entry when payment rate != invoice rate.
     /// Per ERPNext commit 7623dae273: gain_loss = allocated_amount × (payment_rate - invoice_rate),
@@ -312,12 +489,14 @@ public class PaymentReconciliationEngine : DomainService
         Company company,
         ReconciliationAllocation alloc,
         decimal invoiceExchangeRate,
+        DateTime invoicePostingDate,
         string partyType,
         Guid partyAccountId)
     {
         if (partyAccountId == Guid.Empty) return;
 
         decimal paymentExchangeRate = 1m;
+        DateTime paymentPostingDate = invoicePostingDate;
         string? transactionCurrency = null;
         Guid? partyId = null;
         Guid? costCenterId = null;
@@ -327,6 +506,7 @@ public class PaymentReconciliationEngine : DomainService
         {
             var pe = await _paymentEntryRepository.GetAsync(alloc.PaymentVoucherId);
             paymentExchangeRate = pe.ExchangeRate;
+            paymentPostingDate = pe.PostingDate;
             transactionCurrency = pe.CurrencyCode;
             partyId = pe.PartyId;
             costCenterId = pe.CostCenterId;
@@ -337,6 +517,7 @@ public class PaymentReconciliationEngine : DomainService
             var payJe = await _journalEntryRepository.FindAsync(alloc.PaymentVoucherId);
             if (payJe != null)
             {
+                paymentPostingDate = payJe.PostingDate;
                 var line = payJe.Lines.FirstOrDefault(l => l.AccountId == partyAccountId && l.ExchangeRate > 0);
                 if (line != null)
                 {
@@ -344,6 +525,32 @@ public class PaymentReconciliationEngine : DomainService
                     transactionCurrency = line.AccountCurrency;
                     partyId = line.PartyId;
                 }
+            }
+        }
+        else if (alloc.PaymentVoucherType == "SalesInvoice")
+        {
+            var cn = await _salesInvoiceRepository.FindAsync(alloc.PaymentVoucherId);
+            if (cn != null)
+            {
+                paymentExchangeRate = cn.ExchangeRate;
+                paymentPostingDate = cn.IssueDate;
+                transactionCurrency = cn.CurrencyCode;
+                partyId = cn.CustomerId;
+                costCenterId = cn.CostCenterId;
+                projectId = cn.ProjectId;
+            }
+        }
+        else if (alloc.PaymentVoucherType == "PurchaseInvoice")
+        {
+            var dn = await _purchaseInvoiceRepository.FindAsync(alloc.PaymentVoucherId);
+            if (dn != null)
+            {
+                paymentExchangeRate = dn.ExchangeRate;
+                paymentPostingDate = dn.IssueDate;
+                transactionCurrency = dn.CurrencyCode;
+                partyId = dn.SupplierId;
+                costCenterId = dn.CostCenterId;
+                projectId = dn.ProjectId;
             }
         }
 
@@ -356,19 +563,27 @@ public class PaymentReconciliationEngine : DomainService
 
         // Resolve exchange gain/loss account: explicit override > gain/loss split > fallback (PR #57839)
         var exchangeAccountId = alloc.DifferenceAccountId ?? company.GetExchangeGainLossAccountId(isGain);
-        if (!exchangeAccountId.HasValue) return;
+        if (!exchangeAccountId.HasValue)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.DefaultAccountNotConfigured)
+                .WithData("detail", "Exchange Gain/Loss account is not configured on company for multi-currency reconciliation.");
+        }
 
-        var today = DateTime.UtcNow.Date;
-        var tomorrow = today.AddDays(1);
+        var fxPostingDate = ResolveReconcileEffectDate(company.ReconciliationTakesEffectOn, paymentPostingDate, invoicePostingDate);
+        var nextDay = fxPostingDate.AddDays(1);
         var fyQuery = await _fiscalYearRepository.GetQueryableAsync();
         var fy = fyQuery
-            .Where(f => f.CompanyId == company.Id && !f.IsClosed && f.StartDate < tomorrow && f.EndDate >= today)
+            .Where(f => f.CompanyId == company.Id && !f.IsClosed && f.StartDate < nextDay && f.EndDate >= fxPostingDate)
             .OrderByDescending(f => f.StartDate)
             .FirstOrDefault();
-        if (fy == null) return;
+        if (fy == null)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
+                .WithData("detail", $"No open fiscal year found for exchange gain/loss posting date {fxPostingDate:yyyy-MM-dd}.");
+        }
 
         var je = new JournalEntry(
-            GuidGenerator.Create(), company.Id, fy.Id, DateTime.UtcNow.Date)
+            CreateGuid(), company.Id, fy.Id, fxPostingDate)
         {
             VoucherType = JournalEntryVoucherType.ExchangeGainOrLoss,
             ReferenceType = alloc.PaymentVoucherType,
@@ -495,6 +710,11 @@ public class PaymentReconciliationEngine : DomainService
             {
                 var invoice = remainingInvoices[i];
                 if (invoice.Remaining <= 0.009m) continue;
+                if (string.Equals(payment.VoucherType, invoice.VoucherType, StringComparison.OrdinalIgnoreCase)
+                    && payment.VoucherId == invoice.VoucherId)
+                {
+                    continue;
+                }
 
                 var allocated = Math.Round(Math.Min(remainingPayment, invoice.Remaining), precision);
                 allocations.Add(new ReconciliationAllocation
