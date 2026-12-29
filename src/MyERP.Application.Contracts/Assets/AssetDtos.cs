@@ -140,6 +140,14 @@ public class UpdateAssetDto
 
     public Guid? CustodianEmployeeId { get; set; }
     public Guid? CostCenterId { get; set; }
+
+    /// <summary>Required while the asset is a draft; ignored after that.</summary>
+    public DateTime? PurchaseDate { get; set; }
+
+    /// <summary>Required while the asset is a draft; ignored after that.</summary>
+    [Range(0, double.MaxValue)]
+    public decimal? PurchaseAmount { get; set; }
+
     public decimal AdditionalCost { get; set; }
     public bool CalculateDepreciation { get; set; }
     public DepreciationMethod DepreciationMethod { get; set; }

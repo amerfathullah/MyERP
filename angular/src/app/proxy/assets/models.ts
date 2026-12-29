@@ -851,6 +851,8 @@ export interface UpdateAssetDto {
   locationId?: string | null;
   custodianEmployeeId?: string | null;
   costCenterId?: string | null;
+  purchaseDate?: string | null;
+  purchaseAmount?: number | null;
   additionalCost?: number;
   calculateDepreciation?: boolean;
   depreciationMethod?: DepreciationMethod;

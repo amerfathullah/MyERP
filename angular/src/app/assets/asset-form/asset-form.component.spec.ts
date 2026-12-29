@@ -191,15 +191,18 @@ describe('AssetFormComponent Purchase Doc Fetch', () => {
       id: 'asset-1', status: 0, companyId: 'comp-1', assetName: 'Lathe', purchaseDate: '2026-01-10T00:00:00', purchaseAmount: 1000,
       costCenterId: 'cc-it', depreciationMethod: 2, depreciationRate: 40, usefulLifeMonths: 36, frequencyMonths: 1,
       calculateDepreciation: true, availableForUseDate: '2026-01-10T00:00:00', depreciationStartDate: '2026-03-31T00:00:00',
-      openingNumberOfBookedDepreciations: 3,
+      openingNumberOfBookedDepreciations: 3, location: 'Shop floor', isCompositeComponent: true,
     });
     assetServiceMock.update.mockReturnValue(of({ id: 'asset-1' }));
     expect(comp.costCenters().map((c) => c.id)).toEqual(['cc-it']);
 
+    expect(comp.form.get('companyId')?.disabled).toBe(true);
+    comp.form.patchValue({ purchaseDate: '2026-01-05', purchaseAmount: 1500 });
     comp.save();
 
     expect(assetServiceMock.update).toHaveBeenCalledWith('asset-1', expect.objectContaining({
       costCenterId: 'cc-it', depreciationStartDate: '2026-03-31', openingNumberOfBookedDepreciations: 3, depreciationRate: 40,
+      purchaseDate: '2026-01-05', purchaseAmount: 1500, location: 'Shop floor', isCompositeComponent: true,
     }));
   });
 

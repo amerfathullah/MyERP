@@ -191,6 +191,7 @@ public class AssetAppService : ApplicationService, IAssetAppService
         };
 
         ValidateAvailableForUseDate(asset);
+        ValidateSalvageValue(asset);
         await ValidateDepreciationAccountsAsync(asset);
         await ValidateCostCenterAsync(asset);
         await ValidateLinkedPurchaseDocumentsAsync(asset);
@@ -249,6 +250,8 @@ public class AssetAppService : ApplicationService, IAssetAppService
         asset.LocationId = input.LocationId;
         asset.CustodianEmployeeId = input.CustodianEmployeeId;
         asset.CostCenterId = input.CostCenterId;
+        asset.PurchaseDate = input.PurchaseDate ?? throw MissingField(asset, nameof(input.PurchaseDate));
+        asset.PurchaseAmount = input.PurchaseAmount ?? throw MissingField(asset, nameof(input.PurchaseAmount));
         asset.AdditionalCost = input.AdditionalCost;
         asset.CalculateDepreciation = input.CalculateDepreciation;
         asset.DepreciationMethod = input.DepreciationMethod;
@@ -264,6 +267,7 @@ public class AssetAppService : ApplicationService, IAssetAppService
         asset.IsCompositeComponent = input.IsCompositeComponent;
 
         ValidateAvailableForUseDate(asset);
+        ValidateSalvageValue(asset);
         await ValidateDepreciationAccountsAsync(asset);
         await ValidateCostCenterAsync(asset);
         await ValidateLinkedPurchaseDocumentsAsync(asset);
@@ -295,12 +299,26 @@ public class AssetAppService : ApplicationService, IAssetAppService
     {
         if (asset.CalculateDepreciation && !asset.AvailableForUseDate.HasValue)
         {
-            throw new BusinessException(MyERPDomainErrorCodes.AssetMissingRequiredField)
-                .WithData("assetName", asset.AssetName)
-                .WithData("fieldName", "AvailableForUseDate");
+            throw MissingField(asset, nameof(Asset.AvailableForUseDate));
         }
 
         asset.ValidateFirstDepreciationPeriod();
+    }
+
+    private static BusinessException MissingField(Asset asset, string fieldName) =>
+        new BusinessException(MyERPDomainErrorCodes.AssetMissingRequiredField)
+            .WithData("assetName", asset.AssetName)
+            .WithData("fieldName", fieldName);
+
+    /// <summary>Per ERPNext validate_asset_finance_books: otherwise nothing is left to depreciate.</summary>
+    private static void ValidateSalvageValue(Asset asset)
+    {
+        if (asset.CalculateDepreciation && asset.TotalAssetCost > 0m
+            && asset.ExpectedValueAfterUsefulLife >= asset.TotalAssetCost)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Expected Value After Useful Life must be less than the asset's cost.");
+        }
     }
 
     /// <summary>

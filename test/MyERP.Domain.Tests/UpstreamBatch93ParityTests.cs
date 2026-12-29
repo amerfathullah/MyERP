@@ -113,6 +113,8 @@ public class UpstreamBatch93ParityTests
             appService.UpdateAsync(existingDraft.Id, new UpdateAssetDto
             {
                 AssetName = "Forklift",
+                PurchaseDate = existingDraft.PurchaseDate,
+                PurchaseAmount = existingDraft.PurchaseAmount,
                 CalculateDepreciation = true,
                 UsefulLifeMonths = 24,
                 FrequencyMonths = 12,

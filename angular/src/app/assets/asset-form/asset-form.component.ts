@@ -107,6 +107,9 @@ export class AssetFormComponent implements OnInit {
       assetCategoryId: [null],
       itemId: [null],
       locationId: [null],
+      // Not on screen: kept so that saving an edited draft does not clear them.
+      location: [null],
+      isCompositeComponent: [false],
       custodianEmployeeId: [null],
       costCenterId: [null],
       purchaseReceiptId: [null],
@@ -199,6 +202,8 @@ export class AssetFormComponent implements OnInit {
           assetCategoryId: asset.assetCategoryId ?? null,
           itemId: asset.itemId ?? null,
           locationId: asset.locationId ?? null,
+          location: asset.locationId ? null : (asset.location ?? null),
+          isCompositeComponent: asset.isCompositeComponent ?? false,
           custodianEmployeeId: asset.custodianEmployeeId ?? null,
           costCenterId: asset.costCenterId ?? null,
           purchaseDate: asset.purchaseDate ? asset.purchaseDate.split('T')[0] : '',
@@ -216,6 +221,9 @@ export class AssetFormComponent implements OnInit {
           expectedValueAfterUsefulLife: asset.expectedValueAfterUsefulLife ?? 0,
           notes: asset.notes ?? '',
         });
+
+        // The asset number comes from the company's series, so the company stays.
+        this.form.get('companyId')?.disable({ emitEvent: false });
 
         // Per ERPNext PR #47093 / commit e41720f1a3: allow_on_submit enabled for asset_name field
         // If asset is submitted/depreciating, lock all controls except allow_on_submit fields (assetName, notes)

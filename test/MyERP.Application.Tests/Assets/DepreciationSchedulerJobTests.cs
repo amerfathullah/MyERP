@@ -443,6 +443,8 @@ public abstract class DepreciationSchedulerJobTests<TStartupModule> : MyERPAppli
         {
             AssetName = draft.AssetName,
             AssetCategoryId = f.CategoryId,
+            PurchaseDate = input.PurchaseDate,
+            PurchaseAmount = input.PurchaseAmount,
             CalculateDepreciation = true,
             DepreciationMethod = DepreciationMethod.WrittenDownValue,
             UsefulLifeMonths = 36,
@@ -458,5 +460,54 @@ public abstract class DepreciationSchedulerJobTests<TStartupModule> : MyERPAppli
         (await assets.UpdateAsync(draft.Id, Edit(35m, 12500m))).DepreciationRate.ShouldBe(35m);
         (await assets.UpdateAsync(draft.Id, Edit(0m, 12500m))).DepreciationRate.ShouldBe(50m);
         (await assets.GetAsync(draft.Id)).Schedule.Count.ShouldBe(37);
+    }
+
+    [Fact]
+    public async Task EditingADraft_SavesPurchaseDateAndAmount_AndRebuildsTheSchedule()
+    {
+        var f = await ArrangeAsync("I");
+        var assets = GetRequiredService<IAssetAppService>();
+        var input = Input(f);
+        var draft = await assets.CreateAsync(input);
+
+        UpdateAssetDto Edit(string name, DateTime? date, decimal? amount, decimal salvage = 0m) => new()
+        {
+            AssetName = name,
+            AssetCategoryId = f.CategoryId,
+            PurchaseDate = date,
+            PurchaseAmount = amount,
+            CalculateDepreciation = true,
+            UsefulLifeMonths = 12,
+            FrequencyMonths = 1,
+            AvailableForUseDate = input.AvailableForUseDate,
+            DepreciationStartDate = input.DepreciationStartDate,
+            ExpectedValueAfterUsefulLife = salvage,
+        };
+
+        await assets.UpdateAsync(draft.Id, Edit("Lathe", new DateTime(2025, 11, 10), 2400m));
+
+        var saved = await assets.GetAsync(draft.Id);
+        saved.PurchaseDate.ShouldBe(new DateTime(2025, 11, 10));
+        saved.PurchaseAmount.ShouldBe(2400m);
+        saved.TotalAssetCost.ShouldBe(2400m);
+        saved.ValueAfterDepreciation.ShouldBe(2400m);
+        saved.Schedule.Count.ShouldBe(13);
+        saved.Schedule.Sum(r => r.DepreciationAmount).ShouldBe(2400m);
+        saved.Schedule.OrderBy(r => r.ScheduleDate).First().DepreciationAmount.ShouldBe(100m);
+
+        // After submission the cost is in the books, so only the name changes.
+        await assets.SubmitAsync(draft.Id);
+        await assets.UpdateAsync(draft.Id, Edit("Lathe 2", new DateTime(2025, 1, 1), 1m));
+        saved = await assets.GetAsync(draft.Id);
+        saved.AssetName.ShouldBe("Lathe 2");
+        saved.PurchaseAmount.ShouldBe(2400m);
+        saved.PurchaseDate.ShouldBe(new DateTime(2025, 11, 10));
+
+        // Left out is an error, not a zero.
+        var other = await assets.CreateAsync(input);
+        (await Should.ThrowAsync<BusinessException>(() => assets.UpdateAsync(other.Id, Edit("Lathe", input.PurchaseDate, null))))
+            .Code.ShouldBe(MyERPDomainErrorCodes.AssetMissingRequiredField);
+        (await Should.ThrowAsync<BusinessException>(() => assets.UpdateAsync(other.Id, Edit("Lathe", input.PurchaseDate, 500m, salvage: 500m))))
+            .Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
     }
 }
