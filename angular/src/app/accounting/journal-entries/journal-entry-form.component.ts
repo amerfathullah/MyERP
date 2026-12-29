@@ -85,6 +85,8 @@ export class JournalEntryFormComponent implements OnInit {
   voucherTypes = VOUCHER_TYPES;
   sourceDocType = 'SalesInvoice';
   sourceDocId = '';
+  isEditMode = false;
+  entityId: string | null = null;
 
   form = this.fb.group({
     companyId: [''],
@@ -170,13 +172,67 @@ export class JournalEntryFormComponent implements OnInit {
         });
     }
 
-    const qType = this.route.snapshot.queryParamMap.get('documentType');
-    const qId = this.route.snapshot.queryParamMap.get('documentId');
+    const editId = this.route.snapshot?.paramMap?.get('id');
+    if (editId) {
+      this.isEditMode = true;
+      this.entityId = editId;
+      this.loadForEdit(editId);
+      return;
+    }
+
+    const qType = this.route.snapshot?.queryParamMap?.get('documentType');
+    const qId = this.route.snapshot?.queryParamMap?.get('documentId');
     if (qType && qId) {
       this.sourceDocType = qType;
       this.sourceDocId = qId;
       this.loadFromSourceDocument(qType, qId);
     }
+  }
+
+  private loadForEdit(id: string): void {
+    this.journalEntryService.get(id).subscribe({
+      next: (je: any) => {
+        if (je.status && je.status !== 'Draft') {
+          this.toaster.error('::OnlyDraftDocumentsCanBeEdited');
+          this.router.navigate(['/accounting/journal-entries', id]);
+          return;
+        }
+        this.form.patchValue({
+          companyId: je.companyId || this.form.get('companyId')?.value || '',
+          voucherType: je.voucherType ?? 0,
+          entryDate: je.postingDate ? String(je.postingDate).substring(0, 10) : todayLocalDate(),
+          reference: je.referenceNumber ?? '',
+          narration: je.narration ?? '',
+          isMultiCurrency: !!je.isMultiCurrency,
+        });
+        while (this.lines.length) this.lines.removeAt(0);
+        for (const line of je.lines ?? []) {
+          const isDebit = !!line.isDebit;
+          const baseAmt = Number(line.amount ?? 0);
+          const acctAmt = line.amountInAccountCurrency != null && Number(line.amountInAccountCurrency) !== 0
+            ? Number(line.amountInAccountCurrency)
+            : baseAmt;
+          const rate = line.exchangeRate != null && Number(line.exchangeRate) > 0 ? Number(line.exchangeRate) : 1;
+          this.lines.push(this.fb.group({
+            accountId: [line.accountId ?? '', Validators.required],
+            accountName: [line.accountName ?? ''],
+            accountCurrency: [line.accountCurrency ?? ''],
+            exchangeRate: [rate, [Validators.min(0)]],
+            fetchedExchangeRate: [rate as number | null],
+            debit: [isDebit ? acctAmt : 0, [Validators.min(0)]],
+            credit: [!isDebit ? acctAmt : 0, [Validators.min(0)]],
+            baseDebit: [isDebit ? baseAmt : 0, [Validators.min(0)]],
+            baseCredit: [!isDebit ? baseAmt : 0, [Validators.min(0)]],
+          }));
+        }
+        this.form.markAsPristine();
+        this.cdr.markForCheck();
+      },
+      error: (err: any) => {
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
+        this.router.navigate(['/accounting/journal-entries']);
+      },
+    });
   }
 
   loadFromSourceDocument(documentType: string = this.sourceDocType, documentId: string = this.sourceDocId): void {
@@ -446,16 +502,24 @@ export class JournalEntryFormComponent implements OnInit {
           lines,
         };
 
-        this.journalEntryService.create(dto).subscribe({
-          next: () => {
+        const save$ = this.isEditMode && this.entityId
+          ? this.journalEntryService.update(this.entityId, dto)
+          : this.journalEntryService.create(dto);
+
+        save$.subscribe({
+          next: (saved: any) => {
             this.saving.set(false);
             this.form.markAsPristine();
-            this.toaster.success('::SuccessfullyCreated');
-            this.router.navigate(['/accounting/journal-entries']);
+            this.toaster.success(this.isEditMode ? '::SuccessfullyUpdated' : '::SuccessfullyCreated');
+            if (this.isEditMode && this.entityId) {
+              this.router.navigate(['/accounting/journal-entries', saved?.id ?? this.entityId]);
+            } else {
+              this.router.navigate(['/accounting/journal-entries']);
+            }
           },
           error: (err: any) => {
             this.saving.set(false);
-            this.toaster.error(extractAbpErrorMessage(err, '::CreateFailed'));
+            this.toaster.error(extractAbpErrorMessage(err, this.isEditMode ? '::UpdateFailed' : '::CreateFailed'));
           },
         });
       },
@@ -467,6 +531,10 @@ export class JournalEntryFormComponent implements OnInit {
   }
 
   cancel(): void {
+    if (this.isEditMode && this.entityId) {
+      this.router.navigate(['/accounting/journal-entries', this.entityId]);
+      return;
+    }
     this.router.navigate(['/accounting/journal-entries']);
   }
 

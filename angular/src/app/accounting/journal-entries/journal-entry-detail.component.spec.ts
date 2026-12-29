@@ -233,5 +233,14 @@ describe('JournalEntryDetailComponent Logic', () => {
       comp.onAction('reverse');
       expect(toasterMock.error).toHaveBeenCalledWith('Already reversed');
     });
+
+    it('exposes edit action for Draft entries and navigates to edit route', () => {
+      const { comp, routerMock } = createComponent();
+      comp.je.set({ id: 'je-draft-1', status: 'Draft', voucherType: 0, lines: [] });
+
+      expect(comp.workflowActions.some(a => a.name === 'edit')).toBe(true);
+      comp.onAction('edit');
+      expect(routerMock.navigate).toHaveBeenCalledWith(['/accounting/journal-entries', 'je-draft-1', 'edit']);
+    });
   });
 });

@@ -201,8 +201,13 @@ export class JournalEntryDetailComponent implements OnInit, OnDestroy {
     const canPost = this.permissionService?.getGrantedPolicy('MyERP.JournalEntries.Post') ?? true;
     const canCreate = this.permissionService?.getGrantedPolicy('MyERP.JournalEntries.Create') ?? true;
 
-    if (j.status === 'Draft' && canPost) {
-      actions.push({ name: 'post', label: this.label('::Post', 'Post'), icon: 'check-double', color: 'success' });
+    if (j.status === 'Draft') {
+      if (canCreate) {
+        actions.push({ name: 'edit', label: this.label('::Edit', 'Edit'), icon: 'edit', color: 'primary' });
+      }
+      if (canPost) {
+        actions.push({ name: 'post', label: this.label('::Post', 'Post'), icon: 'check-double', color: 'success' });
+      }
     }
     if (j.status === 'Posted') {
       if (canPost) {
@@ -251,6 +256,9 @@ export class JournalEntryDetailComponent implements OnInit, OnDestroy {
   onAction(action: string): void {
     const id = this.je()!.id!;
     switch (action) {
+      case 'edit':
+        this.router.navigate(['/accounting/journal-entries', id, 'edit']);
+        break;
       case 'post':
         this.journalEntryService.post(id).subscribe({
           next: () => { this.toaster.success('::SuccessfullyPosted'); this.reload(); },

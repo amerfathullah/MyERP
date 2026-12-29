@@ -1,4 +1,4 @@
-<abp-page [title]="'::NewJournalEntry' | abpLocalization">
+<abp-page [title]="(isEditMode ? '::EditJournalEntry' : '::NewJournalEntry') | abpLocalization">
   <form [formGroup]="form" (ngSubmit)="save()" (appSaveShortcut)="save()">
     <!-- Header -->
     <div class="card mb-4">

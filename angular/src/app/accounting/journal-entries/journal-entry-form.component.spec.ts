@@ -477,5 +477,63 @@ describe('JournalEntry form logic', () => {
       expect(getListSpy).toHaveBeenCalledWith(expect.objectContaining({ filter: 'Cash', companyId: 'comp-1' }));
       expect(results.map(a => a.id)).toEqual(['acc-c1-leaf']);
     });
+
+    it('loads Draft Journal Entry in edit mode and submits via update()', () => {
+      const jeMock = {
+        get: vi.fn().mockReturnValue(of({
+          id: 'je-edit-1',
+          companyId: 'comp-1',
+          status: 'Draft',
+          voucherType: 0,
+          postingDate: '2026-06-15T00:00:00Z',
+          referenceNumber: 'REF-1',
+          narration: 'Draft narration',
+          isMultiCurrency: false,
+          lines: [
+            { accountId: 'acc-1', accountName: 'Bank', isDebit: true, amount: 250 },
+            { accountId: 'acc-2', accountName: 'Sales', isDebit: false, amount: 250 },
+          ],
+        })),
+        update: vi.fn().mockReturnValue(of({ id: 'je-edit-1' })),
+        create: vi.fn(),
+      };
+      const routerMock = { navigate: vi.fn() };
+      const toasterMock = { success: vi.fn(), error: vi.fn(), warn: vi.fn() };
+
+      const injector = Injector.create({
+        providers: [
+          { provide: FormBuilder, useValue: new FormBuilder() },
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: (k: string) => (k === 'id' ? 'je-edit-1' : null) } } } },
+          { provide: Router, useValue: routerMock },
+          { provide: AccountService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
+          { provide: JournalEntryService, useValue: jeMock },
+          { provide: JournalEntryTemplateService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [{ id: 'comp-1', currencyCode: 'MYR' }] })) } },
+          { provide: FiscalYearService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [{ id: 'fy-1', companyId: 'comp-1', startDate: '2026-01-01', endDate: '2026-12-31' }] })) } },
+          { provide: ToasterService, useValue: toasterMock },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
+          { provide: ChangeDetectorRef, useValue: { markForCheck: vi.fn(), detectChanges: vi.fn() } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new JournalEntryFormComponent());
+      comp.ngOnInit();
+
+      expect(comp.isEditMode).toBe(true);
+      expect(comp.lines.length).toBe(2);
+      expect(comp.totalDebit).toBe(250);
+      expect(comp.totalCredit).toBe(250);
+
+      comp.form.patchValue({ narration: 'Updated narration' });
+      comp.save();
+
+      expect(jeMock.update).toHaveBeenCalledWith('je-edit-1', expect.objectContaining({
+        companyId: 'comp-1',
+        fiscalYearId: 'fy-1',
+        narration: 'Updated narration',
+      }));
+      expect(jeMock.create).not.toHaveBeenCalled();
+      expect(routerMock.navigate).toHaveBeenCalledWith(['/accounting/journal-entries', 'je-edit-1']);
+    });
   });
 });

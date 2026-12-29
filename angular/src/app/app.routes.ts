@@ -3941,6 +3941,13 @@ export const APP_ROUTES: Routes = [
 
   // Edit routes (reuse form components)
   {
+    path: 'accounting/journal-entries/:id/edit',
+    loadComponent: () => import('./accounting/journal-entries/journal-entry-form.component').then(c => c.JournalEntryFormComponent),
+    canActivate: [authGuard, permissionGuard],
+    canDeactivate: [unsavedChangesGuard],
+    data: { requiredPolicy: 'MyERP.JournalEntries.Create' },
+  },
+  {
     path: 'accounting/journal-entries/:id',
     loadComponent: () => import('./accounting/journal-entries/journal-entry-detail.component').then(c => c.JournalEntryDetailComponent),
     canActivate: [authGuard, permissionGuard],

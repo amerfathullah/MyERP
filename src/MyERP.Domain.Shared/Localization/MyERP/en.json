@@ -2164,6 +2164,7 @@
     "SOCSONumber": "SOCSO Number",
     "IsGroup": "Is Group",
     "NewJournalEntry": "New Journal Entry",
+    "EditJournalEntry": "Edit Journal Entry",
     "GenerateSchedule": "Generate Schedule",
     "ScheduleGenerated": "Schedule generated",
     "RegenerateScheduleWarning": "This will replace all currently scheduled visit dates for this maintenance schedule. Continue?",
