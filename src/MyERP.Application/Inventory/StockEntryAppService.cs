@@ -1004,12 +1004,11 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
         var repostGuard = LazyServiceProvider.LazyGetRequiredService<Inventory.DomainServices.StockRepostGuardService>();
         await repostGuard.ValidateCanCancelVoucherAsync("StockEntry", entry.Id);
 
-        // Guard: cannot cancel a Stock Entry linked to a Completed Work Order. Per ERPNext
-        // validate_work_order_status(): the WO is done (FG received, downstream DN/SI may
-        // already reference the produced items), so reversing material movements now would
-        // corrupt a finished production run. This is the reverse of the "can't cancel a WO
-        // with submitted Stock Entries" guard — this one gates the Stock Entry side.
-        if (entry.WorkOrderId.HasValue)
+        // Per ERPNext stock_entry.py (validate_work_order_status): block cancelling against a
+        // Completed Work Order only for MaterialConsumptionForManufacture. Manufacture entries
+        // MUST remain cancellable so ReverseProduction can roll the Work Order back from
+        // Completed -> InProcess (otherwise cancelling a completed WO is permanently deadlocked).
+        if (entry.WorkOrderId.HasValue && entry.EntryType == StockEntryType.MaterialConsumptionForManufacture)
         {
             var workOrderRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<WorkOrder, Guid>>();
             var workOrder = await workOrderRepo.FindAsync(entry.WorkOrderId.Value);

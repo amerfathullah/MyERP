@@ -62,7 +62,7 @@ public class PurchaseReceiptManager : DomainService
     /// Validates linked PO: active status, temporal ordering, and pending receipt limits.
     /// Per ERPNext PR #58126: purchase returns against a Closed PO are allowed (cancelled POs are always blocked).
     /// </summary>
-    public async Task ValidateAgainstPurchaseOrderAsync(PurchaseReceipt receipt)
+    public async Task ValidateAgainstPurchaseOrderAsync(PurchaseReceipt receipt, decimal overDeliveryReceiptAllowance = 0m)
     {
         var poIds = new HashSet<Guid>();
         if (receipt.PurchaseOrderId.HasValue)
@@ -122,6 +122,7 @@ public class PurchaseReceiptManager : DomainService
                     .WithData("poNumber", po.OrderNumber);
             }
 
+            var attemptedByPoItem = new Dictionary<Guid, (PurchaseOrderItem PoItem, decimal Attempted, string Description)>();
             foreach (var prItem in receipt.Items)
             {
                 var poItem = prItem.PurchaseOrderItemId.HasValue
@@ -139,14 +140,30 @@ public class PurchaseReceiptManager : DomainService
                     var poFactor = poItem.ConversionFactor > 0 ? poItem.ConversionFactor : 1m;
                     var attemptedInPoUom = (prItem.Quantity * prFactor) / poFactor;
 
-                    if (attemptedInPoUom > poItem.PendingReceiptQty)
+                    if (attemptedByPoItem.TryGetValue(poItem.Id, out var prior))
                     {
-                        throw new BusinessException("MyERP:08006")
-                            .WithData("itemName", prItem.Description)
-                            .WithData("orderedQty", poItem.Quantity)
-                            .WithData("receivedQty", poItem.ReceivedQty)
-                            .WithData("attemptedQty", attemptedInPoUom);
+                        attemptedByPoItem[poItem.Id] = (poItem, prior.Attempted + attemptedInPoUom, prior.Description);
                     }
+                    else
+                    {
+                        attemptedByPoItem[poItem.Id] = (poItem, attemptedInPoUom, prItem.Description);
+                    }
+                }
+            }
+
+            foreach (var (_, entry) in attemptedByPoItem)
+            {
+                var maxAllowed = overDeliveryReceiptAllowance > 0m
+                    ? entry.PoItem.GetMaxReceivableQty(overDeliveryReceiptAllowance)
+                    : entry.PoItem.Quantity;
+                var remainingAllowed = maxAllowed - entry.PoItem.ReceivedQty;
+                if (entry.Attempted > remainingAllowed)
+                {
+                    throw new BusinessException("MyERP:08006")
+                        .WithData("itemName", entry.Description)
+                        .WithData("orderedQty", entry.PoItem.Quantity)
+                        .WithData("receivedQty", entry.PoItem.ReceivedQty)
+                        .WithData("attemptedQty", entry.Attempted);
                 }
             }
         }

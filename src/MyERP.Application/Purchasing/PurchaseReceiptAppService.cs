@@ -679,8 +679,9 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
         var poRequired = await SettingProvider.IsTrueAsync(MyERP.Settings.MyERPSettings.Buying.PoRequired);
         MyERP.Purchasing.DomainServices.PurchaseReceiptManager.ValidatePoRequired(receipt, poRequired);
 
-        // Temporal ordering + over-receipt + PO status validation
-        await prManager.ValidateAgainstPurchaseOrderAsync(receipt);
+        // Temporal ordering + over-receipt (respecting Company.OverDeliveryReceiptAllowance) + PO status validation
+        var companyForAllowance = await _companyRepository.FindAsync(receipt.CompanyId);
+        await prManager.ValidateAgainstPurchaseOrderAsync(receipt, companyForAllowance?.OverDeliveryReceiptAllowance ?? 0m);
 
         // Asset return blocking (submitted assets on original doc)
         var assetRepo = LazyServiceProvider
@@ -696,79 +697,82 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
             var itemIds = receipt.Items.Select(i => i.ItemId).ToArray();
             await _qiEnforcement.ValidateForPurchaseReceiptAsync(receipt.Id, itemIds, receipt.TenantId);
 
-            // Over-receipt validation: PR qty cannot exceed PO pending receipt qty
-            if (receipt.PurchaseOrderId.HasValue)
+            // Over-receipt & MaintainSameRate validation across ALL linked POs (header + row-level multi-PO)
+            var linkedPoIds = await ResolveLinkedPurchaseOrderIdsAsync(receipt);
+            if (linkedPoIds.Count > 0)
             {
-                var po = await _purchaseOrderRepository.GetAsync(receipt.PurchaseOrderId.Value);
-
-                // Block receipt against Cancelled or Closed POs (returns against closed PO are permitted per ERPNext PR #58126)
-                if (po.Status == Core.DocumentStatus.Cancelled || (po.Status == Core.DocumentStatus.Closed && !receipt.IsReturn))
-                {
-                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
-                        .WithData("documentType", "Purchase Order")
-                        .WithData("status", po.Status.ToString());
-                }
-
-                // Over-receipt tolerance: max allowed = ordered × (1 + allowance% / 100).
-                // Per ERPNext StatusUpdater; allowance comes from Company.OverDeliveryReceiptAllowance.
-                var company = await _companyRepository.GetAsync(receipt.CompanyId);
+                var company = companyForAllowance ?? await _companyRepository.GetAsync(receipt.CompanyId);
                 var allowancePct = company.OverDeliveryReceiptAllowance;
+                var maintainSameRate = await SettingProvider.IsTrueAsync(MyERP.Settings.MyERPSettings.Buying.MaintainSameRate);
 
-                var prItemGroups = receipt.Items
-                    .Where(i => i.PurchaseOrderItemId.HasValue)
-                    .GroupBy(i => i.PurchaseOrderItemId!.Value);
-
-                foreach (var group in prItemGroups)
+                foreach (var poId in linkedPoIds)
                 {
-                    var poItem = po.Items.FirstOrDefault(i => i.Id == group.Key);
-                    if (poItem == null) continue;
+                    var po = await _purchaseOrderRepository.GetAsync(poId);
 
-                    // Convert PR item qty to PO item UOM if conversion factors differ (PR #61336 / commit 4f99ce9544)
-                    // Sum stock qty across rows before dividing by PO conversion factor (commit b97eb00c19)
-                    var totalStockQty = group.Sum(i => i.Quantity * (i.ConversionFactor > 0 ? i.ConversionFactor : 1m));
-                    var prQtyInPoUom = poItem.ConversionFactor > 0
-                        ? Math.Round(totalStockQty / poItem.ConversionFactor, 4)
-                        : totalStockQty;
-
-                    var uomRepo = LazyServiceProvider.LazyGetService<IRepository<Inventory.Entities.Uom, Guid>>();
-                    var mustBeWholeNumber = false;
-                    if (uomRepo != null && !string.IsNullOrWhiteSpace(poItem.Uom))
+                    // Block receipt against Cancelled or Closed POs (returns against closed PO are permitted per ERPNext PR #58126)
+                    if (po.Status == Core.DocumentStatus.Cancelled || (po.Status == Core.DocumentStatus.Closed && !receipt.IsReturn))
                     {
-                        var uomObj = (await uomRepo.GetQueryableAsync()).FirstOrDefault(u => u.Name == poItem.Uom);
-                        mustBeWholeNumber = uomObj?.MustBeWholeNumber ?? false;
+                        throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                            .WithData("documentType", "Purchase Order")
+                            .WithData("status", po.Status.ToString());
                     }
 
-                    var maxAllowedTotal = poItem.GetMaxReceivableQty(allowancePct, mustBeWholeNumber);
-                    var remainingAllowed = maxAllowedTotal - poItem.ReceivedQty;
-
-                    if (prQtyInPoUom > remainingAllowed)
-                    {
-                        throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.OverReceipt)
-                            .WithData("item", poItem.Description ?? poItem.ItemId.ToString())
-                            .WithData("ordered", poItem.Quantity)
-                            .WithData("received", poItem.ReceivedQty)
-                            .WithData("attempted", prQtyInPoUom);
-                    }
-                }
-
-                // Maintain same rate throughout the purchase cycle (Buying Settings)
-                if (await SettingProvider.IsTrueAsync(MyERP.Settings.MyERPSettings.Buying.MaintainSameRate))
-                {
-                    var rateAction = await SettingProvider.GetOrNullAsync(MyERP.Settings.MyERPSettings.Buying.MaintainSameRateAction) ?? "Stop";
-                    var overrideRole = await SettingProvider.GetOrNullAsync(MyERP.Settings.MyERPSettings.Buying.RoleToOverrideStopAction);
-                    var canOverride = !string.IsNullOrEmpty(overrideRole)
-                        && (CurrentUser.Roles ?? Array.Empty<string>()).Contains(overrideRole);
-
-                    var rateLines = receipt.Items
+                    var prItemGroups = receipt.Items
                         .Where(i => i.PurchaseOrderItemId.HasValue)
-                        .Select(i => (i.Description,
-                            i.UnitPrice,
-                            po.Items.FirstOrDefault(poi => poi.Id == i.PurchaseOrderItemId!.Value)?.UnitPrice ?? i.UnitPrice,
-                            "Purchase Order"));
+                        .GroupBy(i => i.PurchaseOrderItemId!.Value);
 
-                    var transactionValidation = LazyServiceProvider
-                        .LazyGetRequiredService<MyERP.Core.DomainServices.TransactionValidationService>();
-                    transactionValidation.ValidateMaintainSameRate(rateLines, rateAction, canOverride);
+                    foreach (var group in prItemGroups)
+                    {
+                        var poItem = po.Items.FirstOrDefault(i => i.Id == group.Key);
+                        if (poItem == null) continue;
+
+                        // Convert PR item qty to PO item UOM if conversion factors differ (PR #61336 / commit 4f99ce9544)
+                        // Sum stock qty across rows before dividing by PO conversion factor (commit b97eb00c19)
+                        var totalStockQty = group.Sum(i => i.Quantity * (i.ConversionFactor > 0 ? i.ConversionFactor : 1m));
+                        var prQtyInPoUom = poItem.ConversionFactor > 0
+                            ? Math.Round(totalStockQty / poItem.ConversionFactor, 4)
+                            : totalStockQty;
+
+                        var uomRepo = LazyServiceProvider.LazyGetService<IRepository<Inventory.Entities.Uom, Guid>>();
+                        var mustBeWholeNumber = false;
+                        if (uomRepo != null && !string.IsNullOrWhiteSpace(poItem.Uom))
+                        {
+                            var uomObj = (await uomRepo.GetQueryableAsync()).FirstOrDefault(u => u.Name == poItem.Uom);
+                            mustBeWholeNumber = uomObj?.MustBeWholeNumber ?? false;
+                        }
+
+                        var maxAllowedTotal = poItem.GetMaxReceivableQty(allowancePct, mustBeWholeNumber);
+                        var remainingAllowed = maxAllowedTotal - poItem.ReceivedQty;
+
+                        if (prQtyInPoUom > remainingAllowed)
+                        {
+                            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.OverReceipt)
+                                .WithData("item", poItem.Description ?? poItem.ItemId.ToString())
+                                .WithData("ordered", poItem.Quantity)
+                                .WithData("received", poItem.ReceivedQty)
+                                .WithData("attempted", prQtyInPoUom);
+                        }
+                    }
+
+                    // Maintain same rate throughout the purchase cycle (Buying Settings)
+                    if (maintainSameRate)
+                    {
+                        var rateAction = await SettingProvider.GetOrNullAsync(MyERP.Settings.MyERPSettings.Buying.MaintainSameRateAction) ?? "Stop";
+                        var overrideRole = await SettingProvider.GetOrNullAsync(MyERP.Settings.MyERPSettings.Buying.RoleToOverrideStopAction);
+                        var canOverride = !string.IsNullOrEmpty(overrideRole)
+                            && (CurrentUser.Roles ?? Array.Empty<string>()).Contains(overrideRole);
+
+                        var rateLines = receipt.Items
+                            .Where(i => i.PurchaseOrderItemId.HasValue && po.Items.Any(poi => poi.Id == i.PurchaseOrderItemId!.Value))
+                            .Select(i => (i.Description,
+                                i.UnitPrice,
+                                po.Items.First(poi => poi.Id == i.PurchaseOrderItemId!.Value).UnitPrice,
+                                "Purchase Order"));
+
+                        var transactionValidation = LazyServiceProvider
+                            .LazyGetRequiredService<MyERP.Core.DomainServices.TransactionValidationService>();
+                        transactionValidation.ValidateMaintainSameRate(rateLines, rateAction, canOverride);
+                    }
                 }
             }
         }
@@ -985,10 +989,10 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
                 await _postingOrchestrator.ValidatePostingPeriodAsync(receipt.CompanyId, receipt.PostingDate, "PurchaseReceipt");
             }
 
-            // Reduce linked PO ReceivedQty (with concurrency retry)
-            if (receipt.PurchaseOrderId.HasValue)
+            // Reduce linked PO ReceivedQty across ALL linked POs (with concurrency retry)
+            foreach (var returnPoId in await ResolveLinkedPurchaseOrderIdsAsync(receipt))
             {
-                await UpdatePoFulfillmentWithRetryAsync(receipt.PurchaseOrderId.Value, receipt.Items, isReversal: true);
+                await UpdatePoFulfillmentWithRetryAsync(returnPoId, receipt.Items, isReversal: true);
             }
         }
         else
@@ -1105,11 +1109,10 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
                 await _postingOrchestrator.ValidatePostingPeriodAsync(receipt.CompanyId, receipt.PostingDate, "PurchaseReceipt");
             }
 
-            // Update linked Purchase Order fulfillment tracking
-            // Update linked PO fulfillment (with concurrency retry)
-            if (receipt.PurchaseOrderId.HasValue)
+            // Update linked PO fulfillment across ALL linked POs (header + row-level multi-PO)
+            foreach (var submitPoId in await ResolveLinkedPurchaseOrderIdsAsync(receipt))
             {
-                await UpdatePoFulfillmentWithRetryAsync(receipt.PurchaseOrderId.Value, receipt.Items, isReversal: false);
+                await UpdatePoFulfillmentWithRetryAsync(submitPoId, receipt.Items, isReversal: false);
             }
         }
 
@@ -1248,16 +1251,17 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
             }
         }
 
-        // Guard: cannot cancel a PR whose linked PO has since been Closed — reversing received
-        // qty against a closed PO would corrupt its fulfillment tracking. The PO must be
-        // reopened first. (Exempt for return documents per upstream PR #58126)
-        if (receipt.PurchaseOrderId.HasValue && !receipt.IsReturn)
+        // Guard: cannot cancel a PR if ANY linked PO has since been Closed (exempt for returns per ERPNext PR #58126)
+        if (!receipt.IsReturn)
         {
-            var poForCancelGuard = await _purchaseOrderRepository.FindAsync(receipt.PurchaseOrderId.Value);
-            if (poForCancelGuard != null && poForCancelGuard.Status == Core.DocumentStatus.Closed)
+            foreach (var guardPoId in await ResolveLinkedPurchaseOrderIdsAsync(receipt))
             {
-                throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
-                    .WithData("detail", "Cannot cancel Purchase Receipt — its Purchase Order is Closed. Reopen the Purchase Order first.");
+                var poForCancelGuard = await _purchaseOrderRepository.FindAsync(guardPoId);
+                if (poForCancelGuard != null && poForCancelGuard.Status == Core.DocumentStatus.Closed)
+                {
+                    throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                        .WithData("detail", "Cannot cancel Purchase Receipt — its Purchase Order is Closed. Reopen the Purchase Order first.");
+                }
             }
         }
 
@@ -1281,48 +1285,80 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
         var cancelItemRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Inventory.Entities.Item, Guid>>();
         if (receipt.IsReturn)
         {
-            Dictionary<Guid, PurchaseReceiptItem>? originalItems = null;
+            ILookup<Guid, PurchaseReceiptItem>? originalItemsLookup = null;
             if (receipt.ReturnAgainstId.HasValue)
             {
                 var originalReceipt = await _repository.FindAsync(receipt.ReturnAgainstId.Value);
                 if (originalReceipt != null)
                 {
-                    originalItems = originalReceipt.Items.ToDictionary(i => i.ItemId);
+                    originalItemsLookup = originalReceipt.Items.ToLookup(i => i.ItemId);
                 }
             }
 
             foreach (var item in receipt.Items)
             {
-                var ratePerStockUnit = item.ConversionFactor != 0
-                    ? item.UnitPrice / item.ConversionFactor
-                    : item.UnitPrice;
-
-                var cancelWarehouseId = item.WarehouseId ?? receipt.WarehouseId;
-
                 var cancelReturnItemEntity = await cancelItemRepo.FindAsync(item.ItemId);
                 if (cancelReturnItemEntity != null && !cancelReturnItemEntity.MaintainStock)
                     continue;
 
-                // Reverse accepted return: on submit we deducted stock, so on cancel we add it back
-                if (item.Quantity < 0)
-                {
-                    var reverseStockQty = Math.Abs(item.StockQty);
-                    await _valuationService.CreateLedgerEntryAsync(
-                        receipt.CompanyId, item.ItemId, cancelWarehouseId,
-                        receipt.PostingDate, reverseStockQty, ratePerStockUnit,
-                        voucherType: "PurchaseReceipt", voucherId: receipt.Id,
-                        tenantId: receipt.TenantId);
+                var originalItem = originalItemsLookup != null
+                    ? (item.PurchaseOrderItemId.HasValue
+                        ? originalItemsLookup[item.ItemId].FirstOrDefault(oi => oi.PurchaseOrderItemId == item.PurchaseOrderItemId)
+                        : null) ?? originalItemsLookup[item.ItemId].FirstOrDefault()
+                    : null;
 
-                    await _binService.ApplyStockMovementAsync(
-                        item.ItemId, cancelWarehouseId,
-                        reverseStockQty, reverseStockQty * ratePerStockUnit, receipt.TenantId);
-                }
-
-                // Reverse rejected return: on submit we deducted rejected stock, so on cancel we add it back (PR #66996 & commit 54df1053d0)
-                var originalItem = originalItems?.GetValueOrDefault(item.ItemId);
+                var ratePerStockUnit = item.ConversionFactor != 0
+                    ? item.UnitPrice / item.ConversionFactor
+                    : item.UnitPrice;
                 var fromWarehouseId = item.FromWarehouseId ?? originalItem?.FromWarehouseId;
                 var rejectedWarehouseId = item.RejectedWarehouseId ?? originalItem?.RejectedWarehouseId;
                 var staysInTransit = fromWarehouseId.HasValue && rejectedWarehouseId == fromWarehouseId;
+
+                // Mirror SubmitAsync return path symmetrically for ReturnQtyFromRejectedWarehouse vs accepted returns
+                if (item.Quantity < 0)
+                {
+                    var reverseStockQty = Math.Abs(item.StockQty);
+                    if (item.ReturnQtyFromRejectedWarehouse)
+                    {
+                        var targetRejWhId = rejectedWarehouseId ?? item.WarehouseId ?? originalItem?.WarehouseId ?? receipt.WarehouseId;
+                        if (!staysInTransit)
+                        {
+                            var setValuationForRejected = item.FromWarehouseId.HasValue || (originalItem?.FromWarehouseId.HasValue ?? false) ||
+                                await SettingProvider.IsTrueAsync(MyERP.Settings.MyERPSettings.Buying.SetValuationRateForRejectedMaterials);
+                            var rejectedRate = setValuationForRejected ? ratePerStockUnit : 0.0m;
+
+                            await _valuationService.CreateLedgerEntryAsync(
+                                receipt.CompanyId, item.ItemId, targetRejWhId,
+                                receipt.PostingDate, reverseStockQty, rejectedRate,
+                                voucherType: "PurchaseReceipt", voucherId: receipt.Id,
+                                tenantId: receipt.TenantId);
+
+                            await _binService.ApplyStockMovementAsync(
+                                item.ItemId, targetRejWhId,
+                                reverseStockQty, reverseStockQty * rejectedRate, receipt.TenantId);
+                        }
+                    }
+                    else
+                    {
+                        var returnWarehouseId = originalItem?.WarehouseId ?? item.WarehouseId ?? receipt.WarehouseId;
+
+                        await _valuationService.CreateLedgerEntryAsync(
+                            receipt.CompanyId, item.ItemId, returnWarehouseId,
+                            receipt.PostingDate, reverseStockQty, ratePerStockUnit,
+                            voucherType: "PurchaseReceipt", voucherId: receipt.Id,
+                            tenantId: receipt.TenantId);
+
+                        await _binService.ApplyStockMovementAsync(
+                            item.ItemId, returnWarehouseId,
+                            reverseStockQty, reverseStockQty * ratePerStockUnit, receipt.TenantId);
+
+                        // Reverse the ordered qty restored when the accepted return was submitted
+                        await _binService.UpdateOrderedQtyAsync(
+                            item.ItemId, returnWarehouseId, -reverseStockQty, receipt.TenantId);
+                    }
+                }
+
+                // Reverse rejected return: on submit we deducted rejected stock, so on cancel we add it back (PR #66996 & commit 54df1053d0)
                 var reverseRejectedStockQty = item.RejectedQty < 0 ? Math.Round(Math.Abs(item.RejectedStockQty), 4) : 0m;
                 if (!staysInTransit && rejectedWarehouseId.HasValue && reverseRejectedStockQty > 0m)
                 {
@@ -1437,11 +1473,10 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
             }
         }
 
-        // Reverse linked Purchase Order fulfillment tracking
-        // Cancel reversal: restore PO ReceivedQty (with concurrency retry)
-        if (receipt.PurchaseOrderId.HasValue)
+        // Reverse linked PO fulfillment across ALL linked POs (header + row-level multi-PO)
+        foreach (var cancelPoId in await ResolveLinkedPurchaseOrderIdsAsync(receipt))
         {
-            await UpdatePoFulfillmentWithRetryAsync(receipt.PurchaseOrderId.Value, receipt.Items, isReversal: !receipt.IsReturn);
+            await UpdatePoFulfillmentWithRetryAsync(cancelPoId, receipt.Items, isReversal: !receipt.IsReturn);
         }
 
         // Reverse Material Request fulfillment tracking for received items (ERPNext PR #60208)
@@ -1557,6 +1592,35 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
         return ObjectMapper.Map<PurchaseReceipt, PurchaseReceiptDto>(receipt);
     }
 
+    private async Task<List<Guid>> ResolveLinkedPurchaseOrderIdsAsync(PurchaseReceipt receipt)
+    {
+        var poIds = new HashSet<Guid>();
+        if (receipt.PurchaseOrderId.HasValue)
+            poIds.Add(receipt.PurchaseOrderId.Value);
+
+        var poItemIds = receipt.Items
+            .Where(i => i.PurchaseOrderItemId.HasValue)
+            .Select(i => i.PurchaseOrderItemId!.Value)
+            .Distinct()
+            .ToList();
+
+        if (poItemIds.Count > 0)
+        {
+            var poQuery = await _purchaseOrderRepository.GetQueryableAsync();
+            if (poQuery != null)
+            {
+                var foundIds = poQuery
+                    .Where(p => p.Items.Any(pi => poItemIds.Contains(pi.Id)))
+                    .Select(p => p.Id)
+                    .ToList();
+                foreach (var pid in foundIds)
+                    poIds.Add(pid);
+            }
+        }
+
+        return poIds.ToList();
+    }
+
     private async Task UpdatePoFulfillmentWithRetryAsync(
         Guid purchaseOrderId,
         IReadOnlyCollection<PurchaseReceiptItem> prItems,
@@ -1568,7 +1632,7 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
             {
                 var po = await _purchaseOrderRepository.GetAsync(purchaseOrderId);
                 var prItemGroups = prItems
-                    .Where(i => i.PurchaseOrderItemId.HasValue)
+                    .Where(i => i.PurchaseOrderItemId.HasValue && !i.ReturnQtyFromRejectedWarehouse)
                     .GroupBy(i => i.PurchaseOrderItemId!.Value);
 
                 foreach (var group in prItemGroups)
