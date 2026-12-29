@@ -238,15 +238,17 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         };
     }
 
-    private async Task<Dictionary<Guid, string?>> ResolveItemClassificationMapAsync(IEnumerable<Guid> itemIds)
+    private async Task<Dictionary<Guid, (string? ClassificationCode, Guid? TaxCategoryId)>> ResolveItemEInvoiceMetaMapAsync(IEnumerable<Guid> itemIds)
     {
         var ids = itemIds.Where(id => id != Guid.Empty).Distinct().ToList();
         var itemRepo = _itemRepository ?? LazyServiceProvider?.LazyGetService<IRepository<Inventory.Entities.Item, Guid>>();
         if (ids.Count == 0 || itemRepo == null)
-            return new Dictionary<Guid, string?>();
+            return new Dictionary<Guid, (string?, Guid?)>();
 
         var items = await itemRepo.GetListAsync(i => ids.Contains(i.Id));
-        return items.ToDictionary(i => i.Id, i => i.LhdnClassificationCode);
+        return items == null
+            ? new Dictionary<Guid, (string?, Guid?)>()
+            : items.ToDictionary(i => i.Id, i => (i.LhdnClassificationCode, i.TaxCategoryId));
     }
 
     private async Task<Dictionary<Guid, Tax.Entities.TaxCategory>> ResolveTaxCategoryMapAsync(IEnumerable<Guid?> taxCategoryIds)
@@ -257,7 +259,9 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             return new Dictionary<Guid, Tax.Entities.TaxCategory>();
 
         var categories = await taxCatRepo.GetListAsync(c => ids.Contains(c.Id));
-        return categories.ToDictionary(c => c.Id);
+        return categories == null
+            ? new Dictionary<Guid, Tax.Entities.TaxCategory>()
+            : categories.ToDictionary(c => c.Id);
     }
 
     private static (string CategoryCode, decimal Rate, string? ExemptionReason) ResolveLineTaxDetails(
@@ -284,8 +288,9 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
     {
         var invoice = await _salesInvoiceRepository.GetAsync(invoiceId, includeDetails: true);
         var customer = await _customerRepository.GetAsync(invoice.CustomerId);
-        var itemClassificationMap = await ResolveItemClassificationMapAsync(invoice.Items.Select(i => i.ItemId));
-        var taxCategoryMap = await ResolveTaxCategoryMapAsync(invoice.Items.Select(i => i.TaxCategoryId));
+        var itemMetaMap = await ResolveItemEInvoiceMetaMapAsync(invoice.Items.Select(i => i.ItemId));
+        var taxCategoryMap = await ResolveTaxCategoryMapAsync(
+            invoice.Items.Select(i => i.TaxCategoryId ?? itemMetaMap.GetValueOrDefault(i.ItemId).TaxCategoryId));
 
         var docTypeCode = invoice.EInvoiceDocType.HasValue
             ? ((int)invoice.EInvoiceDocType.Value).ToString("D2")
@@ -314,8 +319,10 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
 
         var salesLines = invoice.Items.Select(item =>
         {
+            var itemMeta = itemMetaMap.GetValueOrDefault(item.ItemId);
+            var effectiveTaxCategoryId = item.TaxCategoryId ?? itemMeta.TaxCategoryId;
             var (taxCode, taxRate, exemptionReason) = ResolveLineTaxDetails(
-                item.TaxCategoryId, item.LineTotal, item.TaxAmount, taxCategoryMap);
+                effectiveTaxCategoryId, item.LineTotal, item.TaxAmount, taxCategoryMap);
             return new EInvoiceLineData
             {
                 Description = item.Description,
@@ -328,7 +335,7 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                 TaxExemptionReason = exemptionReason,
                 ClassificationCode = InvoiceDocumentBuilder.NormalizeClassificationCode(
                     LhdnClassificationCodes.Normalize(item.ClassificationCode)
-                        ?? LhdnClassificationCodes.Normalize(itemClassificationMap.GetValueOrDefault(item.ItemId))
+                        ?? LhdnClassificationCodes.Normalize(itemMeta.ClassificationCode)
                         ?? item.ClassificationCode,
                     invoice.IsConsolidated),
             };
@@ -368,10 +375,13 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             };
 
         var netDiscount = InvoiceDocumentBuilder.GetNetDiscount(salesLines, invoice.NetTotal, invoice.DiscountAmount);
+        // Per LHDN MyInvois & myinvois createxml.py: cbc:IssueDate/IssueTime use current UTC submission time
+        // (avoids 72h & UTC+8 future-timestamp rejections); accounting dates go in cac:InvoicePeriod.
+        var submissionUtcNow = DateTime.UtcNow;
         return new EInvoiceDocumentData
         {
             InvoiceNumber = invoice.InvoiceNumber,
-            IssueDate = invoice.IssueDate,
+            IssueDate = submissionUtcNow,
             InvoicePeriodStartDate = invoice.IssueDate,
             InvoicePeriodEndDate = invoice.DueDate ?? invoice.IssueDate,
             InvoicePeriodDescription = "Monthly",
@@ -422,8 +432,9 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
     {
         var invoice = await _purchaseInvoiceRepository.GetAsync(invoiceId, includeDetails: true);
         var supplier = await _supplierRepository.GetAsync(invoice.SupplierId);
-        var itemClassificationMap = await ResolveItemClassificationMapAsync(invoice.Items.Select(i => i.ItemId));
-        var taxCategoryMap = await ResolveTaxCategoryMapAsync(invoice.Items.Select(i => i.TaxCategoryId));
+        var itemMetaMap = await ResolveItemEInvoiceMetaMapAsync(invoice.Items.Select(i => i.ItemId));
+        var taxCategoryMap = await ResolveTaxCategoryMapAsync(
+            invoice.Items.Select(i => i.TaxCategoryId ?? itemMetaMap.GetValueOrDefault(i.ItemId).TaxCategoryId));
 
         var docTypeCode = invoice.EInvoiceDocType.HasValue
             ? ((int)invoice.EInvoiceDocType.Value).ToString("D2")
@@ -442,7 +453,7 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         billingReferenceNumber ??= invoice.OriginalInvoiceNumber;
         billingReferenceUuid ??= invoice.OriginalInvoiceUuid;
 
-        var (supplierTin, supplierStateCode, supplierCountryCode) = InvoiceDocumentBuilder.ResolveBuyerTinAndStateForCountry(
+        var (supplierTin, supplierStateCode, supplierCountryCode) = InvoiceDocumentBuilder.ResolveSupplierTinAndStateForCountry(
             !string.IsNullOrWhiteSpace(invoice.SupplierTin) ? invoice.SupplierTin : supplier.Tin,
             supplier.State,
             supplier.Country);
@@ -450,8 +461,10 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
 
         var purchaseLines = invoice.Items.Select(item =>
         {
+            var itemMeta = itemMetaMap.GetValueOrDefault(item.ItemId);
+            var effectiveTaxCategoryId = item.TaxCategoryId ?? itemMeta.TaxCategoryId;
             var (taxCode, taxRate, exemptionReason) = ResolveLineTaxDetails(
-                item.TaxCategoryId, item.LineTotal, item.TaxAmount, taxCategoryMap);
+                effectiveTaxCategoryId, item.LineTotal, item.TaxAmount, taxCategoryMap);
             return new EInvoiceLineData
             {
                 Description = item.Description,
@@ -463,7 +476,7 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                 TaxRate = taxRate,
                 TaxExemptionReason = exemptionReason,
                 ClassificationCode = LhdnClassificationCodes.Normalize(item.ClassificationCode)
-                    ?? LhdnClassificationCodes.Normalize(itemClassificationMap.GetValueOrDefault(item.ItemId))
+                    ?? LhdnClassificationCodes.Normalize(itemMeta.ClassificationCode)
                     ?? (!string.IsNullOrWhiteSpace(item.ClassificationCode)
                         ? InvoiceDocumentBuilder.NormalizeClassificationCode(item.ClassificationCode)
                         : EInvoiceConsts.DefaultSelfBilledClassificationCode),
@@ -474,10 +487,11 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
 
         // For purchase: supplier is the seller, company is the buyer
         var netDiscount = InvoiceDocumentBuilder.GetNetDiscount(purchaseLines, invoice.NetTotal, invoice.DiscountAmount);
+        var submissionUtcNow = DateTime.UtcNow;
         return new EInvoiceDocumentData
         {
             InvoiceNumber = invoice.InvoiceNumber,
-            IssueDate = invoice.IssueDate,
+            IssueDate = submissionUtcNow,
             InvoicePeriodStartDate = invoice.IssueDate,
             InvoicePeriodEndDate = invoice.DueDate ?? invoice.IssueDate,
             InvoicePeriodDescription = "Monthly",
@@ -1078,11 +1092,14 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             ? (hasCertificate ? "1.1" : "1.0")
             : InvoiceDocumentBuilder.ResolveDocumentVersion(hasCertificate, configuredVersion);
 
-        var taxCategoryMap = await ResolveTaxCategoryMapAsync(invoice.Items.Select(i => i.TaxCategoryId));
+        var itemMetaMap = await ResolveItemEInvoiceMetaMapAsync(invoice.Items.Select(i => i.ItemId));
+        var taxCategoryMap = await ResolveTaxCategoryMapAsync(
+            invoice.Items.Select(i => i.TaxCategoryId ?? itemMetaMap.GetValueOrDefault(i.ItemId).TaxCategoryId));
         var consolidatedLines = invoice.Items.Select(item =>
         {
+            var effectiveTaxCategoryId = item.TaxCategoryId ?? itemMetaMap.GetValueOrDefault(item.ItemId).TaxCategoryId;
             var (taxCode, taxRate, exemptionReason) = ResolveLineTaxDetails(
-                item.TaxCategoryId, item.LineTotal, item.TaxAmount, taxCategoryMap);
+                effectiveTaxCategoryId, item.LineTotal, item.TaxAmount, taxCategoryMap);
             return new EInvoiceLineData
             {
                 Description = item.Description,
@@ -1098,10 +1115,11 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         }).ToList();
 
         var netDiscount = InvoiceDocumentBuilder.GetNetDiscount(consolidatedLines, invoice.NetTotal, invoice.DiscountAmount);
+        var submissionUtcNow = DateTime.UtcNow;
         var documentData = new EInvoiceDocumentData
         {
             InvoiceNumber = invoice.InvoiceNumber,
-            IssueDate = invoice.IssueDate,
+            IssueDate = submissionUtcNow,
             InvoicePeriodStartDate = invoice.IssueDate,
             InvoicePeriodEndDate = invoice.DueDate ?? invoice.IssueDate,
             InvoicePeriodDescription = "Monthly",
@@ -1632,6 +1650,10 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
             return isSales ? "01" : "02";
         }
 
+        var allItemIds = salesInvoices.SelectMany(si => si.Items).Where(i => !i.TaxCategoryId.HasValue).Select(i => i.ItemId)
+            .Concat(purchaseInvoices.SelectMany(pi => pi.Items).Where(i => !i.TaxCategoryId.HasValue).Select(i => i.ItemId));
+        var itemMetaMap = await ResolveItemEInvoiceMetaMapAsync(allItemIds);
+
         var salesCatMap = taxCategories.ToDictionary(k => k.Key, v => new LhdnVatCategorySummaryDto
         {
             CategoryCode = v.Key,
@@ -1641,12 +1663,13 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         foreach (var si in salesInvoices)
         {
             var siFx = si.ExchangeRate > 0 ? si.ExchangeRate : 1m;
-            var itemsWithTaxCat = si.Items.Where(i => i.TaxCategoryId.HasValue).ToList();
-            if (itemsWithTaxCat.Count > 0)
+            var hasEffectiveItemTaxCat = si.Items.Any(i => (i.TaxCategoryId ?? itemMetaMap.GetValueOrDefault(i.ItemId).TaxCategoryId).HasValue);
+            if (hasEffectiveItemTaxCat)
             {
                 foreach (var item in si.Items)
                 {
-                    var catCode = ResolveCategoryCode(item.TaxCategoryId, item.TaxAmount, isSales: true);
+                    var effectiveTaxCatId = item.TaxCategoryId ?? itemMetaMap.GetValueOrDefault(item.ItemId).TaxCategoryId;
+                    var catCode = ResolveCategoryCode(effectiveTaxCatId, item.TaxAmount, isSales: true);
                     if (!salesCatMap.ContainsKey(catCode)) catCode = "E";
 
                     var amt = Math.Abs(item.LineTotal) * siFx;
@@ -1696,12 +1719,13 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         foreach (var pi in purchaseInvoices)
         {
             var piFx = pi.ExchangeRate > 0 ? pi.ExchangeRate : 1m;
-            var itemsWithTaxCat = pi.Items.Where(i => i.TaxCategoryId.HasValue).ToList();
-            if (itemsWithTaxCat.Count > 0)
+            var hasEffectiveItemTaxCat = pi.Items.Any(i => (i.TaxCategoryId ?? itemMetaMap.GetValueOrDefault(i.ItemId).TaxCategoryId).HasValue);
+            if (hasEffectiveItemTaxCat)
             {
                 foreach (var item in pi.Items)
                 {
-                    var catCode = ResolveCategoryCode(item.TaxCategoryId, item.TaxAmount, isSales: false);
+                    var effectiveTaxCatId = item.TaxCategoryId ?? itemMetaMap.GetValueOrDefault(item.ItemId).TaxCategoryId;
+                    var catCode = ResolveCategoryCode(effectiveTaxCatId, item.TaxAmount, isSales: false);
                     if (!purchaseCatMap.ContainsKey(catCode)) catCode = "E";
 
                     var amt = Math.Abs(item.LineTotal) * piFx;
@@ -1899,8 +1923,8 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         var query = from si in salesQuery
                     join c in custQuery on si.CustomerId equals c.Id into custJoin
                     from c in custJoin.DefaultIfEmpty()
-                    where (si.BuyerTin == null || si.BuyerTin == "" || si.BuyerTin == "EI00000000010" || si.BuyerTin == EInvoiceConsts.GenericBuyerTin || si.BuyerTin == "EI00000000030")
-                       && (c == null || c.Tin == null || c.Tin == "" || c.Tin == "EI00000000010" || c.Tin == EInvoiceConsts.GenericBuyerTin || c.Tin == "EI00000000030")
+                    where (si.BuyerTin == null || si.BuyerTin == "" || si.BuyerTin == EInvoiceConsts.ConsolidatedBuyerTin || si.BuyerTin == EInvoiceConsts.ForeignBuyerTin || si.BuyerTin == EInvoiceConsts.ForeignSupplierTin)
+                       && (c == null || c.Tin == null || c.Tin == "" || c.Tin == EInvoiceConsts.ConsolidatedBuyerTin || c.Tin == EInvoiceConsts.ForeignBuyerTin || c.Tin == EInvoiceConsts.ForeignSupplierTin)
                     orderby si.IssueDate descending, si.InvoiceNumber descending
                     select new ConsolidationCandidateDto
                     {

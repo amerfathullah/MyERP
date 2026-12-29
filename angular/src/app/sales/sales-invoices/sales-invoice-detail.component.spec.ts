@@ -596,5 +596,65 @@ describe('SalesInvoiceDetailComponent Logic', () => {
       pending.next({});
       expect(comp.invoice?.status).toBe('Submitted');
     });
+
+    it('offers cancelLhdn for awaiting-validation submissions within 72h and requires a cancellation reason', () => {
+      const eInvoiceMock = {
+        cancel: vi.fn().mockReturnValue(of({})),
+      };
+      const toasterMock = { success: vi.fn(), error: vi.fn(), warn: vi.fn(), info: vi.fn() };
+      const siServiceMock = {
+        get: vi.fn().mockReturnValue(of({ id: 'si-1', status: 'Posted', eInvoiceStatus: 'Cancelled' })),
+        getPayments: vi.fn().mockReturnValue(of([])),
+        getPaymentSchedule: vi.fn().mockReturnValue(of([])),
+      };
+      const injector = Injector.create({
+        providers: [
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'si-1' } } } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: CompanyService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
+          { provide: SalesInvoiceService, useValue: siServiceMock },
+          { provide: DunningService, useValue: {} },
+          { provide: EInvoiceService, useValue: eInvoiceMock },
+          { provide: DocumentConversionService, useValue: {} },
+          { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+          { provide: ToasterService, useValue: toasterMock },
+          { provide: DocumentPrintService, useValue: {} },
+          { provide: MasterDataService, useValue: { getModesOfPayment: vi.fn().mockReturnValue(of([])) } },
+          { provide: PaymentEntryService, useValue: {} },
+          { provide: DocumentEmailService, useValue: {} },
+          { provide: SalesPersonService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+          { provide: PermissionService, useValue: { getGrantedPolicy: () => true } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new SalesInvoiceDetailComponent());
+      comp.invoice = {
+        id: 'si-1',
+        status: 'Posted',
+        eInvoiceStatus: 'Pending',
+        lhdnSubmissionId: 'sub-si-1',
+        lhdnSubmittedAt: new Date().toISOString(),
+      } as any;
+
+      expect(comp.workflowActions.some(a => a.name === 'cancelLhdn')).toBe(true);
+      comp.onWorkflowAction('cancelLhdn');
+      expect(comp.showCancelLhdnDialog()).toBe(true);
+
+      // Blank reason must not invoke LHDN cancel API
+      comp.cancelLhdnReason.set('   ');
+      comp.confirmCancelLhdn();
+      expect(eInvoiceMock.cancel).not.toHaveBeenCalled();
+
+      // Explicit user reason cancels via API and closes modal
+      comp.cancelLhdnReason.set('Wrong buyer details');
+      comp.confirmCancelLhdn();
+      expect(eInvoiceMock.cancel).toHaveBeenCalledWith({
+        submissionId: 'sub-si-1',
+        reason: 'Wrong buyer details',
+      });
+      expect(comp.showCancelLhdnDialog()).toBe(false);
+      expect(toasterMock.success).toHaveBeenCalledWith('::LhdnInvoiceCancelled');
+    });
   });
 });

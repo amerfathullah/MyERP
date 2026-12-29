@@ -420,5 +420,59 @@ describe('PurchaseInvoiceDetailComponent', () => {
       expect(toasterMock.info).toHaveBeenCalledWith('::LhdnSubmissionAwaitingValidation');
       expect(toasterMock.success).not.toHaveBeenCalled();
     });
+
+    it('offers refreshLhdn and cancelLhdn for awaiting-validation self-billed submissions and submits user reason', () => {
+      const eInvoiceMock = {
+        cancel: vi.fn().mockReturnValue(of({})),
+      };
+      const toasterMock = { success: vi.fn(), error: vi.fn(), warn: vi.fn(), info: vi.fn() };
+      const piServiceMock = {
+        get: vi.fn().mockReturnValue(of({ id: 'pi-1', status: 'Posted', eInvoiceStatus: 'Cancelled' })),
+        getPayments: vi.fn().mockReturnValue(of([])),
+        getPaymentSchedule: vi.fn().mockReturnValue(of([])),
+      };
+      const injector = Injector.create({
+        providers: [
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'pi-1' } } } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: CompanyService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
+          { provide: PurchaseInvoiceService, useValue: piServiceMock },
+          { provide: PurchaseConversionService, useValue: {} },
+          { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+          { provide: ToasterService, useValue: toasterMock },
+          { provide: EInvoiceService, useValue: eInvoiceMock },
+          { provide: SupplierService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
+          { provide: MasterDataService, useValue: { getModesOfPayment: vi.fn().mockReturnValue(of([])) } },
+          { provide: PaymentEntryService, useValue: {} },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+          { provide: PermissionService, useValue: { getGrantedPolicy: () => true } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new PurchaseInvoiceDetailComponent());
+      comp.invoice = {
+        id: 'pi-1',
+        status: 'Posted',
+        eInvoiceStatus: 'InProgress',
+        lhdnSubmissionId: 'sub-pi-1',
+        lhdnSubmittedAt: new Date().toISOString(),
+      } as any;
+
+      const actionNames = comp.workflowActions.map(a => a.name);
+      expect(actionNames).toContain('refreshLhdn');
+      expect(actionNames).toContain('cancelLhdn');
+
+      comp.onWorkflowAction('cancelLhdn');
+      expect(comp.showCancelLhdnDialog()).toBe(true);
+
+      comp.cancelLhdnReason.set('Duplicate submission');
+      comp.confirmCancelLhdn();
+      expect(eInvoiceMock.cancel).toHaveBeenCalledWith({
+        submissionId: 'sub-pi-1',
+        reason: 'Duplicate submission',
+      });
+      expect(comp.showCancelLhdnDialog()).toBe(false);
+      expect(toasterMock.success).toHaveBeenCalledWith('::LhdnInvoiceCancelled');
+    });
   });
 });

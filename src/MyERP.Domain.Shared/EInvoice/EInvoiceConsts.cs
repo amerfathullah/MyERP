@@ -52,8 +52,8 @@ public static class EInvoiceConsts
         };
     }
 
-    /// <summary>Generic buyer TIN for Malaysian general public / walk-in consumers without individual TIN.</summary>
-    public const string GenericBuyerTin = "EI00000000020";
+    /// <summary>Official LHDN MyInvois generic TIN for Malaysian general public / individual consumers without a personal TIN.</summary>
+    public const string GenericBuyerTin = "EI00000000010";
 
     /// <summary>Official LHDN MyInvois buyer TIN for Consolidated B2C e-Invoices (General Public).</summary>
     public const string ConsolidatedBuyerTin = "EI00000000010";
@@ -61,8 +61,17 @@ public static class EInvoiceConsts
     /// <summary>Official LHDN MyInvois RegistrationName for Consolidated B2C e-Invoices.</summary>
     public const string ConsolidatedBuyerName = "Consolidated Buyers";
 
-    /// <summary>Generic TIN for foreign buyers and foreign suppliers (non-Malaysian) without Malaysian TIN.</summary>
-    public const string ForeignPartyTin = "EI00000000030";
+    /// <summary>Official LHDN MyInvois generic TIN for foreign (non-Malaysian) buyers and shipping recipients.</summary>
+    public const string ForeignBuyerTin = "EI00000000020";
+
+    /// <summary>Official LHDN MyInvois generic TIN for foreign (non-Malaysian) suppliers in self-billed e-Invoices.</summary>
+    public const string ForeignSupplierTin = "EI00000000030";
+
+    /// <summary>Official LHDN MyInvois generic TIN for Malaysian government, statutory bodies, and local authorities.</summary>
+    public const string GovernmentBuyerTin = "EI00000000040";
+
+    /// <summary>Alias for <see cref="ForeignSupplierTin"/> kept for backwards compatibility.</summary>
+    public const string ForeignPartyTin = ForeignSupplierTin;
 
     /// <summary>Default LHDN MyInvois classification code for general sales items ("Others").</summary>
     public const string DefaultSalesClassificationCode = "022";

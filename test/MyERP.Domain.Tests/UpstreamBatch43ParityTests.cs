@@ -2291,8 +2291,8 @@ public class UpstreamBatch43ParityTests
     [Fact]
     public void MyInvois_ForeignSupplierSelfBilledResolution_DefaultsTinAndStateCode17()
     {
-        var (tin, state, country) = MyERP.EInvoice.Services.InvoiceDocumentBuilder.ResolveBuyerTinAndStateForCountry(
-            buyerTin: null,
+        var (tin, state, country) = MyERP.EInvoice.Services.InvoiceDocumentBuilder.ResolveSupplierTinAndStateForCountry(
+            supplierTin: null,
             state: "California",
             countryCode: "United States");
 

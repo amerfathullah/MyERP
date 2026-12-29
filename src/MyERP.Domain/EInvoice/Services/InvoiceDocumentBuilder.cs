@@ -334,8 +334,9 @@ public class InvoiceDocumentBuilder : ITransientDependency
 
     /// <summary>
     /// Resolves Buyer TIN and LHDN state code for Malaysian vs non-Malaysian customers
-    /// per MyInvois commit d9adf36: foreign buyers default to generic TIN <c>EI00000000030</c>
-    /// and state code <c>17</c> (Not Applicable), while Malaysian B2C buyers default to <c>EI00000000020</c>.
+    /// per LHDN MyInvois Specific Guidelines: Malaysian individuals without TIN default to
+    /// <c>EI00000000010</c> (General Public), while foreign buyers default to <c>EI00000000020</c>
+    /// and state code <c>17</c> (Not Applicable).
     /// </summary>
     public static (string BuyerTin, string StateCode, string CountryCode) ResolveBuyerTinAndStateForCountry(
         string? buyerTin,
@@ -346,7 +347,26 @@ public class InvoiceDocumentBuilder : ITransientDependency
         var isMalaysian = normalizedCountry == "MYS";
         var resolvedTin = !string.IsNullOrWhiteSpace(buyerTin)
             ? buyerTin.Trim()
-            : (isMalaysian ? "EI00000000020" : "EI00000000030");
+            : (isMalaysian ? EInvoiceConsts.GenericBuyerTin : EInvoiceConsts.ForeignBuyerTin);
+        var resolvedState = isMalaysian ? NormalizeStateCode(state) : "17";
+        return (resolvedTin, resolvedState, normalizedCountry);
+    }
+
+    /// <summary>
+    /// Resolves Supplier TIN and LHDN state code for self-billed e-Invoices per LHDN MyInvois Guidelines:
+    /// Malaysian individual suppliers without TIN default to <c>EI00000000010</c>, while foreign suppliers
+    /// default to <c>EI00000000030</c> and state code <c>17</c> (Not Applicable).
+    /// </summary>
+    public static (string SupplierTin, string StateCode, string CountryCode) ResolveSupplierTinAndStateForCountry(
+        string? supplierTin,
+        string? state,
+        string? countryCode)
+    {
+        var normalizedCountry = NormalizeCountryCode(countryCode);
+        var isMalaysian = normalizedCountry == "MYS";
+        var resolvedTin = !string.IsNullOrWhiteSpace(supplierTin)
+            ? supplierTin.Trim()
+            : (isMalaysian ? EInvoiceConsts.GenericBuyerTin : EInvoiceConsts.ForeignSupplierTin);
         var resolvedState = isMalaysian ? NormalizeStateCode(state) : "17";
         return (resolvedTin, resolvedState, normalizedCountry);
     }
@@ -487,11 +507,15 @@ public class InvoiceDocumentBuilder : ITransientDependency
                     msicCode));
         }
 
+        var resolvedSupplierTin = isSelfBilled
+            ? ResolveSupplierTinAndStateForCountry(supplier.Tin, supplier.State, supplier.CountryCode).SupplierTin
+            : supplier.Tin;
+
         // All PartyIdentification elements precede PostalAddress per UBL 2.1 XSD
         partyElem.Add(
             new XElement(Cac + "PartyIdentification",
                 new XElement(Cbc + "ID",
-                    new XAttribute("schemeID", "TIN"), supplier.Tin)),
+                    new XAttribute("schemeID", "TIN"), resolvedSupplierTin)),
             new XElement(Cac + "PartyIdentification",
                 new XElement(Cbc + "ID",
                     new XAttribute("schemeID", supplier.IdType ?? "BRN"), supplier.IdValue ?? "")));
@@ -891,11 +915,10 @@ public class InvoiceDocumentBuilder : ITransientDependency
                 new XElement(Cbc + "ID", new XAttribute("schemeID", delivery.IdType), delivery.IdValue)));
         }
 
-        deliveryParty.Add(new XElement(Cac + "PartyLegalEntity",
-            new XElement(Cbc + "RegistrationName", delivery.RecipientName ?? "")));
-
-        return new XElement(Cac + "Delivery",
-            new XElement(Cac + "DeliveryAddress",
+        // Per LHDN UBL 2.1 & myinvois createxml.py / purchase_invoice.py:
+        // PostalAddress lives inside cac:DeliveryParty between PartyIdentification and PartyLegalEntity.
+        deliveryParty.Add(
+            new XElement(Cac + "PostalAddress",
                 new XElement(Cbc + "CityName", delivery.City ?? ""),
                 new XElement(Cbc + "PostalZone", delivery.PostalCode ?? ""),
                 new XElement(Cbc + "CountrySubentityCode", NormalizeStateCode(delivery.State, delivery.CountryCode)),
@@ -905,8 +928,12 @@ public class InvoiceDocumentBuilder : ITransientDependency
                     new XElement(Cbc + "IdentificationCode",
                         new XAttribute("listID", "ISO3166-1"),
                         new XAttribute("listAgencyID", "6"),
-                        NormalizeCountryCode(delivery.CountryCode)))),
-            deliveryParty);
+                        NormalizeCountryCode(delivery.CountryCode)))));
+
+        deliveryParty.Add(new XElement(Cac + "PartyLegalEntity",
+            new XElement(Cbc + "RegistrationName", delivery.RecipientName ?? "")));
+
+        return new XElement(Cac + "Delivery", deliveryParty);
     }
 
     private XElement BuildPaymentMeans(EInvoicePaymentData payment)

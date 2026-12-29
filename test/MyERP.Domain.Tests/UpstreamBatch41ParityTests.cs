@@ -505,15 +505,15 @@ public class UpstreamBatch41ParityTests
         supplierAddr.Element(cbc + "CountrySubentityCode")!.Value.ShouldBe("17");
         supplierAddr.Element(cac + "Country")!.Element(cbc + "IdentificationCode")!.Value.ShouldBe("SGP");
 
-        var deliveryAddr = xml.Root!.Element(cac + "Delivery")!.Element(cac + "DeliveryAddress")!;
+        var deliveryAddr = xml.Root!.Element(cac + "Delivery")!.Element(cac + "DeliveryParty")!.Element(cac + "PostalAddress")!;
         deliveryAddr.Element(cbc + "CountrySubentityCode")!.Value.ShouldBe("17");
         deliveryAddr.Element(cac + "Country")!.Element(cbc + "IdentificationCode")!.Value.ShouldBe("GBR");
 
-        // Foreign buyer with blank TIN gets EI00000000030, state "17", country "USA"
+        // Foreign buyer with blank TIN gets EI00000000020, state "17", country "USA"
         var buyerParty = xml.Root!.Element(cac + "AccountingCustomerParty")!.Element(cac + "Party")!;
         buyerParty.Elements(cac + "PartyIdentification")
             .First(x => x.Element(cbc + "ID")!.Attribute("schemeID")!.Value == "TIN")
-            .Element(cbc + "ID")!.Value.ShouldBe("EI00000000030");
+            .Element(cbc + "ID")!.Value.ShouldBe("EI00000000020");
         buyerParty.Element(cac + "PostalAddress")!.Element(cbc + "CountrySubentityCode")!.Value.ShouldBe("17");
         buyerParty.Element(cac + "PostalAddress")!.Element(cac + "Country")!.Element(cbc + "IdentificationCode")!.Value.ShouldBe("USA");
 

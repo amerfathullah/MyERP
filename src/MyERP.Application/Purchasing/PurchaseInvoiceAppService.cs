@@ -982,6 +982,7 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
                     if (!item.ConversionFactor.HasValue && origItem.ConversionFactor > 0)
                         added.ConversionFactor = origItem.ConversionFactor;
                     added.ClassificationCode ??= origItem.ClassificationCode;
+                    added.TaxCategoryId ??= origItem.TaxCategoryId;
                 }
             }
 
@@ -1014,6 +1015,7 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
             if (itemEntity != null)
             {
                 piItem.StockUom = itemEntity.Uom ?? "Unit";
+                piItem.TaxCategoryId ??= itemEntity.TaxCategoryId;
                 if (!string.IsNullOrEmpty(piItem.Uom) && piItem.Uom != piItem.StockUom)
                 {
                     piItem.ConversionFactor = await uomSvc.GetConversionFactorAsync(
@@ -3261,7 +3263,7 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
     private async Task PopulateMissingItemClassificationCodesAsync(PurchaseInvoice invoice)
     {
         var missingIds = invoice.Items
-            .Where(i => string.IsNullOrWhiteSpace(i.ClassificationCode) && i.ItemId != Guid.Empty)
+            .Where(i => (string.IsNullOrWhiteSpace(i.ClassificationCode) || !i.TaxCategoryId.HasValue) && i.ItemId != Guid.Empty)
             .Select(i => i.ItemId)
             .Distinct()
             .ToList();
@@ -3273,12 +3275,18 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
             return;
 
         var masterItems = await itemRepo.GetListAsync(i => missingIds.Contains(i.Id));
-        var codeMap = masterItems.ToDictionary(i => i.Id, i => i.LhdnClassificationCode);
-        foreach (var piItem in invoice.Items.Where(i => string.IsNullOrWhiteSpace(i.ClassificationCode)))
+        if (masterItems == null)
+            return;
+        var itemMap = masterItems.ToDictionary(i => i.Id);
+        foreach (var piItem in invoice.Items)
         {
-            if (codeMap.TryGetValue(piItem.ItemId, out var code) && !string.IsNullOrWhiteSpace(code))
+            if (itemMap.TryGetValue(piItem.ItemId, out var masterItem))
             {
-                piItem.ClassificationCode = code;
+                if (string.IsNullOrWhiteSpace(piItem.ClassificationCode) && !string.IsNullOrWhiteSpace(masterItem.LhdnClassificationCode))
+                {
+                    piItem.ClassificationCode = masterItem.LhdnClassificationCode;
+                }
+                piItem.TaxCategoryId ??= masterItem.TaxCategoryId;
             }
         }
     }

@@ -736,5 +736,49 @@
         </div>
       </div>
     }
+
+    <!-- Cancel LHDN e-Invoice Dialog -->
+    @if (showCancelLhdnDialog()) {
+      <div class="modal show d-block" tabindex="-1" style="background: rgba(0,0,0,0.45);">
+        <div class="modal-dialog modal-dialog-centered">
+          <div class="modal-content">
+            <div class="modal-header py-2">
+              <h6 class="modal-title text-danger">
+                <i class="fa fa-triangle-exclamation me-1"></i>{{ '::CancelEInvoice' | abpLocalization }}
+              </h6>
+              <button type="button" class="btn-close" (click)="closeCancelLhdnDialog()" [disabled]="isCancellingLhdn()"></button>
+            </div>
+            <div class="modal-body">
+              <div class="alert alert-warning small py-2 mb-3">
+                {{ '::CancelEInvoiceWarning' | abpLocalization }}
+              </div>
+              <label class="form-label small fw-semibold">{{ '::CancelReason' | abpLocalization }} *</label>
+              <div class="d-flex flex-wrap gap-1 mb-2">
+                @for (preset of lhdnCancelPresets; track preset) {
+                  <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" (click)="cancelLhdnReason.set(preset)">
+                    {{ preset }}
+                  </button>
+                }
+              </div>
+              <textarea
+                class="form-control form-control-sm"
+                rows="3"
+                [ngModel]="cancelLhdnReason()"
+                (ngModelChange)="cancelLhdnReason.set($event)"
+                [placeholder]="'::LhdnCancelReasonPlaceholder' | abpLocalization"></textarea>
+            </div>
+            <div class="modal-footer py-2">
+              <button type="button" class="btn btn-sm btn-secondary" (click)="closeCancelLhdnDialog()" [disabled]="isCancellingLhdn()">
+                {{ '::Close' | abpLocalization }}
+              </button>
+              <button type="button" class="btn btn-sm btn-danger" (click)="confirmCancelLhdn()" [disabled]="!cancelLhdnReason().trim() || isCancellingLhdn()">
+                @if (isCancellingLhdn()) { <span class="spinner-border spinner-border-sm me-1"></span> }
+                {{ '::ConfirmCancel' | abpLocalization }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    }
   }
 </abp-page>

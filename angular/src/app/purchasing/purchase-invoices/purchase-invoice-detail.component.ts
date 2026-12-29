@@ -1,4 +1,4 @@
-import { notifyLhdnSubmission } from '../../shared/utils/lhdn-submission.util';
+import { isAwaitingLhdnValidation, notifyLhdnSubmission } from '../../shared/utils/lhdn-submission.util';
 import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { PageModule } from '@abp/ng.components/page';
@@ -81,6 +81,12 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
   showBlockDialog = signal(false);
   blockHoldComment = signal('');
   blockReleaseDate = signal('');
+
+  // LHDN e-Invoice cancellation modal state (matches EInvoiceListComponent)
+  showCancelLhdnDialog = signal(false);
+  cancelLhdnReason = signal('');
+  isCancellingLhdn = signal(false);
+  readonly lhdnCancelPresets = ['Wrong supplier details', 'Incorrect invoice amount', 'Duplicate submission', 'Order cancelled'];
 
   canEdit(): boolean {
     return this.permissionService.getGrantedPolicy('MyERP.PurchaseInvoices.Edit');
@@ -168,10 +174,10 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
       if (this.invoice.supplierId) {
         actions.push({ name: 'checkSupplierTin', label: '::CheckSupplierTin', icon: 'id-card', color: 'info' });
       }
-      if (this.invoice.eInvoiceStatus === 'Pending' || this.invoice.eInvoiceStatus === 'Valid' || this.invoice.eInvoiceStatus === 'Submitted') {
+      if (this.invoice.eInvoiceStatus === 'Valid' || isAwaitingLhdnValidation(this.invoice.eInvoiceStatus)) {
         actions.push({ name: 'refreshLhdn', label: '::RefreshStatus', icon: 'rotate', color: 'info' });
       }
-      if (this.invoice.eInvoiceStatus === 'Valid' && this.isWithin72HourWindow()) {
+      if ((this.invoice.eInvoiceStatus === 'Valid' || isAwaitingLhdnValidation(this.invoice.eInvoiceStatus)) && this.isWithin72HourWindow()) {
         actions.push({ name: 'cancelLhdn', label: '::CancelEInvoice', icon: 'cloud-xmark', color: 'warning' });
       }
       if (canCancelPI) {
@@ -425,20 +431,33 @@ export class PurchaseInvoiceDetailComponent implements OnInit {
   }
 
   private cancelLhdn(): void {
-    this.confirmation.warn(
-      '::LhdnCancelConfirmation',
-      '::AreYouSure'
-    ).subscribe((status) => {
-      if (status === Confirmation.Status.confirm) {
-        const submissionId = (this.invoice as any).lhdnSubmissionId ?? this.invoice!.id!;
-        this.eInvoiceService.cancel({ submissionId, reason: 'Cancelled by user' }).subscribe({
-          next: () => {
-            this.toaster.success('::LhdnInvoiceCancelled');
-            this.reloadAfterAction();
-          },
-          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::LhdnCancelFailed')),
-        });
-      }
+    this.cancelLhdnReason.set('');
+    this.showCancelLhdnDialog.set(true);
+  }
+
+  closeCancelLhdnDialog(): void {
+    if (this.isCancellingLhdn()) return;
+    this.showCancelLhdnDialog.set(false);
+    this.cancelLhdnReason.set('');
+  }
+
+  confirmCancelLhdn(): void {
+    const reason = this.cancelLhdnReason().trim();
+    if (!this.invoice?.id || !reason || this.isCancellingLhdn()) return;
+    this.isCancellingLhdn.set(true);
+    const submissionId = (this.invoice as any).lhdnSubmissionId ?? this.invoice.id;
+    this.eInvoiceService.cancel({ submissionId, reason }).subscribe({
+      next: () => {
+        this.isCancellingLhdn.set(false);
+        this.showCancelLhdnDialog.set(false);
+        this.cancelLhdnReason.set('');
+        this.toaster.success('::LhdnInvoiceCancelled');
+        this.reloadAfterAction();
+      },
+      error: (err: any) => {
+        this.isCancellingLhdn.set(false);
+        this.toaster.error(extractAbpErrorMessage(err, '::LhdnCancelFailed'));
+      },
     });
   }
 

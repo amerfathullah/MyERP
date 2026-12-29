@@ -2737,12 +2737,12 @@ public class UpstreamBatch9ParityTests
         rescaledLowered[0].RowId.ShouldBe(existingRowId);
         rescaledLowered[0].RequiredQty.ShouldBe(4m);
 
-        // 5. MyInvois LHDN parity: non-Malaysian buyer TIN/state resolution, blank item classification code fallback, and supplier TIN search failure message (MyInvois d9adf36, e8ae07b, 7552df2)
+        // 5. MyInvois LHDN parity: non-Malaysian buyer TIN/state resolution (EI00000000020 foreign buyer, EI00000000010 Malaysian general public), blank item classification code fallback, and supplier TIN search failure message
         var foreignBuyer = MyERP.EInvoice.Services.InvoiceDocumentBuilder.ResolveBuyerTinAndStateForCountry(
             buyerTin: null,
             state: "California",
             countryCode: "United States");
-        foreignBuyer.BuyerTin.ShouldBe("EI00000000030");
+        foreignBuyer.BuyerTin.ShouldBe("EI00000000020");
         foreignBuyer.StateCode.ShouldBe("17");
         foreignBuyer.CountryCode.ShouldBe("USA");
 
@@ -2750,7 +2750,7 @@ public class UpstreamBatch9ParityTests
             buyerTin: null,
             state: "14:Kuala Lumpur",
             countryCode: "Malaysia");
-        localBuyer.BuyerTin.ShouldBe("EI00000000020");
+        localBuyer.BuyerTin.ShouldBe("EI00000000010");
         localBuyer.StateCode.ShouldBe("14");
         localBuyer.CountryCode.ShouldBe("MYS");
 

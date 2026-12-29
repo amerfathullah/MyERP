@@ -165,7 +165,7 @@ public class EInvoiceConsolidationService : DomainService
             CurrencyCode = baseInvoice.CurrencyCode,
             ExchangeRate = baseInvoice.ExchangeRate > 0 ? baseInvoice.ExchangeRate : 1m,
             Notes = $"Merged from {invoices.Count} invoices",
-            BuyerTin = EInvoiceConsts.GenericBuyerTin,
+            BuyerTin = EInvoiceConsts.ConsolidatedBuyerTin,
             IsConsolidated = true,
             IsSubmitToLhdn = true,
             EInvoiceDocType = EInvoiceDocumentType.Invoice,
@@ -304,9 +304,9 @@ public class EInvoiceConsolidationService : DomainService
             return false;
 
         var normalized = tin.Trim();
-        return !string.Equals(normalized, "EI00000000010", StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(normalized, EInvoiceConsts.GenericBuyerTin, StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(normalized, "EI00000000030", StringComparison.OrdinalIgnoreCase);
+        return !string.Equals(normalized, EInvoiceConsts.ConsolidatedBuyerTin, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(normalized, EInvoiceConsts.ForeignBuyerTin, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(normalized, EInvoiceConsts.ForeignSupplierTin, StringComparison.OrdinalIgnoreCase);
     }
 
     private static void AddCopiedItem(SalesInvoice target, SalesInvoiceItem source, string? classificationCode)

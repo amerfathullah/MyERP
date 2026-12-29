@@ -127,12 +127,21 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
         else
         {
             var consolidationRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<EInvoice.Entities.EInvoiceConsolidation, Guid>>();
-            var link = (await consolidationRepo.GetQueryableAsync()).FirstOrDefault(c => c.OriginalInvoiceId == invoice.Id);
-            if (link != null)
+            var links = (await consolidationRepo.GetQueryableAsync())
+                .Where(c => c.OriginalInvoiceId == invoice.Id)
+                .ToList();
+            foreach (var link in links)
             {
-                dto.ConsolidatedSalesInvoiceId = link.ConsolidatedInvoiceId;
                 var consolidated = await _repository.FindAsync(link.ConsolidatedInvoiceId);
-                dto.ConsolidatedSalesInvoiceNumber = consolidated?.InvoiceNumber;
+                // Ignore cancelled consolidated parents (in MyERP or at LHDN) whose originals were released
+                if (consolidated != null
+                    && consolidated.Status != Core.DocumentStatus.Cancelled
+                    && consolidated.EInvoiceStatus != EInvoiceStatus.Cancelled)
+                {
+                    dto.ConsolidatedSalesInvoiceId = consolidated.Id;
+                    dto.ConsolidatedSalesInvoiceNumber = consolidated.InvoiceNumber;
+                    break;
+                }
             }
         }
 
@@ -1045,6 +1054,7 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
                     added.PurchaseInvoiceItemId ??= origItem.PurchaseInvoiceItemId;
                     added.ProductBundleId ??= origItem.ProductBundleId;
                     added.ClassificationCode ??= origItem.ClassificationCode;
+                    added.TaxCategoryId ??= origItem.TaxCategoryId;
                 }
             }
 
@@ -1099,6 +1109,7 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
                 {
                     siItem.ClassificationCode = itemEntity.LhdnClassificationCode;
                 }
+                siItem.TaxCategoryId ??= itemEntity.TaxCategoryId;
                 var inputItem = input.Items.FirstOrDefault(i => i.ItemId == siItem.ItemId);
                 if (inputItem?.ConversionFactor.HasValue == true && inputItem.ConversionFactor.Value > 0)
                 {

@@ -100,6 +100,12 @@ export class SalesInvoiceDetailComponent implements OnInit {
   isProcessingPayment = signal(false);
   modesOfPayment = signal<ModeOfPaymentLookupDto[]>([]);
 
+  // LHDN e-Invoice cancellation modal state (matches EInvoiceListComponent)
+  showCancelLhdnDialog = signal(false);
+  cancelLhdnReason = signal('');
+  isCancellingLhdn = signal(false);
+  readonly lhdnCancelPresets = ['Wrong buyer details', 'Incorrect invoice amount', 'Duplicate submission', 'Order cancelled'];
+
   canEdit(): boolean {
     return this.permissionService.getGrantedPolicy('MyERP.SalesInvoices.Edit');
   }
@@ -226,7 +232,7 @@ export class SalesInvoiceDetailComponent implements OnInit {
     if (status === 'Valid' || isAwaitingLhdnValidation(status)) {
       actions.push({ name: 'refreshLhdn', label: '::RefreshStatus', icon: 'fa fa-rotate', btnClass: 'btn-outline-info' });
     }
-    if (status === 'Valid' && this.isWithin72HourWindow()) {
+    if ((status === 'Valid' || isAwaitingLhdnValidation(status)) && this.isWithin72HourWindow()) {
       actions.push({ name: 'cancelLhdn', label: '::CancelEInvoice', icon: 'fa fa-cloud-xmark', btnClass: 'btn-outline-warning' });
     }
   }
@@ -453,24 +459,35 @@ export class SalesInvoiceDetailComponent implements OnInit {
   }
 
   private cancelLhdn(): void {
-    this.confirmation.warn(
-      'Cancel this e-Invoice with LHDN? This is only allowed within 72 hours of submission.',
-      'MyERP::AreYouSure'
-    ).subscribe((status) => {
-      if (status === Confirmation.Status.confirm) {
-        this.eInvoiceService.cancel({
-          submissionId: this.invoice!.lhdnSubmissionId ?? this.invoice!.id!,
-          reason: 'Cancelled by user',
-        }).subscribe({
-          next: () => {
-            this.toaster.success('::LhdnInvoiceCancelled');
-            this.reloadAfterAction();
-          },
-          error: (err: any) => {
-            this.toaster.error(extractAbpErrorMessage(err, '::LhdnCancelFailed'));
-          },
-        });
-      }
+    this.cancelLhdnReason.set('');
+    this.showCancelLhdnDialog.set(true);
+  }
+
+  closeCancelLhdnDialog(): void {
+    if (this.isCancellingLhdn()) return;
+    this.showCancelLhdnDialog.set(false);
+    this.cancelLhdnReason.set('');
+  }
+
+  confirmCancelLhdn(): void {
+    const reason = this.cancelLhdnReason().trim();
+    if (!this.invoice?.id || !reason || this.isCancellingLhdn()) return;
+    this.isCancellingLhdn.set(true);
+    this.eInvoiceService.cancel({
+      submissionId: this.invoice.lhdnSubmissionId ?? this.invoice.id,
+      reason,
+    }).subscribe({
+      next: () => {
+        this.isCancellingLhdn.set(false);
+        this.showCancelLhdnDialog.set(false);
+        this.cancelLhdnReason.set('');
+        this.toaster.success('::LhdnInvoiceCancelled');
+        this.reloadAfterAction();
+      },
+      error: (err: any) => {
+        this.isCancellingLhdn.set(false);
+        this.toaster.error(extractAbpErrorMessage(err, '::LhdnCancelFailed'));
+      },
     });
   }
 

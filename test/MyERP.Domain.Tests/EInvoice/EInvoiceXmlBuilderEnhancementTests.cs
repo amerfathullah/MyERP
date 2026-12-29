@@ -38,7 +38,8 @@ public class EInvoiceXmlBuilderEnhancementTests
 
         var xml = _builder.Build(data);
 
-        Assert.Contains("DeliveryAddress", xml);
+        Assert.Contains("cac:DeliveryParty", xml);
+        Assert.Contains("cac:PostalAddress", xml);
         Assert.Contains("123 Jalan Industri", xml);
         Assert.Contains("Shah Alam", xml);
         Assert.Contains("40000", xml);
