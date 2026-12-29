@@ -94,7 +94,7 @@ public class PaymentLedgerRepostService : DomainService
                     voucherType, voucherId,
                     line.AgainstVoucherType ?? voucherType, line.AgainstVoucherId ?? voucherId,
                     signedAmount, signedAccountCurrencyAmount,
-                    line.AccountCurrency ?? "MYR");
+                    line.AccountCurrency ?? "MYR", je.TenantId);
 
                 await _pleRepository.InsertAsync(ple);
                 rebuilt++;

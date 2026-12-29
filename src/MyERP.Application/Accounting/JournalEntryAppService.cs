@@ -134,7 +134,8 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
             GuidGenerator.Create(),
             input.CompanyId,
             input.FiscalYearId,
-            input.PostingDate);
+            input.PostingDate,
+            CurrentTenant.Id);
 
         entry.EntryNumber = entryNumber;
         entry.VoucherType = input.VoucherType;

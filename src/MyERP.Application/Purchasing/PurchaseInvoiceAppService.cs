@@ -705,7 +705,8 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
             input.CompanyId,
             input.SupplierId,
             invoiceNumber,
-            input.IssueDate);
+            input.IssueDate,
+            CurrentTenant.Id);
 
         invoice.DueDate = input.DueDate;
         if (input.FromDate.HasValue && input.ToDate.HasValue && input.FromDate.Value.Date > input.ToDate.Value.Date)

@@ -766,7 +766,8 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
             input.CompanyId,
             input.CustomerId,
             invoiceNumber,
-            input.IssueDate);
+            input.IssueDate,
+            CurrentTenant.Id);
 
         invoice.DueDate = input.DueDate;
         invoice.CurrencyCode = input.CurrencyCode;

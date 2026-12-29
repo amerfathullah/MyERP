@@ -189,6 +189,7 @@ public class PaymentReconciliationEngine : DomainService
         string accountCurrency,
         IReadOnlyList<ReconciliationAllocation> allocations)
     {
+        var company = await _companyRepository.GetAsync(companyId);
         var result = new ReconciliationResult();
         var remainingOutstandingMap = new Dictionary<(string VoucherType, Guid VoucherId), decimal>();
         var remainingUnallocatedMap = new Dictionary<(string VoucherType, Guid VoucherId), decimal?>();
@@ -264,7 +265,7 @@ public class PaymentReconciliationEngine : DomainService
                     alloc.PaymentVoucherType, alloc.PaymentVoucherId,
                     alloc.InvoiceVoucherType, alloc.InvoiceVoucherId,
                     allocatedBaseAmount, alloc.AllocatedAmount,
-                    accountCurrency);
+                    accountCurrency, company.TenantId);
 
                 remainingOutstandingMap[key] = Math.Max(0m, remainingOutstanding - Math.Abs(alloc.AllocatedAmount));
                 if (remainingUnallocated.HasValue)
@@ -583,7 +584,7 @@ public class PaymentReconciliationEngine : DomainService
         }
 
         var je = new JournalEntry(
-            CreateGuid(), company.Id, fy.Id, fxPostingDate)
+            CreateGuid(), company.Id, fy.Id, fxPostingDate, company.TenantId)
         {
             VoucherType = JournalEntryVoucherType.ExchangeGainOrLoss,
             ReferenceType = alloc.PaymentVoucherType,

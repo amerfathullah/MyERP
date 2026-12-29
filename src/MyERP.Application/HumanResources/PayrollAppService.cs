@@ -91,7 +91,7 @@ public class PayrollAppService : ApplicationService, IPayrollAppService
 
         var entry = new PayrollEntry(
             GuidGenerator.Create(), input.CompanyId, payrollNumber,
-            input.Year, input.Month, postingDate);
+            input.Year, input.Month, postingDate, CurrentTenant.Id);
 
         // Get all active employees for the company
         var employees = await _employeeRepository.GetListAsync(e =>

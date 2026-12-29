@@ -712,7 +712,7 @@ public class StockBalanceAppService : ApplicationService, IStockBalanceAppServic
     [Authorize(MyERPPermissions.StockEntries.Edit)]
     public async Task RecalculateBinQtyAsync(Guid itemId, Guid warehouseId)
     {
-        await _binService.RecalculateFullBinAsync(itemId, warehouseId, _sleRepository);
+        await _binService.RecalculateFullBinAsync(itemId, warehouseId, _sleRepository, CurrentTenant.Id);
     }
 
     /// <summary>

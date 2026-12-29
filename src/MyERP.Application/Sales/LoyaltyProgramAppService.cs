@@ -466,7 +466,7 @@ public class LoyaltyProgramAppService : ApplicationService, ILoyaltyProgramAppSe
     public async Task<decimal> RedeemPointsAsync(Guid customerId, Guid programId, int pointsToRedeem, Guid companyId)
     {
         var result = await _loyaltyPointService.RedeemPointsAsync(
-            programId, customerId, pointsToRedeem, DateTime.UtcNow, companyId);
+            programId, customerId, pointsToRedeem, DateTime.UtcNow, companyId, tenantId: CurrentTenant.Id);
         return result.RedemptionValue;
     }
 

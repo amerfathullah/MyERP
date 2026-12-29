@@ -159,7 +159,8 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
             GuidGenerator.Create(),
             input.CompanyId,
             input.EntryType,
-            input.PostingDate);
+            input.PostingDate,
+            CurrentTenant.Id);
 
         entry.EntryNumber = entryNumber;
         entry.ReferenceType = input.ReferenceType;

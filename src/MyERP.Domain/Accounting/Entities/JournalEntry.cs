@@ -99,6 +99,13 @@ public class JournalEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant
         RecalculateTotals();
     }
 
+    /// <summary>A line always belongs to its journal's tenant, whichever tenant is current.</summary>
+    private void Append(JournalEntryLine line)
+    {
+        line.TenantId = TenantId;
+        _lines.Add(line);
+    }
+
     public void AddLine(
         Guid accountId,
         decimal amount,
@@ -129,7 +136,7 @@ public class JournalEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant
             ProjectId = projectId
         };
 
-        _lines.Add(line);
+        Append(line);
         RecalculateTotals();
     }
 
@@ -138,7 +145,7 @@ public class JournalEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant
         if (Status != DocumentStatus.Draft)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
 
-        _lines.Add(line);
+        Append(line);
         RecalculateTotals();
     }
 
@@ -161,7 +168,7 @@ public class JournalEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant
         line.CostCenterId = costCenterId;
         line.ProjectId = projectId;
         line.FinanceBook = financeBook;
-        _lines.Add(line);
+        Append(line);
 
         RecalculateTotals();
     }
@@ -187,7 +194,7 @@ public class JournalEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant
             CostCenterId = costCenterId,
             ProjectId = projectId,
         };
-        _lines.Add(line);
+        Append(line);
 
         RecalculateTotals();
     }
@@ -220,7 +227,7 @@ public class JournalEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant
         var line = new JournalEntryLine(Guid.NewGuid(), Id, accountId, amount, isDebit, description);
         line.PartyId = partyId;
         line.PartyType = partyType;
-        _lines.Add(line);
+        Append(line);
 
         RecalculateTotals();
     }
@@ -252,7 +259,7 @@ public class JournalEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant
             FinanceBook = sourceLine.FinanceBook,
             ReferenceDetailId = sourceLine.ReferenceDetailId,
         };
-        _lines.Add(line);
+        Append(line);
 
         RecalculateTotals();
     }
@@ -289,7 +296,7 @@ public class JournalEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant
             AgainstVoucherId = againstVoucherId,
             IsAdvance = isAdvance,
         };
-        _lines.Add(line);
+        Append(line);
 
         RecalculateTotals();
     }
@@ -375,7 +382,8 @@ public class JournalEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant
                     AgainstVoucherType = first.AgainstVoucherType,
                     AgainstVoucherId = first.AgainstVoucherId,
                     IsAdvance = first.IsAdvance,
-                    ReferenceDetailId = first.ReferenceDetailId
+                    ReferenceDetailId = first.ReferenceDetailId,
+                    TenantId = TenantId
                 };
                 merged.Add(combinedLine);
             }

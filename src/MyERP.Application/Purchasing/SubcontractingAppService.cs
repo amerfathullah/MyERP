@@ -379,7 +379,7 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
                 if (reserveWarehouseId.HasValue)
                 {
                     await _binService.UpdateReservedQtyForSubContractAsync(
-                        req.ItemId, reserveWarehouseId.Value, req.RequiredQty);
+                        req.ItemId, reserveWarehouseId.Value, req.RequiredQty, CurrentTenant.Id);
                 }
             }
         }
@@ -480,7 +480,7 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
             if (pendingQty > 0 && item.ReserveWarehouseId.HasValue)
             {
                 await _binService.UpdateReservedQtyForSubContractAsync(
-                    item.ItemId, item.ReserveWarehouseId.Value, -pendingQty);
+                    item.ItemId, item.ReserveWarehouseId.Value, -pendingQty, sco.TenantId);
             }
         }
 
@@ -549,7 +549,7 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
             if (pendingQty > 0 && item.ReserveWarehouseId.HasValue)
             {
                 await _binService.UpdateReservedQtyForSubContractAsync(
-                    item.ItemId, item.ReserveWarehouseId.Value, pendingQty);
+                    item.ItemId, item.ReserveWarehouseId.Value, pendingQty, sco.TenantId);
             }
         }
 

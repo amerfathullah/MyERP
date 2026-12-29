@@ -373,7 +373,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
         var paymentNumber = await _numberGenerator.GenerateAsync("PaymentEntry", input.CompanyId);
         var pe = new PaymentEntry(
             GuidGenerator.Create(), input.CompanyId, input.PaymentType, input.PostingDate,
-            input.PaidAmount, input.PaidFromAccountId, input.PaidToAccountId);
+            input.PaidAmount, input.PaidFromAccountId, input.PaidToAccountId, CurrentTenant.Id);
 
         pe.PaymentNumber = paymentNumber;
         pe.ModeOfPayment = input.ModeOfPayment;

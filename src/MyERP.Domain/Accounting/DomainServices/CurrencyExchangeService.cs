@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using MyERP.Accounting.Entities;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Domain.Services;
+using Volo.Abp.MultiTenancy;
 
 namespace MyERP.Accounting.DomainServices;
 
@@ -73,7 +74,8 @@ public class CurrencyExchangeService : DomainService
         if (fetchedRate.HasValue && fetchedRate.Value > 0)
         {
             // Auto-store for future lookups
-            await SetExchangeRateAsync(fromCurrency, toCurrency, fetchedRate.Value, transactionDate);
+            await SetExchangeRateAsync(fromCurrency, toCurrency, fetchedRate.Value, transactionDate,
+                LazyServiceProvider?.LazyGetRequiredService<ICurrentTenant>().Id);
             _logger.LogInformation(
                 "Auto-fetched exchange rate {From}→{To} = {Rate} for {Date}",
                 fromCurrency, toCurrency, fetchedRate.Value, transactionDate.ToString("yyyy-MM-dd"));

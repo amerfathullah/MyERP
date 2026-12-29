@@ -189,7 +189,8 @@ public class AccountingRuleEngine : DomainService
             GuidGenerator.Create(),
             document.CompanyId,
             fiscalYear.Id,
-            document.PostingDate);
+            document.PostingDate,
+            company.TenantId);
 
         journal.ReferenceType = document.DocumentType;
         journal.ReferenceId = document.Id;

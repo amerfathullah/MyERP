@@ -87,6 +87,7 @@ public class UpstreamParityBatch20261026Tests
         var coRepo = Substitute.For<IRepository<Company, Guid>>();
 
         var companyId = Guid.NewGuid();
+        coRepo.GetAsync(companyId).Returns(new Company(companyId, "Test Co"));
         var partyId = Guid.NewGuid();
         var accountId = Guid.NewGuid();
         var invoiceId = Guid.NewGuid();

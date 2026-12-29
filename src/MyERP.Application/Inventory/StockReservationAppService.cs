@@ -145,7 +145,7 @@ public class StockReservationAppService : ApplicationService, IStockReservationA
 
         // Update Bin reserved qty
         var binService = LazyServiceProvider.LazyGetRequiredService<BinService>();
-        await binService.UpdateReservedQtyAsync(input.ItemId, input.WarehouseId, input.ReservedQty);
+        await binService.UpdateReservedQtyAsync(input.ItemId, input.WarehouseId, input.ReservedQty, sre.TenantId);
 
         var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
         await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
@@ -179,7 +179,7 @@ public class StockReservationAppService : ApplicationService, IStockReservationA
         if (remainingReserved > 0)
         {
             var binService = LazyServiceProvider.LazyGetRequiredService<BinService>();
-            await binService.UpdateReservedQtyAsync(sre.ItemId, sre.WarehouseId, -remainingReserved);
+            await binService.UpdateReservedQtyAsync(sre.ItemId, sre.WarehouseId, -remainingReserved, sre.TenantId);
         }
 
         var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();

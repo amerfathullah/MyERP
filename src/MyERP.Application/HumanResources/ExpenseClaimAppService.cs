@@ -258,7 +258,8 @@ public class ExpenseClaimAppService : ApplicationService, IExpenseClaimAppServic
             DateTime.UtcNow.Date,
             reimbursableAmount,
             effectivePaidFromAccountId,
-            defaultDebitAccountId ?? effectivePaidFromAccountId);
+            defaultDebitAccountId ?? effectivePaidFromAccountId,
+            ec.TenantId);
 
         pe.PaymentNumber = paymentNumber;
         pe.PartyType = "Employee";

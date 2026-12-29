@@ -427,7 +427,7 @@ public class PosAppService : ApplicationService, IPosAppService
                 // Use SLE valuation cost (not selling price) to update Bin.StockValue
                 var stockValueDelta = sle.StockValueDifference != 0 ? sle.StockValueDifference : sle.StockValue;
                 await _binService.ApplyStockMovementAsync(
-                    item.ItemId, effectiveWarehouseId, -item.Quantity, stockValueDelta);
+                    item.ItemId, effectiveWarehouseId, -item.Quantity, stockValueDelta, CurrentTenant.Id);
 
                 if (stockValueDelta < 0m)
                 {

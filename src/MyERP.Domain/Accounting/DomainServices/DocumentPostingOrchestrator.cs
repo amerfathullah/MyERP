@@ -184,7 +184,8 @@ public class DocumentPostingOrchestrator : DomainService
                 amount: baseAmount,
                 amountInAccountCurrency: invoice.GrandTotal,
                 accountCurrency: accountCurrency,
-                dueDate: dueDate);
+                dueDate: dueDate,
+                tenantId: journal.TenantId);
 
             // Credit PLE for loyalty redemption so real-time PLE outstanding matches invoice.OutstandingAmount
             if (hasLoyaltyRedemption)
@@ -204,7 +205,8 @@ public class DocumentPostingOrchestrator : DomainService
                     amount: -loyaltyBaseAmount,
                     amountInAccountCurrency: -loyaltyTxnAmount,
                     accountCurrency: accountCurrency,
-                    dueDate: dueDate);
+                    dueDate: dueDate,
+                    tenantId: journal.TenantId);
             }
         }
 
@@ -254,7 +256,8 @@ public class DocumentPostingOrchestrator : DomainService
                 amount: baseAmount, // CR = negative in PLE
                 amountInAccountCurrency: -invoice.GrandTotal,
                 accountCurrency: accountCurrency,
-                dueDate: dueDate);
+                dueDate: dueDate,
+                tenantId: journal.TenantId);
         }
 
         return journal;
@@ -307,7 +310,8 @@ public class DocumentPostingOrchestrator : DomainService
                 .WithData("date", payment.PostingDate);
         }
 
-        var journal = new JournalEntry(CreateGuid(), payment.CompanyId, fiscalYear.Id, payment.PostingDate)
+        var company = await _companyRepository.GetAsync(payment.CompanyId);
+        var journal = new JournalEntry(CreateGuid(), payment.CompanyId, fiscalYear.Id, payment.PostingDate, company.TenantId)
         {
             ReferenceType = payment.DocumentType,
             ReferenceId = payment.Id,
@@ -406,7 +410,8 @@ public class DocumentPostingOrchestrator : DomainService
                 againstVoucherId: alloc.VoucherId,
                 amount: baseAmount,
                 amountInAccountCurrency: amountInAccCurrency,
-                accountCurrency: accountCurrency);
+                accountCurrency: accountCurrency,
+                tenantId: journal.TenantId);
         }
 
         // Unallocated / advance portion posts a self-referencing PLE (AgainstVoucher = self)
@@ -430,7 +435,8 @@ public class DocumentPostingOrchestrator : DomainService
                 againstVoucherId: payment.Id,
                 amount: baseAmount,
                 amountInAccountCurrency: amountInAccCurrency,
-                accountCurrency: accountCurrency);
+                accountCurrency: accountCurrency,
+                tenantId: journal.TenantId);
         }
 
         // Exchange gain/loss JE for multi-currency payments
@@ -761,7 +767,7 @@ public class DocumentPostingOrchestrator : DomainService
 
         var company = await _companyRepository.GetAsync(stockEntry.CompanyId);
 
-        var journal = new JournalEntry(CreateGuid(), stockEntry.CompanyId, fiscalYear.Id, stockEntry.PostingDate)
+        var journal = new JournalEntry(CreateGuid(), stockEntry.CompanyId, fiscalYear.Id, stockEntry.PostingDate, company.TenantId)
         {
             ReferenceType = ((IAccountableDocument)stockEntry).DocumentType,
             ReferenceId = stockEntry.Id,
@@ -1294,7 +1300,7 @@ public class DocumentPostingOrchestrator : DomainService
 
         foreach (var entry in entries)
         {
-            await _pleService.CreateReversalAsync(entry);
+            await _pleService.CreateReversalAsync(entry, entry.TenantId);
         }
     }
 

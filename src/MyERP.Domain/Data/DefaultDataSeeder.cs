@@ -440,75 +440,75 @@ public class DefaultDataSeeder : IDataSeedContributor, ITransientDependency
             // Sales Invoice: DR Accounts Receivable (GrandTotal)
             await _accountingRuleRepository.InsertAsync(new AccountingRule(
                 _guidGenerator.Create(), company.Id, "SI - Debit Receivable",
-                "SalesInvoice", true, AccountSource.CustomerReceivable, AmountSource.GrandTotal)
+                "SalesInvoice", true, AccountSource.CustomerReceivable, AmountSource.GrandTotal, tenantId: company.TenantId)
             { SortOrder = 1, Description = "Debit customer receivable account" }, autoSave: true);
 
             // Sales Invoice: CR Revenue (NetTotal)
             await _accountingRuleRepository.InsertAsync(new AccountingRule(
                 _guidGenerator.Create(), company.Id, "SI - Credit Revenue",
-                "SalesInvoice", false, AccountSource.ItemIncome, AmountSource.NetTotal)
+                "SalesInvoice", false, AccountSource.ItemIncome, AmountSource.NetTotal, tenantId: company.TenantId)
             { SortOrder = 2, Description = "Credit revenue/income account" }, autoSave: true);
 
             // Sales Invoice: CR Tax Payable (TaxAmount)
             await _accountingRuleRepository.InsertAsync(new AccountingRule(
                 _guidGenerator.Create(), company.Id, "SI - Credit Tax Payable",
-                "SalesInvoice", false, AccountSource.TaxPayable, AmountSource.TaxAmount)
+                "SalesInvoice", false, AccountSource.TaxPayable, AmountSource.TaxAmount, tenantId: company.TenantId)
             { SortOrder = 3, Description = "Credit SST/tax payable account" }, autoSave: true);
 
             // Purchase Invoice: DR Expense/Stock (NetTotal)
             await _accountingRuleRepository.InsertAsync(new AccountingRule(
                 _guidGenerator.Create(), company.Id, "PI - Debit Expense",
-                "PurchaseInvoice", true, AccountSource.ItemExpense, AmountSource.NetTotal)
+                "PurchaseInvoice", true, AccountSource.ItemExpense, AmountSource.NetTotal, tenantId: company.TenantId)
             { SortOrder = 1, Description = "Debit expense/stock account" }, autoSave: true);
 
             // Purchase Invoice: CR Accounts Payable (GrandTotal)
             await _accountingRuleRepository.InsertAsync(new AccountingRule(
                 _guidGenerator.Create(), company.Id, "PI - Credit Payable",
-                "PurchaseInvoice", false, AccountSource.SupplierPayable, AmountSource.GrandTotal)
+                "PurchaseInvoice", false, AccountSource.SupplierPayable, AmountSource.GrandTotal, tenantId: company.TenantId)
             { SortOrder = 2, Description = "Credit supplier payable account" }, autoSave: true);
 
             // Purchase Invoice: DR Tax (TaxAmount) — same account as the sales side, so its balance is
             // output tax less input tax
             await _accountingRuleRepository.InsertAsync(new AccountingRule(
                 _guidGenerator.Create(), company.Id, "PI - Debit Tax",
-                "PurchaseInvoice", true, AccountSource.TaxPayable, AmountSource.TaxAmount)
+                "PurchaseInvoice", true, AccountSource.TaxPayable, AmountSource.TaxAmount, tenantId: company.TenantId)
             { SortOrder = 3, Description = "Debit input tax to the SST/tax account" }, autoSave: true);
 
             // Payment Entry: DR Bank (GrandTotal) — for received payments
             await _accountingRuleRepository.InsertAsync(new AccountingRule(
                 _guidGenerator.Create(), company.Id, "PE - Debit Bank",
-                "PaymentEntry", true, AccountSource.FixedAccount, AmountSource.GrandTotal)
+                "PaymentEntry", true, AccountSource.FixedAccount, AmountSource.GrandTotal, tenantId: company.TenantId)
             { SortOrder = 1, Description = "Debit bank/cash account (payment received)" }, autoSave: true);
 
             // Payment Entry: CR Receivable (GrandTotal)
             await _accountingRuleRepository.InsertAsync(new AccountingRule(
                 _guidGenerator.Create(), company.Id, "PE - Credit Receivable",
-                "PaymentEntry", false, AccountSource.CustomerReceivable, AmountSource.GrandTotal)
+                "PaymentEntry", false, AccountSource.CustomerReceivable, AmountSource.GrandTotal, tenantId: company.TenantId)
             { SortOrder = 2, Description = "Credit receivable (payment received)" }, autoSave: true);
 
             // Delivery Note: DR COGS (StockCostTotal) — perpetual inventory
             // Per ERPNext: COGS GL uses actual consumed stock cost, NOT selling price
             await _accountingRuleRepository.InsertAsync(new AccountingRule(
                 _guidGenerator.Create(), company.Id, "DN - Debit COGS",
-                "DeliveryNote", true, AccountSource.ItemExpense, AmountSource.StockCostTotal)
+                "DeliveryNote", true, AccountSource.ItemExpense, AmountSource.StockCostTotal, tenantId: company.TenantId)
             { SortOrder = 1, Description = "Debit Cost of Goods Sold" }, autoSave: true);
 
             // Delivery Note: CR Stock In Hand (StockCostTotal)
             await _accountingRuleRepository.InsertAsync(new AccountingRule(
                 _guidGenerator.Create(), company.Id, "DN - Credit Stock",
-                "DeliveryNote", false, AccountSource.WarehouseStock, AmountSource.StockCostTotal)
+                "DeliveryNote", false, AccountSource.WarehouseStock, AmountSource.StockCostTotal, tenantId: company.TenantId)
             { SortOrder = 2, Description = "Credit Stock In Hand (perpetual inventory)" }, autoSave: true);
 
             // Purchase Receipt: DR Stock In Hand (PurchaseExpenseTotal)
             await _accountingRuleRepository.InsertAsync(new AccountingRule(
                 _guidGenerator.Create(), company.Id, "PR - Debit Stock",
-                "PurchaseReceipt", true, AccountSource.WarehouseStock, AmountSource.PurchaseExpenseTotal)
+                "PurchaseReceipt", true, AccountSource.WarehouseStock, AmountSource.PurchaseExpenseTotal, tenantId: company.TenantId)
             { SortOrder = 1, Description = "Debit Stock In Hand" }, autoSave: true);
 
             // Purchase Receipt: CR Stock Received But Not Billed (PurchaseExpenseTotal)
             await _accountingRuleRepository.InsertAsync(new AccountingRule(
                 _guidGenerator.Create(), company.Id, "PR - Credit SRBNB",
-                "PurchaseReceipt", false, AccountSource.FixedAccount, AmountSource.PurchaseExpenseTotal)
+                "PurchaseReceipt", false, AccountSource.FixedAccount, AmountSource.PurchaseExpenseTotal, tenantId: company.TenantId)
             { SortOrder = 2, FixedAccountId = company.StockReceivedButNotBilledAccountId, Description = "Credit Stock Received But Not Billed" }, autoSave: true);
         }
     }
