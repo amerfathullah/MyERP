@@ -247,8 +247,10 @@ public class AccountingRuleEngine : DomainService
                 if (amountInTransactionCurrency == 0) continue;
             }
 
+            // An expense leg at stock cost is cost of sales, the other side of the goods, so it is not split.
             if (splitAccounts != null
-                && rule.AccountSource is AccountSource.WarehouseStock or AccountSource.ItemExpense)
+                && (rule.AccountSource == AccountSource.WarehouseStock
+                    || (rule.AccountSource == AccountSource.ItemExpense && rule.AmountSource != AmountSource.StockCostTotal)))
             {
                 var stockLines = splitAccounts;
                 // Route the goods-cost portion of this leg to the accounts the stock actually

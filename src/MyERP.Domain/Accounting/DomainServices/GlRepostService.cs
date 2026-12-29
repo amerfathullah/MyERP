@@ -144,8 +144,14 @@ public class GlRepostService : DomainService
                 await _postingOrchestrator.ReverseGlForDocumentAsync(voucherType, voucherId);
                 return await _postingOrchestrator.PostStockEntryAsync((StockEntry)document);
 
-            default: // PurchaseReceipt, DeliveryNote — company-default-account GL rebuild only,
-                     // no PLE (neither posts PLE). See class doc comment re: JournalEntry.
+            case "DeliveryNote":
+                // Checked first: failing after the reversal would leave the delivery without entries.
+                await _postingOrchestrator.ValidatePostingPeriodAsync(companyId, document.PostingDate, voucherType);
+                await _postingOrchestrator.ReverseGlForDocumentAsync(voucherType, voucherId);
+                return await _postingOrchestrator.PostDeliveryNoteAsync((DeliveryNote)document);
+
+            default: // PurchaseReceipt — company-default-account GL rebuild only,
+                     // no PLE (it posts none). See class doc comment re: JournalEntry.
                 await _postingOrchestrator.ReverseGlForDocumentAsync(voucherType, voucherId);
                 return await RebuildGenericGlAsync(document);
         }
@@ -406,7 +412,7 @@ public class GlRepostService : DomainService
     private sealed record UpdateStockSplit(List<WarehouseStockSplitLine> Lines, HashSet<Guid> StockItemIds);
 
     /// <summary>Company-default-account GL build for voucher types with no dedicated account
-    /// resolution or PLE handling (PurchaseReceipt, DeliveryNote) — same rule-engine call
+    /// resolution or PLE handling (PurchaseReceipt) — same rule-engine call
     /// DocumentPostingOrchestrator's own bare (non-warehouse-specific) overloads use.</summary>
     private async Task<JournalEntry?> RebuildGenericGlAsync(IAccountableDocument document)
     {

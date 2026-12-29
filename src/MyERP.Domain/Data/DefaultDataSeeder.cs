@@ -496,7 +496,7 @@ public class DefaultDataSeeder : IDataSeedContributor, ITransientDependency
             // Delivery Note: CR Stock In Hand (StockCostTotal)
             await _accountingRuleRepository.InsertAsync(new AccountingRule(
                 _guidGenerator.Create(), company.Id, "DN - Credit Stock",
-                "DeliveryNote", false, AccountSource.FixedAccount, AmountSource.StockCostTotal)
+                "DeliveryNote", false, AccountSource.WarehouseStock, AmountSource.StockCostTotal)
             { SortOrder = 2, Description = "Credit Stock In Hand (perpetual inventory)" }, autoSave: true);
 
             // Purchase Receipt: DR Stock In Hand (NetTotal - actually wait, PR uses NetTotal for stock? No, we should use NetTotal since we want to balance against SRBNB which we change to PurchaseExpenseTotal? Wait, SRBNB is Credit PurchaseExpenseTotal. So Debit Stock should also be PurchaseExpenseTotal to balance!)

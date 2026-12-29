@@ -10,6 +10,7 @@ using MyERP.Inventory;
 using MyERP.Inventory.DomainServices;
 using MyERP.Inventory.Entities;
 using MyERP.Purchasing.Entities;
+using MyERP.Sales.Entities;
 using MyERP.Settings;
 using Volo.Abp;
 using Volo.Abp.Domain.Repositories;
@@ -446,38 +447,31 @@ public class DocumentPostingOrchestrator : DomainService
     }
 
     /// <summary>
-    /// Post a Delivery Note (perpetual inventory): creates GL entries for COGS.
-    /// DR: Cost of Goods Sold, CR: Stock In Hand
+    /// Posts a Delivery Note through its accounting rules: DR Cost of Goods Sold / CR the stock account of
+    /// each warehouse the goods left, the other way round for a return. Per ERPNext BaseStockGLComposer
+    /// the cost and its split over accounts are the stock ledger's own value differences.
     /// </summary>
     /// <remarks>Returns null when the goods cost nothing: there is no entry to make.</remarks>
-    public Task<JournalEntry?> PostDeliveryNoteAsync(IAccountableDocument deliveryNote) =>
-        PostDeliveryNoteCoreAsync(deliveryNote, stockAccountId: null);
-
-    private async Task<JournalEntry?> PostDeliveryNoteCoreAsync(IAccountableDocument deliveryNote, Guid? stockAccountId)
+    public async Task<JournalEntry?> PostDeliveryNoteAsync(DeliveryNote note)
     {
-        await ValidatePostingPeriodAsync(deliveryNote.CompanyId, deliveryNote.PostingDate, deliveryNote.DocumentType);
+        const string voucherType = "DeliveryNote";
+        await ValidatePostingPeriodAsync(note.CompanyId, note.PostingDate, voucherType);
 
-        var journal = await _ruleEngine.BuildDocumentJournalAsync(deliveryNote, stockAccountId);
+        var stock = await GetStockChangeByAccountAsync(note.CompanyId, voucherType, [note.Id]);
+        note.StockCostTotal = -stock.Values.Sum();
+
+        var journal = await _ruleEngine.BuildDocumentJournalAsync(
+            note,
+            await _warehouseAccountService.ResolveStockAccountAsync(note.WarehouseId, note.CompanyId),
+            stock.Select(s => new WarehouseStockSplitLine(s.Key, Math.Abs(s.Value))).ToList());
         if (journal.Lines.Count == 0) return null;
 
         journal.Validate();
         journal.Post();
-        await _dimensionService.ValidateMandatoryDimensionsAsync(deliveryNote.CompanyId, journal.Lines);
+        await _dimensionService.ValidateMandatoryDimensionsAsync(note.CompanyId, journal.Lines);
         await _journalRepository.InsertAsync(journal);
         return journal;
     }
-
-    /// <summary>
-    /// Post a Delivery Note with warehouse-specific stock account (per-warehouse GL).
-    /// DR: COGS account, CR: warehouse-specific stock account (resolved by WarehouseAccountService).
-    /// Per ERPNext BaseStockGLComposer: uses warehouse account for CR Stock, company default for DR COGS.
-    /// </summary>
-    /// <remarks>Returns null when the goods cost nothing: there is no entry to make.</remarks>
-    public Task<JournalEntry?> PostDeliveryNoteAsync(
-        IAccountableDocument deliveryNote,
-        Guid stockAccountId,
-        Guid? sdbnbAccountId = null) =>
-        PostDeliveryNoteCoreAsync(deliveryNote, stockAccountId);
 
     /// <summary>
     /// Posts what a sales voucher did to the stock ledger: CR the stock account of each warehouse the
@@ -566,6 +560,20 @@ public class DocumentPostingOrchestrator : DomainService
     {
         if (!company.EnablePerpetualInventory) return (Guid.Empty, []);
 
+        var stock = await GetStockChangeByAccountAsync(company.Id, voucherType, voucherIds);
+        var lines = stock.Where(s => s.Value != 0m).ToList();
+        if (lines.Count == 0) return (Guid.Empty, lines);
+
+        var costAccountId = company.DefaultExpenseAccountId
+            ?? throw new BusinessException(MyERPDomainErrorCodes.DefaultAccountNotConfigured)
+                .WithData("reason", "No expense account configured. Set Default Expense Account in Company settings.");
+        return (costAccountId, lines);
+    }
+
+    /// <summary>What the vouchers changed in each stock account, summed from their ledger entries.</summary>
+    private async Task<Dictionary<Guid, decimal>> GetStockChangeByAccountAsync(
+        Guid companyId, string voucherType, IReadOnlyCollection<Guid> voucherIds)
+    {
         var ids = voucherIds.ToList();
         var entries = await _sleRepository.GetListAsync(s =>
             s.VoucherType == voucherType && s.VoucherId != null && ids.Contains(s.VoucherId.Value) && !s.IsCancelled);
@@ -575,17 +583,11 @@ public class DocumentPostingOrchestrator : DomainService
         {
             var value = warehouse.Sum(s => s.StockValueDifference);
             if (value == 0m) continue;
-            var accountId = await _warehouseAccountService.ResolveStockAccountAsync(warehouse.Key, company.Id);
+            var accountId = await _warehouseAccountService.ResolveStockAccountAsync(warehouse.Key, companyId);
             stock[accountId] = stock.GetValueOrDefault(accountId) + value;
         }
 
-        var lines = stock.Where(s => s.Value != 0m).ToList();
-        if (lines.Count == 0) return (Guid.Empty, lines);
-
-        var costAccountId = company.DefaultExpenseAccountId
-            ?? throw new BusinessException(MyERPDomainErrorCodes.DefaultAccountNotConfigured)
-                .WithData("reason", "No expense account configured. Set Default Expense Account in Company settings.");
-        return (costAccountId, lines);
+        return stock;
     }
 
     /// <summary>
