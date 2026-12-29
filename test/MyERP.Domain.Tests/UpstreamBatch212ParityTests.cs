@@ -7,7 +7,6 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Logging.Abstractions;
 using MyERP.Accounting.Entities;
 using MyERP.Assets;
-using MyERP.Assets.BackgroundJobs;
 using MyERP.Assets.Entities;
 using MyERP.Core;
 using MyERP.Core.Entities;
@@ -131,76 +130,6 @@ public class UpstreamBatch212ParityTests
 
         var piErrors = await svc.ValidatePurchaseInvoiceForSubmissionAsync(pendingPi, companyId);
         piErrors.ShouldContain(e => e.Contains("Pending LHDN e-Invoice submission"));
-    }
-
-    [Fact]
-    public async Task DepreciationSchedulerJob_HonorsSetting_ResolvesFyPerEntryDate_AndHandlesInMaintenance()
-    {
-        var companyId = Guid.NewGuid();
-        var depExpId = Guid.NewGuid();
-        var accDepId = Guid.NewGuid();
-        var jan2 = new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc);
-
-        var company = new Company(companyId, "Assets Co")
-        {
-            DepreciationExpenseAccountId = depExpId,
-            AccumulatedDepreciationAccountId = accDepId,
-        };
-
-        var fy2025Open = new FiscalYear(Guid.NewGuid(), companyId, "2025", new DateTime(2025, 1, 1), new DateTime(2025, 12, 31));
-        var fy2026Open = new FiscalYear(Guid.NewGuid(), companyId, "2026", new DateTime(2026, 1, 1), new DateTime(2026, 12, 31));
-
-        var asset = new Asset(Guid.NewGuid(), companyId, "AST-001", "CNC Machine", new DateTime(2025, 1, 1), 1200m)
-        {
-            CalculateDepreciation = true,
-            ValueAfterDepreciation = 1200m,
-        };
-        asset.Submit();
-        asset.SetInMaintenance(); // Status == InMaintenance; previously MarkPartiallyDepreciated() threw
-        asset.DepreciationSchedule.Add(new DepreciationScheduleEntry(Guid.NewGuid(), asset.Id, new DateTime(2025, 12, 31), 100m, 100m));
-        asset.DepreciationSchedule.Add(new DepreciationScheduleEntry(Guid.NewGuid(), asset.Id, new DateTime(2026, 1, 2), 100m, 200m));
-
-        var insertedJournals = new List<JournalEntry>();
-        var assetRepo = Substitute.For<IRepository<Asset, Guid>>();
-        assetRepo.WithDetailsAsync(Arg.Any<Expression<Func<Asset, object>>[]>())
-            .Returns(Task.FromResult(new[] { asset }.AsQueryable()));
-        var catRepo = Substitute.For<IRepository<AssetCategory, Guid>>();
-        var jeRepo = Substitute.For<IRepository<JournalEntry, Guid>>();
-        jeRepo.InsertAsync(Arg.Do<JournalEntry>(je => insertedJournals.Add(je)), Arg.Any<bool>(), Arg.Any<CancellationToken>())
-            .Returns(ci => Task.FromResult(ci.Arg<JournalEntry>()));
-        var companyRepo = Substitute.For<IRepository<Company, Guid>>();
-        companyRepo.GetAsync(companyId, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(Task.FromResult(company));
-        var fbRepo = Substitute.For<IRepository<FinanceBook, Guid>>();
-        var fyRepo = Substitute.For<IRepository<FiscalYear, Guid>>();
-        fyRepo.GetListAsync(Arg.Any<Expression<Func<FiscalYear, bool>>>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult(new List<FiscalYear> { fy2025Open, fy2026Open }));
-        var guidGen = Substitute.For<IGuidGenerator>();
-        guidGen.Create().Returns(_ => Guid.NewGuid());
-
-        // 1) When BookAssetDepreciationEntryAutomatically == false -> posts 0 JEs
-        var settingsOff = new AccountsSettings(Guid.NewGuid()) { BookAssetDepreciationEntryAutomatically = false };
-        var settingsRepoOff = Substitute.For<IRepository<AccountsSettings, Guid>>();
-        settingsRepoOff.GetQueryableAsync().Returns(Task.FromResult(new[] { settingsOff }.AsQueryable()));
-
-        var jobOff = new DepreciationSchedulerJob(
-            assetRepo, catRepo, jeRepo, companyRepo, fbRepo, fyRepo, settingsRepoOff, guidGen, NullLogger<DepreciationSchedulerJob>.Instance);
-        await jobOff.ExecuteAsync(new DepreciationSchedulerArgs { CompanyId = companyId, AsOfDate = jan2 });
-        insertedJournals.Count.ShouldBe(0);
-
-        // 2) When enabled -> posts 2025-12-31 entry under FY 2025 and 2026-01-02 entry under FY 2026 without crashing on InMaintenance
-        var settingsOn = new AccountsSettings(Guid.NewGuid()) { BookAssetDepreciationEntryAutomatically = true };
-        var settingsRepoOn = Substitute.For<IRepository<AccountsSettings, Guid>>();
-        settingsRepoOn.GetQueryableAsync().Returns(Task.FromResult(new[] { settingsOn }.AsQueryable()));
-
-        var jobOn = new DepreciationSchedulerJob(
-            assetRepo, catRepo, jeRepo, companyRepo, fbRepo, fyRepo, settingsRepoOn, guidGen, NullLogger<DepreciationSchedulerJob>.Instance);
-        await jobOn.ExecuteAsync(new DepreciationSchedulerArgs { CompanyId = companyId, AsOfDate = jan2 });
-
-        insertedJournals.Count.ShouldBe(2);
-        insertedJournals.Single(j => j.PostingDate.Date == new DateTime(2025, 12, 31)).FiscalYearId.ShouldBe(fy2025Open.Id);
-        insertedJournals.Single(j => j.PostingDate.Date == new DateTime(2026, 1, 2)).FiscalYearId.ShouldBe(fy2026Open.Id);
-        asset.ValueAfterDepreciation.ShouldBe(1000m);
-        asset.Status.ShouldBe(AssetStatus.InMaintenance);
     }
 
     [Fact]

@@ -192,6 +192,7 @@ describe('AssetDetailComponent Logic', () => {
         cancel: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Asset cancel failed' } } }))),
         sell: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Asset sell failed' } } }))),
         split: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Asset split failed' } } }))),
+        bookDepreciation: vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Asset posting failed' } } }))),
       };
       const activityMock = {
         getListByAsset: vi.fn().mockReturnValue(of([])),
@@ -234,6 +235,25 @@ describe('AssetDetailComponent Logic', () => {
       expect(comp.visibleSchedule().map(r => r.id)).toEqual(['feb', 'upTo', 'apr']);
       comp.asset.set({ id: 'asset-1', status: 5, schedule } as any);
       expect(comp.visibleSchedule().map(r => r.id)).toEqual(['feb', 'upTo']);
+
+      // Offered only while a pending row is due and the asset still depreciates.
+      const actions = () => comp.getActions().map(a => a.name);
+      expect(actions()).not.toContain('depreciate');
+      comp.asset.set({ id: 'asset-1', status: 2, schedule: [row('far', '2999-01-31', false)] } as any);
+      expect(actions()).not.toContain('depreciate');
+      comp.asset.set({ id: 'asset-1', status: 6, schedule } as any);
+      expect(actions()).toContain('depreciate');
+      expect(comp.hasDepreciationDue('2026-03-31')).toBe(false);
+      expect(comp.hasDepreciationDue('2026-04-01')).toBe(true);
+
+      comp.onAction('depreciate');
+      expect(assetServiceMock.bookDepreciation).not.toHaveBeenCalled();
+      comp.depreciationDate = '2026-04-30';
+      comp.confirmDepreciation();
+      expect(assetServiceMock.bookDepreciation).toHaveBeenCalledWith('asset-1', '2026-04-30');
+      expect(toasterMock.error).toHaveBeenCalledWith('Asset posting failed');
+      expect(comp.isPostingDepreciation()).toBe(false);
+      expect(comp.showDepreciationForm).toBe(true);
 
       comp.onAction('restore');
       expect(toasterMock.error).toHaveBeenCalledWith('Asset restore failed');

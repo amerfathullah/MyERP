@@ -59,7 +59,7 @@ public class UpstreamBatch249ParityTests
     }
 
     [Fact]
-    public void DepreciationSchedulerJob_ShouldSkipWrittenOffFinanceBook_SkipsManualWrittenOffBookOnly_PR71823()
+    public void Asset_IsFinanceBookWrittenOff_OnlyForTheBookAtSalvageValue_PR71823()
     {
         var companyId = Guid.NewGuid();
         var defaultBookId = Guid.NewGuid();
@@ -88,8 +88,8 @@ public class UpstreamBatch249ParityTests
             ValueAfterDepreciation = 4500m,
         });
 
-        DepreciationSchedulerJob.ShouldSkipWrittenOffFinanceBook(asset, defaultBookId).ShouldBeTrue();
-        DepreciationSchedulerJob.ShouldSkipWrittenOffFinanceBook(asset, taxBookId).ShouldBeFalse();
+        asset.IsFinanceBookWrittenOff(defaultBookId).ShouldBeTrue();
+        asset.IsFinanceBookWrittenOff(taxBookId).ShouldBeFalse();
     }
 
     [Fact]

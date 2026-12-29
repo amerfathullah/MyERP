@@ -672,6 +672,8 @@ public interface IAssetAppService : IApplicationService
     System.Threading.Tasks.Task<AssetDto> UpdateAsync(Guid id, UpdateAssetDto input);
     System.Threading.Tasks.Task DeleteAsync(Guid id);
     System.Threading.Tasks.Task<AssetDto> SubmitAsync(Guid id);
+    /// <summary>Posts every depreciation row due up to the date.</summary>
+    System.Threading.Tasks.Task<AssetDto> BookDepreciationAsync(Guid id, DateTime asOfDate);
     System.Threading.Tasks.Task<AssetDto> SellAsync(Guid id, DateTime disposalDate, decimal amount, Guid? settlementAccountId);
     System.Threading.Tasks.Task<AssetDto> ScrapAsync(Guid id, DateTime disposalDate);
     System.Threading.Tasks.Task<AssetDto> RestoreAsync(Guid id);

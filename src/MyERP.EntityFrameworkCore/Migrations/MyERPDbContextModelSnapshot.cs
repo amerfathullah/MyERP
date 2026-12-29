@@ -5864,6 +5864,9 @@ namespace MyERP.Migrations
                         .HasColumnType("text")
                         .HasColumnName("ExtraProperties");
 
+                    b.Property<int?>("FiscalYearStartMonth")
+                        .HasColumnType("integer");
+
                     b.Property<int>("FrequencyMonths")
                         .HasColumnType("integer");
 

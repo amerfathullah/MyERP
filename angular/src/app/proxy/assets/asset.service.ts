@@ -12,6 +12,17 @@ export class AssetService {
   
 
   
+  bookDepreciation = (id: string, asOfDate: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, AssetDto>({
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/asset/${id}/book-depreciation`,
+      params: { asOfDate },
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
   cancel = (id: string, config?: Partial<Rest.Config>) =>
     this.restService.request<any, AssetDto>({
       method: 'POST',

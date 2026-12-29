@@ -61,6 +61,15 @@
               }
             </select>
           </div>
+          <div class="col-12 col-md-6 mb-3">
+            <label class="form-label" for="asset-cost-center">{{ '::CostCenter' | abpLocalization }}</label>
+            <select id="asset-cost-center" class="form-select" formControlName="costCenterId">
+              <option [ngValue]="null">—</option>
+              @for (cc of costCenters(); track cc.id) {
+                <option [ngValue]="cc.id">{{ cc.name }}</option>
+              }
+            </select>
+          </div>
         </div>
       </div>
     </div>
@@ -102,7 +111,7 @@
             <input type="date" class="form-control" formControlName="purchaseDate" />
           </div>
           <div class="col-12 col-md-6 mb-3">
-            <label class="form-label">{{ '::AvailableForUseDate' | abpLocalization }}</label>
+            <label class="form-label">{{ '::AvailableForUseDate' | abpLocalization }}@if (form.get('calculateDepreciation')?.value) { <span class="text-danger">*</span> }</label>
             <input type="date" class="form-control" formControlName="availableForUseDate" />
           </div>
           <div class="col-12 col-md-6 mb-3">
@@ -147,26 +156,38 @@
               <label class="form-label">{{ '::UsefulLife' | abpLocalization }}</label>
               <div class="input-group">
                 <input type="number" class="form-control" formControlName="usefulLifeMonths" min="1" />
-                <span class="input-group-text">months</span>
+                <span class="input-group-text">{{ '::Months' | abpLocalization }}</span>
               </div>
             </div>
-            <div class="col-12 col-md-4 mb-3">
-              <label class="form-label">{{ '::DepreciationRate' | abpLocalization }} (%)</label>
-              <div class="input-group">
-                <input type="number" class="form-control" formControlName="depreciationRate" min="0" max="100" step="0.01" />
-                <span class="input-group-text">%</span>
+            @if (usesDepreciationRate()) {
+              <div class="col-12 col-md-4 mb-3">
+                <label class="form-label" for="asset-depreciation-rate">{{ '::DepreciationRate' | abpLocalization }} (%)</label>
+                <div class="input-group">
+                  <input id="asset-depreciation-rate" type="number" class="form-control" formControlName="depreciationRate" min="0" max="100" step="0.01" />
+                  <span class="input-group-text">%</span>
+                </div>
+                <small class="form-text text-muted">{{ '::DepreciationRateHint' | abpLocalization }}</small>
               </div>
+            }
+            <div class="col-12 col-md-4 mb-3">
+              <label class="form-label" for="asset-depreciation-start">{{ '::DepreciationStartDate' | abpLocalization }}</label>
+              <input id="asset-depreciation-start" type="date" class="form-control" formControlName="depreciationStartDate" />
+              <small class="form-text text-muted">{{ '::DepreciationStartDateHint' | abpLocalization }}</small>
             </div>
             <div class="col-12 col-md-4 mb-3">
               <label class="form-label">{{ '::Frequency' | abpLocalization }}</label>
               <div class="input-group">
                 <input type="number" class="form-control" formControlName="frequencyMonths" min="1" />
-                <span class="input-group-text">months</span>
+                <span class="input-group-text">{{ '::Months' | abpLocalization }}</span>
               </div>
             </div>
             <div class="col-12 col-md-4 mb-3">
               <label class="form-label">{{ '::OpeningAccumulatedDepreciation' | abpLocalization }}</label>
               <input type="number" class="form-control" formControlName="openingAccumulatedDepreciation" min="0" step="0.01" />
+            </div>
+            <div class="col-12 col-md-4 mb-3">
+              <label class="form-label" for="asset-opening-booked">{{ '::OpeningNumberOfBookedDepreciations' | abpLocalization }}</label>
+              <input id="asset-opening-booked" type="number" class="form-control" formControlName="openingNumberOfBookedDepreciations" min="0" step="1" />
             </div>
             <div class="col-12 col-md-4 mb-3">
               <label class="form-label">{{ '::SalvageValuePercentage' | abpLocalization }} (%)</label>

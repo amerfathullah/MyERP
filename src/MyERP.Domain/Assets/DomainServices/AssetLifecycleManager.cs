@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
+using MyERP.Accounting.DomainServices;
 using MyERP.Accounting.Entities;
 using MyERP.Assets.Entities;
 using MyERP.Core.DomainServices;
@@ -425,6 +427,8 @@ public class AssetLifecycleManager : DomainService
             DepreciationStartDate = existingAsset.DepreciationStartDate,
             OpeningNumberOfBookedDepreciations = existingAsset.OpeningNumberOfBookedDepreciations,
             ExpectedValueAfterUsefulLife = existingAsset.ExpectedValueAfterUsefulLife,
+            UseTotalDaysForDepreciation = existingAsset.UseTotalDaysForDepreciation,
+            FiscalYearStartMonth = existingAsset.FiscalYearStartMonth,
             Notes = $"Split from {existingAsset.AssetNumber}",
             SplitFromAssetId = existingAsset.Id
         };
@@ -882,6 +886,7 @@ public class AssetLifecycleManager : DomainService
         DateTime adjustmentDate,
         Guid? financeBookId)
     {
+        await RefreshDepreciationScheduleAsync(asset);
         var dueRows = GetUnpostedDueDepreciationEntries(asset, adjustmentDate, financeBookId);
         return await PostDepreciationRowsAsync(asset, dueRows, "prior to value adjustment");
     }
@@ -897,6 +902,8 @@ public class AssetLifecycleManager : DomainService
     {
         if (!asset.CalculateDepreciation)
             return 0;
+
+        await RefreshDepreciationScheduleAsync(asset);
 
         var posted = 0;
         foreach (var financeBookId in asset.DepreciationSchedule.Select(r => r.FinanceBookId).Distinct().ToList())
@@ -914,6 +921,93 @@ public class AssetLifecycleManager : DomainService
 
         return posted;
     }
+
+    /// <summary>
+    /// Posts the depreciation due up to <paramref name="asOfDate"/> in every finance book, per ERPNext
+    /// <c>make_depreciation_entry</c>. A row dated in a frozen or closed period cannot be
+    /// posted: with <paramref name="skipBlockedRows"/> it stays pending, otherwise the call fails.
+    /// Returns the number of entries posted.
+    /// </summary>
+    public async Task<int> PostDueDepreciationAsync(Asset asset, DateTime asOfDate, bool skipBlockedRows)
+    {
+        if (!asset.CalculateDepreciation
+            || asset.Status is not (AssetStatus.Submitted or AssetStatus.PartiallyDepreciated
+                or AssetStatus.FullyDepreciated or AssetStatus.InMaintenance))
+        {
+            return 0;
+        }
+
+        await RefreshDepreciationScheduleAsync(asset);
+
+        var postingOrchestrator = LazyServiceProvider.LazyGetRequiredService<DocumentPostingOrchestrator>();
+        var posted = 0;
+
+        foreach (var financeBookId in asset.DepreciationSchedule.Select(r => r.FinanceBookId).Distinct().ToList())
+        {
+            if (asset.IsFinanceBookWrittenOff(financeBookId))
+                continue;
+
+            var rows = new List<DepreciationScheduleEntry>();
+            foreach (var row in GetUnpostedDueDepreciationEntries(asset, asOfDate, financeBookId))
+            {
+                try
+                {
+                    await postingOrchestrator.ValidatePostingPeriodAsync(asset.CompanyId, row.ScheduleDate, "JournalEntry");
+                    rows.Add(row);
+                }
+                catch (BusinessException ex) when (skipBlockedRows)
+                {
+                    Logger.LogWarning(
+                        "Depreciation of asset {AssetId} dated {ScheduleDate:yyyy-MM-dd} stays pending: {Code}",
+                        asset.Id, row.ScheduleDate, ex.Code);
+                }
+            }
+
+            posted += await PostDepreciationRowsAsync(asset, rows, "as scheduled");
+        }
+
+        // An asset in maintenance keeps that status while it depreciates.
+        if (posted > 0 && asset.Status != AssetStatus.InMaintenance)
+            asset.RecalculateStatus();
+
+        return posted;
+    }
+
+    /// <summary>
+    /// Records on the asset the month its company's fiscal year starts, and rebuilds the pending rows of a
+    /// schedule made before that was recorded. Does nothing on assets that already have it.
+    /// </summary>
+    public async Task RefreshDepreciationScheduleAsync(Asset asset)
+    {
+        if (asset.CalculateDepreciation && !asset.FiscalYearStartMonth.HasValue)
+            asset.RefreshDepreciationSchedule(await GetFiscalYearStartMonthAsync(asset));
+    }
+
+    /// <summary>
+    /// First month of the fiscal year the asset is taken into use in, else of the company's setting. Short
+    /// and multi-year periods say nothing about the regular year, so they are ignored.
+    /// </summary>
+    public async Task<int> GetFiscalYearStartMonthAsync(Asset asset)
+    {
+        var useDate = (asset.AvailableForUseDate ?? asset.PurchaseDate).Date;
+        var nextDay = useDate == DateTime.MaxValue.Date ? DateTime.MaxValue : useDate.AddDays(1);
+        var fiscalYear = (await _fiscalYearRepository.GetQueryableAsync())
+            .FirstOrDefault(fy => fy.CompanyId == asset.CompanyId && !fy.IsShortYear
+                && fy.StartDate < nextDay && fy.EndDate >= useDate);
+        if (fiscalYear != null && fiscalYear.StartDate.Date.AddYears(1).AddDays(-1) == fiscalYear.EndDate.Date)
+            return fiscalYear.StartDate.Month;
+
+        var company = await _companyRepository.FindAsync(asset.CompanyId);
+        return company?.FiscalYearStartMonth is >= 1 and <= 12 ? company.FiscalYearStartMonth : 1;
+    }
+
+    private async Task<List<FiscalYear>> GetOpenFiscalYearsAsync(Guid companyId) =>
+        (await _fiscalYearRepository.GetQueryableAsync())
+            .Where(fy => fy.CompanyId == companyId && !fy.IsClosed)
+            .ToList();
+
+    private static FiscalYear? FindFiscalYear(List<FiscalYear> fiscalYears, DateTime date) =>
+        fiscalYears.FirstOrDefault(fy => fy.StartDate.Date <= date.Date && fy.EndDate.Date >= date.Date);
 
     /// <summary>
     /// Guards selling or scrapping an asset, per ERPNext <c>validate_asset_for_scrap</c> and
@@ -978,19 +1072,14 @@ public class AssetLifecycleManager : DomainService
                 .WithData("accountField", "DepreciationAccounts");
         }
 
-        var openFiscalYears = (await _fiscalYearRepository.GetQueryableAsync())
-            .Where(fy => fy.CompanyId == asset.CompanyId && !fy.IsClosed)
-            .ToList();
+        var openFiscalYears = await GetOpenFiscalYearsAsync(asset.CompanyId);
 
         var effectiveCostCenterId = asset.CostCenterId ?? company?.DefaultCostCenterId;
         var postedCount = 0;
 
         foreach (var entry in rows)
         {
-            var entryDay = entry.ScheduleDate.Date;
-            var entryNextDay = entryDay == DateTime.MaxValue.Date ? DateTime.MaxValue : entryDay.AddDays(1);
-            var fiscalYear = openFiscalYears.FirstOrDefault(fy =>
-                fy.StartDate < entryNextDay && fy.EndDate >= entryDay);
+            var fiscalYear = FindFiscalYear(openFiscalYears, entry.ScheduleDate);
             if (fiscalYear == null)
             {
                 throw new BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
@@ -1016,12 +1105,14 @@ public class AssetLifecycleManager : DomainService
                 Narration = $"Depreciation of {asset.AssetName} {reason}",
             };
 
-            je.AddLine(depExpenseAccountId.Value, deprAmount, isDebit: true,
-                description: $"Depreciation of {asset.AssetName}",
-                costCenterId: effectiveCostCenterId);
-            je.AddLine(accumDepAccountId.Value, deprAmount, isDebit: false,
-                description: $"Accumulated depreciation - {asset.AssetName}",
-                costCenterId: effectiveCostCenterId);
+            // Reports leave out the entries of other finance books by this name.
+            var financeBook = await GetFinanceBookNameAsync(entry.FinanceBookId);
+            je.AddLineWithDimensions(depExpenseAccountId.Value, deprAmount, isDebit: true,
+                costCenterId: effectiveCostCenterId, financeBook: financeBook,
+                description: $"Depreciation of {asset.AssetName}");
+            je.AddLineWithDimensions(accumDepAccountId.Value, deprAmount, isDebit: false,
+                costCenterId: effectiveCostCenterId, financeBook: financeBook,
+                description: $"Accumulated depreciation - {asset.AssetName}");
 
             je.Validate();
             je.Post();
@@ -1047,6 +1138,15 @@ public class AssetLifecycleManager : DomainService
         }
 
         return postedCount;
+    }
+
+    private async Task<string?> GetFinanceBookNameAsync(Guid? financeBookId)
+    {
+        if (!financeBookId.HasValue)
+            return null;
+
+        var repository = LazyServiceProvider.LazyGetRequiredService<IRepository<FinanceBook, Guid>>();
+        return (await repository.FindAsync(financeBookId.Value))?.Name;
     }
 
     /// <summary>

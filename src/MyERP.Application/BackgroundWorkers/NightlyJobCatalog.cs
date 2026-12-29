@@ -28,7 +28,7 @@ public static class NightlyJobCatalog
     public static readonly IReadOnlyList<NightlyJob> All =
     [
         HostOnly<Inventory.BackgroundJobs.AutoReorderJobArgs>((c, day) => new() { CompanyId = c.Id, TenantId = c.TenantId }),
-        HostOnly<Assets.BackgroundJobs.DepreciationSchedulerArgs>((c, day) => new() { CompanyId = c.Id, TenantId = c.TenantId, AsOfDate = day }),
+        HostAndTenants<Assets.BackgroundJobs.DepreciationSchedulerArgs>((c, day) => new() { CompanyId = c.Id, TenantId = c.TenantId, AsOfDate = day }),
         HostOnly<Sales.BackgroundJobs.SubscriptionBillingJobArgs>((c, day) => new() { CompanyId = c.Id, TenantId = c.TenantId, AsOfDate = day }),
         HostOnly<Sales.BackgroundJobs.AutoDunningJobArgs>((c, day) => new() { CompanyId = c.Id, TenantId = c.TenantId, AsOfDate = day }),
         HostOnly<Accounting.BackgroundJobs.DeferredRevenueJobArgs>((c, day) => new() { CompanyId = c.Id, TenantId = c.TenantId, AsOfDate = day }),

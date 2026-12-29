@@ -11,16 +11,18 @@ import { AssetCategoryService } from '../../proxy/assets/asset-category.service'
 import { LocationService } from '../../proxy/assets/location.service';
 import { CompanyService } from '../../proxy/core/company.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { CostCenterService } from '../../proxy/accounting/cost-center.service';
 import { EmployeeService } from '../../proxy/human-resources/employee.service';
 import { PurchaseReceiptService } from '../../proxy/purchasing/purchase-receipt.service';
 import { PurchaseInvoiceService } from '../../proxy/purchasing/purchase-invoice.service';
+import type { CostCenterDto } from '../../proxy/accounting/models';
 import type { CompanyDto } from '../../proxy/core/models';
 import type { AssetCategoryAccountDto, AssetCategoryDto, LocationDto } from '../../proxy/assets/models';
 import type { EmployeeDto } from '../../proxy/human-resources/models';
 import { FormsModule } from '@angular/forms';
-import { depreciationMethodOptions } from '../../proxy/assets/depreciation-method.enum';
+import { DepreciationMethod, depreciationMethodOptions } from '../../proxy/assets/depreciation-method.enum';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
-import { todayLocalDate } from '../../shared/utils/date-defaults.util';
+import { formatLocalDate, todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 import { AutoValidationDirective } from '../../shared/directives/auto-validation.directive';
 import { ItemPickerComponent } from '../../shared/components/item-picker/item-picker.component';
@@ -44,6 +46,7 @@ export class AssetFormComponent implements OnInit {
   private companyService = inject(CompanyService);
   private companyContext = inject(CompanyContextService);
   private employeeService = inject(EmployeeService);
+  private costCenterService = inject(CostCenterService);
   private purchaseReceiptService = inject(PurchaseReceiptService);
   private purchaseInvoiceService = inject(PurchaseInvoiceService);
   private toaster = inject(ToasterService);
@@ -56,6 +59,7 @@ export class AssetFormComponent implements OnInit {
   categories = signal<AssetCategoryDto[]>([]);
   locations = signal<LocationDto[]>([]);
   employees = signal<EmployeeDto[]>([]);
+  costCenters = signal<CostCenterDto[]>([]);
   depreciationMethods = depreciationMethodOptions;
   purchaseDocType = signal<'PurchaseReceipt' | 'PurchaseInvoice'>('PurchaseReceipt');
   purchaseDocId = signal<string>('');
@@ -64,6 +68,23 @@ export class AssetFormComponent implements OnInit {
   categoryAccount = signal<AssetCategoryAccountDto | null>(null);
   categoryAccountMissing = signal(false);
   isRateOfDepreciationEntered = signal(false);
+
+  private suggestedStartDate: string | null = null;
+
+  /** The rate drives the schedule of Written Down Value only; the other methods work theirs out. */
+  usesDepreciationRate(): boolean {
+    return this.form.get('depreciationMethod')?.value === DepreciationMethod.WrittenDownValue;
+  }
+
+  /** Per ERPNext, the posting date defaults to the end of the month the asset comes into use. */
+  private suggestDepreciationStartDate(useDate: string | null): void {
+    const control = this.form.get('depreciationStartDate');
+    const previous = this.suggestedStartDate;
+    const [year, month] = (useDate ?? '').split('-').map(Number);
+    this.suggestedStartDate = year > 1900 && month ? formatLocalDate(new Date(year, month, 0)) : null;
+    // A date the user picked stays.
+    if (control && (!control.value || control.value === previous)) control.setValue(this.suggestedStartDate);
+  }
 
   private round2(value: number): number {
     return Math.round((value + Number.EPSILON) * 100) / 100;
@@ -99,10 +120,12 @@ export class AssetFormComponent implements OnInit {
       calculateDepreciation: [true],
       depreciationMethod: [0],
       usefulLifeMonths: [60, [Validators.min(1)]],
-      depreciationRate: [20, [Validators.min(0), Validators.max(100)]],
+      depreciationRate: [0, [Validators.min(0), Validators.max(100)]],
       frequencyMonths: [12, [Validators.min(1)]],
       availableForUseDate: [null],
+      depreciationStartDate: [null],
       openingAccumulatedDepreciation: [0, [Validators.min(0)]],
+      openingNumberOfBookedDepreciations: [0, [Validators.min(0)]],
       salvageValuePercentage: [0, [Validators.min(0), Validators.max(100)]],
       expectedValueAfterUsefulLife: [0, [Validators.min(0)]],
       notes: [''],
@@ -118,6 +141,8 @@ export class AssetFormComponent implements OnInit {
       this.isRateOfDepreciationEntered.set(Number(rate ?? 0) > 0);
     });
 
+    this.form.get('availableForUseDate')?.valueChanges.subscribe((date) => this.suggestDepreciationStartDate(date));
+
     this.companyService.getList({ skipCount: 0, maxResultCount: 100, sorting: '' })
       .subscribe((res) => this.companies.set(res.items ?? []));
 
@@ -132,6 +157,7 @@ export class AssetFormComponent implements OnInit {
     if (cid) this.form.patchValue({ companyId: cid });
 
     this.loadEmployees(cid || undefined);
+    this.loadCostCenters(cid || undefined);
 
     // Category selection defaults auto-population
     this.form.get('assetCategoryId')?.valueChanges.subscribe((catId) => {
@@ -142,13 +168,13 @@ export class AssetFormComponent implements OnInit {
         if (cat.nonDepreciableCategory) {
           this.form.patchValue({ calculateDepreciation: false });
         } else if (cat.isDepreciable) {
-          const method = cat.defaultDepreciationMethod ?? 0;
-          const keepTypedWdvRate = method === 1 && this.isRateOfDepreciationEntered();
+          const method = cat.defaultDepreciationMethod ?? DepreciationMethod.StraightLine;
+          const keepTypedWdvRate = method === DepreciationMethod.WrittenDownValue && this.isRateOfDepreciationEntered();
           this.form.patchValue({
             calculateDepreciation: true,
             depreciationMethod: method,
             usefulLifeMonths: cat.defaultUsefulLifeMonths ?? 60,
-            ...(keepTypedWdvRate ? {} : { depreciationRate: cat.defaultDepreciationRate ?? 20 }),
+            ...(keepTypedWdvRate ? {} : { depreciationRate: cat.defaultDepreciationRate ?? 0 }),
             frequencyMonths: cat.defaultFrequencyMonths ?? 12,
           }, { emitEvent: false });
         }
@@ -158,6 +184,8 @@ export class AssetFormComponent implements OnInit {
     this.form.get('companyId')?.valueChanges.subscribe((companyId) => {
       this.loadCategoryAccount(this.form.get('assetCategoryId')?.value, companyId);
       this.loadEmployees(companyId || undefined);
+      this.form.patchValue({ costCenterId: null });
+      this.loadCostCenters(companyId || undefined);
     });
 
     const id = this.route.snapshot.paramMap.get('id');
@@ -172,6 +200,7 @@ export class AssetFormComponent implements OnInit {
           itemId: asset.itemId ?? null,
           locationId: asset.locationId ?? null,
           custodianEmployeeId: asset.custodianEmployeeId ?? null,
+          costCenterId: asset.costCenterId ?? null,
           purchaseDate: asset.purchaseDate ? asset.purchaseDate.split('T')[0] : '',
           purchaseAmount: asset.purchaseAmount,
           additionalCost: asset.additionalCost,
@@ -181,7 +210,9 @@ export class AssetFormComponent implements OnInit {
           depreciationRate: asset.depreciationRate,
           frequencyMonths: asset.frequencyMonths ?? 12,
           availableForUseDate: asset.availableForUseDate ? asset.availableForUseDate.split('T')[0] : null,
+          depreciationStartDate: asset.depreciationStartDate ? asset.depreciationStartDate.split('T')[0] : null,
           openingAccumulatedDepreciation: asset.openingAccumulatedDepreciation ?? 0,
+          openingNumberOfBookedDepreciations: asset.openingNumberOfBookedDepreciations ?? 0,
           expectedValueAfterUsefulLife: asset.expectedValueAfterUsefulLife ?? 0,
           notes: asset.notes ?? '',
         });
@@ -210,6 +241,15 @@ export class AssetFormComponent implements OnInit {
   private loadEmployees(companyId?: string): void {
     this.employeeService.getList({ companyId: companyId || undefined, skipCount: 0, maxResultCount: 1000, sorting: '' })
       .subscribe((res) => this.employees.set(res.items ?? []));
+  }
+
+  private loadCostCenters(companyId?: string): void {
+    if (!companyId) {
+      this.costCenters.set([]);
+      return;
+    }
+    this.costCenterService.getList({ companyId, skipCount: 0, maxResultCount: 1000, sorting: 'name asc' })
+      .subscribe((res) => this.costCenters.set((res.items ?? []).filter((c) => !c.isGroup)));
   }
 
   loadCategoryAccount(categoryId: string | null | undefined, companyId: string | null | undefined): void {
@@ -295,6 +335,10 @@ export class AssetFormComponent implements OnInit {
     }
     const { salvageValuePercentage: _salvagePct, ...rawValue } = this.form.getRawValue();
     void _salvagePct;
+    rawValue.depreciationRate = this.usesDepreciationRate() ? (rawValue.depreciationRate ?? 0) : 0;
+    rawValue.depreciationStartDate = rawValue.depreciationStartDate || null;
+    rawValue.availableForUseDate = rawValue.availableForUseDate || null;
+    rawValue.openingNumberOfBookedDepreciations = rawValue.openingNumberOfBookedDepreciations ?? 0;
     if (this.isEdit() && this.assetId()) {
       this.assetService.update(this.assetId()!, rawValue as any).subscribe({
         next: () => { this.form.markAsPristine(); this.router.navigate(['/assets', this.assetId()]); },

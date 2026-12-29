@@ -72,6 +72,14 @@
     "DisposalAccount": "Akaun Untung/Rugi Pelupusan Aset",
     "ScrapHint": "Susut nilai sehingga tarikh ini dicatat dahulu. Baki nilai buku dicatat sebagai kerugian.",
     "UpToDisposal": "Sehingga pelupusan",
-    "AssetRestoreConfirmation": "Tindakan ini membalikkan catatan pelupusan dan mengembalikan aset untuk digunakan. Teruskan?"
+    "AssetRestoreConfirmation": "Tindakan ini membalikkan catatan pelupusan dan mengembalikan aset untuk digunakan. Teruskan?",
+    "DepreciationStartDate": "Tarikh Catatan Susut Nilai",
+    "DepreciationStartDateHint": "Tarikh catatan susut nilai pertama. Tempoh pertama dikira mengikut hari penggunaan.",
+    "OpeningNumberOfBookedDepreciations": "Bilangan Pembukaan Susut Nilai Dicatat",
+    "DepreciationRateHint": "Biarkan 0 untuk mengiranya daripada nilai sisa dan jangka hayat.",
+    "PostDepreciation": "Catat Susut Nilai",
+    "PostDepreciationHint": "Mencatat entri jurnal bagi setiap baris tertunda sehingga tarikh ini.",
+    "UpToDate": "Sehingga Tarikh",
+    "Months": "bulan"
   }
 }

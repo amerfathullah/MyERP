@@ -8349,6 +8349,13 @@
     "LastStatementSent": "Last statement sent",
     "DeferredExpense": "Deferred Expense",
     "DeferredRevenueAccount": "Deferred Revenue Account",
-    "DeferredExpenseAccount": "Deferred Expense Account"
+    "DeferredExpenseAccount": "Deferred Expense Account",
+    "DepreciationStartDate": "Depreciation Posting Date",
+    "DepreciationStartDateHint": "Date of the first depreciation entry. The first period is charged by days in use.",
+    "OpeningNumberOfBookedDepreciations": "Opening Number of Booked Depreciations",
+    "DepreciationRateHint": "Leave at 0 to work it out from the salvage value and useful life.",
+    "PostDepreciation": "Post Depreciation",
+    "PostDepreciationHint": "Posts a journal entry for each pending row up to this date.",
+    "UpToDate": "Up to Date"
   }
 }

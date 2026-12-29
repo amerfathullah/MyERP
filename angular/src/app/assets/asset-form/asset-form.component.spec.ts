@@ -12,14 +12,15 @@ import { AssetCategoryService } from '../../proxy/assets/asset-category.service'
 import { LocationService } from '../../proxy/assets/location.service';
 import { CompanyService } from '../../proxy/core/company.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
+import { CostCenterService } from '../../proxy/accounting/cost-center.service';
 import { EmployeeService } from '../../proxy/human-resources/employee.service';
 import { PurchaseReceiptService } from '../../proxy/purchasing/purchase-receipt.service';
 import { PurchaseInvoiceService } from '../../proxy/purchasing/purchase-invoice.service';
 
 describe('AssetFormComponent Purchase Doc Fetch', () => {
-  function createComponent(queryParams: Record<string, string> = {}) {
+  function createComponent(queryParams: Record<string, string> = {}, existing?: Record<string, unknown>) {
     const assetServiceMock = {
-      get: vi.fn(),
+      get: vi.fn().mockReturnValue(of(existing)),
       create: vi.fn(),
       update: vi.fn(),
       getValuesFromPurchaseDoc: vi.fn().mockReturnValue(of({
@@ -50,10 +51,14 @@ describe('AssetFormComponent Purchase Doc Fetch', () => {
 
     const employeeMock = { getList: vi.fn().mockReturnValue(of({ items: [] })) };
 
+    const costCenterMock = {
+      getList: vi.fn().mockReturnValue(of({ items: [{ id: 'cc-root', isGroup: true }, { id: 'cc-it', isGroup: false }] })),
+    };
+
     const injector = Injector.create({
       providers: [
         { provide: FormBuilder, useValue: new FormBuilder() },
-        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => null }, queryParams } } },
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => existing?.['id'] ?? null }, queryParams } } },
         { provide: Router, useValue: { navigate: vi.fn() } },
         { provide: AssetStore, useValue: {} },
         { provide: AssetService, useValue: assetServiceMock },
@@ -62,6 +67,7 @@ describe('AssetFormComponent Purchase Doc Fetch', () => {
         { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
         { provide: CompanyContextService, useValue: { currentCompanyId: () => 'comp-1' } },
         { provide: EmployeeService, useValue: employeeMock },
+        { provide: CostCenterService, useValue: costCenterMock },
         { provide: PurchaseReceiptService, useValue: prServiceMock },
         { provide: PurchaseInvoiceService, useValue: piServiceMock },
         { provide: ToasterService, useValue: toasterMock },
@@ -139,7 +145,7 @@ describe('AssetFormComponent Purchase Doc Fetch', () => {
       assetName: 'CNC Machine',
       purchaseAmount: 10000,
       salvageValuePercentage: 15,
-      depreciationMethod: 1, // WDV
+      depreciationMethod: 2, // Written Down Value
     });
     expect(comp.form.get('expectedValueAfterUsefulLife')?.value).toBe(1500);
 
@@ -153,6 +159,48 @@ describe('AssetFormComponent Purchase Doc Fetch', () => {
     const sentPayload = assetServiceMock.create.mock.calls[0][0];
     expect(sentPayload.expectedValueAfterUsefulLife).toBe(1500);
     expect(sentPayload.salvageValuePercentage).toBeUndefined();
+    expect(sentPayload.depreciationRate).toBe(25);
+  });
+
+  it('sends a rate for Written Down Value only', () => {
+    const { comp, assetServiceMock } = createComponent();
+    assetServiceMock.create.mockReturnValue(of({ id: 'asset-new' }));
+    comp.form.patchValue({ companyId: 'comp-1', assetName: 'Lathe', depreciationRate: 25, depreciationMethod: 1 });
+
+    expect(comp.usesDepreciationRate()).toBe(false);
+    comp.save();
+    expect(assetServiceMock.create.mock.calls[0][0].depreciationRate).toBe(0);
+  });
+
+  it('suggests the month end of the use date and keeps a date the user picked', () => {
+    const { comp } = createComponent();
+    const startDate = () => comp.form.get('depreciationStartDate')?.value;
+
+    comp.form.patchValue({ availableForUseDate: '2028-02-10' });
+    expect(startDate()).toBe('2028-02-29');
+    comp.form.patchValue({ availableForUseDate: '2028-12-05' });
+    expect(startDate()).toBe('2028-12-31');
+
+    comp.form.patchValue({ depreciationStartDate: '2029-03-31' });
+    comp.form.patchValue({ availableForUseDate: '2028-11-05' });
+    expect(startDate()).toBe('2029-03-31');
+  });
+
+  it('keeps cost center, posting date and opening entries of an edited draft', () => {
+    const { comp, assetServiceMock } = createComponent({}, {
+      id: 'asset-1', status: 0, companyId: 'comp-1', assetName: 'Lathe', purchaseDate: '2026-01-10T00:00:00', purchaseAmount: 1000,
+      costCenterId: 'cc-it', depreciationMethod: 2, depreciationRate: 40, usefulLifeMonths: 36, frequencyMonths: 1,
+      calculateDepreciation: true, availableForUseDate: '2026-01-10T00:00:00', depreciationStartDate: '2026-03-31T00:00:00',
+      openingNumberOfBookedDepreciations: 3,
+    });
+    assetServiceMock.update.mockReturnValue(of({ id: 'asset-1' }));
+    expect(comp.costCenters().map((c) => c.id)).toEqual(['cc-it']);
+
+    comp.save();
+
+    expect(assetServiceMock.update).toHaveBeenCalledWith('asset-1', expect.objectContaining({
+      costCenterId: 'cc-it', depreciationStartDate: '2026-03-31', openingNumberOfBookedDepreciations: 3, depreciationRate: 40,
+    }));
   });
 
   it('scopes custodian employee lookup to active company and reloads when companyId changes', () => {

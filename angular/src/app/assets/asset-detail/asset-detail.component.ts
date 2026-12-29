@@ -125,6 +125,23 @@ import { Subscription } from 'rxjs';
               </div>
             }
 
+            @if (showDepreciationForm) {
+              <div class="card mt-2">
+                <div class="card-body">
+                  <h6 class="card-title">{{ '::PostDepreciation' | abpLocalization }}</h6>
+                  <div class="mb-2">
+                    <label class="form-label" for="depreciation-date">{{ '::UpToDate' | abpLocalization }}</label>
+                    <input id="depreciation-date" type="date" class="form-control form-control-sm" [(ngModel)]="depreciationDate" [max]="today" />
+                    <small class="form-text text-muted">{{ '::PostDepreciationHint' | abpLocalization }}</small>
+                  </div>
+                  <div class="d-flex gap-2">
+                    <button class="btn btn-sm btn-primary" [disabled]="!hasDepreciationDue(depreciationDate) || isPostingDepreciation()" (click)="confirmDepreciation()">{{ '::Confirm' | abpLocalization }}</button>
+                    <button class="btn btn-sm btn-secondary" (click)="showDepreciationForm = false">{{ '::Cancel' | abpLocalization }}</button>
+                  </div>
+                </div>
+              </div>
+            }
+
             @if (showScrapForm) {
               <div class="card mt-2">
                 <div class="card-body">
@@ -378,6 +395,9 @@ export class AssetDetailComponent implements OnInit, OnDestroy {
   showSellForm = false;
   sellForm = { disposalDate: todayLocalDate(), amount: 0, settlementAccountId: '' };
   readonly today = todayLocalDate();
+  showDepreciationForm = false;
+  depreciationDate = todayLocalDate();
+  isPostingDepreciation = signal(false);
   showScrapForm = false;
   scrapDate = todayLocalDate();
   showSplitForm = false;
@@ -423,6 +443,7 @@ export class AssetDetailComponent implements OnInit, OnDestroy {
     this.maintenanceLogs.set([]);
     this.showSellForm = false;
     this.showScrapForm = false;
+    this.showDepreciationForm = false;
     this.showSplitForm = false;
     this.showActivityForm = false;
     this.activityForm = {
@@ -502,10 +523,21 @@ export class AssetDetailComponent implements OnInit, OnDestroy {
       });
   }
 
+  /** Whether a pending row falls on or before the date. */
+  hasDepreciationDue(asOfDate: string): boolean {
+    const asset = this.asset();
+    const depreciating = [
+      AssetStatus.Submitted, AssetStatus.PartiallyDepreciated, AssetStatus.FullyDepreciated, AssetStatus.InMaintenance,
+    ].includes(asset?.status as AssetStatus);
+    return depreciating && !!asOfDate
+      && (asset?.schedule ?? []).some(row => !row.isBooked && (row.scheduleDate ?? '').slice(0, 10) <= asOfDate);
+  }
+
   getActions(): WorkflowAction[] {
     const s = this.asset()?.status;
     const actions: WorkflowAction[] = [];
     if (s === 0) actions.push({ name: 'submit', label: '::Submit', icon: 'paper-plane', color: 'primary' });
+    if (this.hasDepreciationDue(todayLocalDate())) actions.push({ name: 'depreciate', label: '::PostDepreciation', icon: 'chart-line', color: 'primary' });
     if (s === 1 || s === 2 || s === 3) actions.push({ name: 'sell', label: '::Sell', icon: 'hand-holding-dollar', color: 'success' });
     if ((s === 1 || s === 2 || s === 3) && (this.asset()?.assetQuantity ?? 1) > 1) {
       actions.push({ name: 'split', label: '::Split', icon: 'code-branch', color: 'info' });
@@ -524,10 +556,17 @@ export class AssetDetailComponent implements OnInit, OnDestroy {
       case 'submit':
         this.service.submit(id).subscribe({ next: () => this.reload(), error: (err: any) => this.handleError(err) });
         break;
+      case 'depreciate':
+        this.depreciationDate = today;
+        this.showDepreciationForm = true;
+        this.showSellForm = false;
+        this.showScrapForm = false;
+        break;
       case 'sell':
         this.sellForm = { disposalDate: today, amount: 0, settlementAccountId: '' };
         this.showSellForm = true;
         this.showScrapForm = false;
+        this.showDepreciationForm = false;
         break;
       case 'adjust':
         this.router.navigate(['/assets/value-adjustments/new'], { queryParams: { assetId: id } });
@@ -540,6 +579,7 @@ export class AssetDetailComponent implements OnInit, OnDestroy {
         this.scrapDate = today;
         this.showScrapForm = true;
         this.showSellForm = false;
+        this.showDepreciationForm = false;
         break;
       case 'restore':
         this.confirmation.warn('::AssetRestoreConfirmation', '::AreYouSure').subscribe(status => {
@@ -554,6 +594,23 @@ export class AssetDetailComponent implements OnInit, OnDestroy {
         });
         break;
     }
+  }
+
+  confirmDepreciation(): void {
+    const id = this.asset()!.id!;
+    this.isPostingDepreciation.set(true);
+    this.service.bookDepreciation(id, this.depreciationDate).subscribe({
+      next: () => {
+        this.isPostingDepreciation.set(false);
+        this.showDepreciationForm = false;
+        this.reload();
+        this.reloadActivities();
+      },
+      error: (err: any) => {
+        this.isPostingDepreciation.set(false);
+        this.handleError(err);
+      },
+    });
   }
 
   confirmScrap(): void {

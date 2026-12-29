@@ -196,8 +196,7 @@ public class AssetAppService : ApplicationService, IAssetAppService
         await ValidateLinkedPurchaseDocumentsAsync(asset);
 
         asset.SetDepreciationRateAndValueAfterDepreciation();
-        if (asset.CalculateDepreciation)
-            asset.GenerateDepreciationSchedule();
+        await GenerateDepreciationScheduleAsync(asset);
 
         await _assetRepository.InsertAsync(asset);
 
@@ -239,6 +238,11 @@ public class AssetAppService : ApplicationService, IAssetAppService
             return _assetMapper.Map(asset);
         }
 
+        // A rate derived from the old salvage value and life follows the new ones, per ERPNext
+        // is_derived_rate_unchanged. Only a rate the user entered or changed is kept.
+        var keepsDerivedRate = !asset.IsEnteredDepreciationRate()
+            && Math.Round(input.DepreciationRate, 4) == Math.Round(asset.DepreciationRate, 4);
+
         asset.AssetCategoryId = input.AssetCategoryId;
         asset.ItemId = input.ItemId;
         asset.Location = await ResolveLocationNameAsync(input.LocationId, input.Location);
@@ -249,7 +253,7 @@ public class AssetAppService : ApplicationService, IAssetAppService
         asset.CalculateDepreciation = input.CalculateDepreciation;
         asset.DepreciationMethod = input.DepreciationMethod;
         asset.UsefulLifeMonths = input.UsefulLifeMonths;
-        asset.DepreciationRate = input.DepreciationRate;
+        asset.DepreciationRate = keepsDerivedRate ? 0m : input.DepreciationRate;
         asset.FrequencyMonths = input.FrequencyMonths > 0 ? input.FrequencyMonths : 12;
         asset.AvailableForUseDate = input.AvailableForUseDate;
         asset.OpeningAccumulatedDepreciation = input.OpeningAccumulatedDepreciation;
@@ -265,11 +269,22 @@ public class AssetAppService : ApplicationService, IAssetAppService
         await ValidateLinkedPurchaseDocumentsAsync(asset);
 
         asset.SetDepreciationRateAndValueAfterDepreciation();
-        if (asset.CalculateDepreciation)
-            asset.GenerateDepreciationSchedule();
+        await GenerateDepreciationScheduleAsync(asset);
 
         await _assetRepository.UpdateAsync(asset);
         return _assetMapper.Map(asset);
+    }
+
+    private async Task GenerateDepreciationScheduleAsync(Asset asset)
+    {
+        if (!asset.CalculateDepreciation)
+        {
+            asset.DepreciationSchedule.Clear();
+            return;
+        }
+
+        asset.FiscalYearStartMonth = await _lifecycleManager.GetFiscalYearStartMonthAsync(asset);
+        asset.GenerateDepreciationSchedule();
     }
 
     /// <summary>
@@ -491,10 +506,52 @@ public class AssetAppService : ApplicationService, IAssetAppService
     public async Task<AssetDto> SubmitAsync(Guid id)
     {
         var asset = await _assetRepository.GetAsync(id, includeDetails: true);
+        await _lifecycleManager.RefreshDepreciationScheduleAsync(asset);
         _lifecycleManager.ValidateForSubmission(asset);
         asset.Submit();
         await _assetRepository.UpdateAsync(asset);
         return _assetMapper.Map(asset);
+    }
+
+    /// <summary>
+    /// Posts the depreciation due up to <paramref name="asOfDate"/>, per ERPNext
+    /// <c>make_depreciation_entry</c>, for companies that do not leave it to the nightly job.
+    /// </summary>
+    [Authorize(MyERPPermissions.Assets.Edit)]
+    public async Task<AssetDto> BookDepreciationAsync(Guid id, DateTime asOfDate)
+    {
+        await AuthorizationService.CheckAsync(MyERPPermissions.JournalEntries.Post);
+        EnsureNotFutureDate(asOfDate, "Depreciation date");
+
+        var asset = (await _assetRepository.WithDetailsAsync(a => a.DepreciationSchedule, a => a.DepreciationDetails))
+            .FirstOrDefault(a => a.Id == id)
+            ?? throw new BusinessException(MyERPDomainErrorCodes.EntityNotFound);
+
+        var posted = await _lifecycleManager.PostDueDepreciationAsync(asset, asOfDate, skipBlockedRows: false);
+        if (posted == 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Asset {asset.AssetName} has no depreciation due by {asOfDate:yyyy-MM-dd}.");
+        }
+
+        await _assetRepository.UpdateAsync(asset);
+        await _activityRepository.InsertAsync(new AssetActivity(
+            GuidGenerator.Create(), asset.Id, AssetActivityType.Depreciated,
+            $"Depreciation posted: {asset.AssetNumber}", asOfDate,
+            $"{posted} entries posted up to {asOfDate:yyyy-MM-dd}. Value after depreciation: {asset.ValueAfterDepreciation:N2}",
+            "Asset", asset.Id.ToString(), CurrentTenant.Id));
+
+        return _assetMapper.Map(asset);
+    }
+
+    /// <summary>"Today" is the user's local date, which can be a day ahead of UTC.</summary>
+    private static void EnsureNotFutureDate(DateTime date, string label)
+    {
+        if (date.Date > DateTime.UtcNow.AddHours(14).Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"{label} cannot be in the future.");
+        }
     }
 
     /// <summary>
@@ -608,12 +665,7 @@ public class AssetAppService : ApplicationService, IAssetAppService
     [Authorize(MyERPPermissions.Assets.Edit)]
     public async Task<AssetDto> ScrapAsync(Guid id, DateTime disposalDate)
     {
-        // "Today" is the user's local date, which can be a day ahead of UTC.
-        if (disposalDate.Date > DateTime.UtcNow.AddHours(14).Date)
-        {
-            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
-                .WithData("detail", "Scrap date cannot be in the future.");
-        }
+        EnsureNotFutureDate(disposalDate, "Scrap date");
 
         var asset = await _assetRepository.GetAsync(id);
         var gainLoss = await DisposeAsync(asset, disposalDate, 0m, settlementAccountId: null, () => asset.Scrap(disposalDate));
@@ -634,6 +686,8 @@ public class AssetAppService : ApplicationService, IAssetAppService
         Asset asset, DateTime disposalDate, decimal amount, Guid? settlementAccountId, Action markDisposed)
     {
         AssetLifecycleManager.ValidateForDisposal(asset, disposalDate);
+        await LazyServiceProvider.LazyGetRequiredService<Accounting.DomainServices.DocumentPostingOrchestrator>()
+            .ValidatePostingPeriodAsync(asset.CompanyId, disposalDate, "JournalEntry");
 
         await _lifecycleManager.PostDepreciationOnDisposalAsync(asset, disposalDate);
         var bookValue = asset.ValueAfterDepreciation;
