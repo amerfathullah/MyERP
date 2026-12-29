@@ -8,10 +8,13 @@ import { TaxCalculationService } from '../../../shared/services/tax-calculation.
 import { PricingRuleService } from '../../../proxy/sales/pricing-rule.service';
 import { BlanketOrderService } from '../../../proxy/sales/blanket-order.service';
 import { AssetService } from '../../../proxy/assets/asset.service';
+import { AccountService } from '../../../proxy/accounting/account.service';
+import { AccountType } from '../../../proxy/accounting/account-type.enum';
 import { ItemType } from '../../../proxy/inventory/item-type.enum';
 import { LinkPickerComponent } from '../../../shared/components/link-picker/link-picker.component';
 import { ItemPickerComponent } from '../../../shared/components/item-picker/item-picker.component';
 import { LHDN_CLASSIFICATION_CODES } from '../../../shared/constants/lhdn-classification-codes';
+import type { AccountDto } from '../../../proxy/accounting/models';
 import type { AssetDto } from '../../../proxy/assets/models';
 import type { ItemDto } from '../../../proxy/inventory/models';
 import type { BlanketOrderDto } from '../../../proxy/sales/models';
@@ -52,6 +55,7 @@ export class InvoiceItemGridComponent {
     if (this._companyId !== val) {
       this._companyId = val;
       this.refreshPartyBlanketOrders();
+      this.loadDeferredAccounts();
     }
   }
 
@@ -114,6 +118,16 @@ export class InvoiceItemGridComponent {
   @Input() showAssetPicker: boolean = false;
   /** A return takes back the assets of the original invoice, so they are shown but cannot be changed. */
   @Input() assetReadOnly: boolean = false;
+  private _showDeferredAccounting: boolean = false;
+  /** Exposes per-line Deferred Revenue (Selling) or Deferred Expense (Buying) schedule fields. */
+  @Input()
+  get showDeferredAccounting(): boolean { return this._showDeferredAccounting; }
+  set showDeferredAccounting(val: boolean) {
+    if (this._showDeferredAccounting !== val) {
+      this._showDeferredAccounting = val;
+      this.loadDeferredAccounts();
+    }
+  }
   @Output() rowChanged = new EventEmitter<void>();
 
   classificationCodes = LHDN_CLASSIFICATION_CODES;
@@ -124,7 +138,11 @@ export class InvoiceItemGridComponent {
   private pricingRuleService = inject(PricingRuleService);
   private blanketOrderService = inject(BlanketOrderService, { optional: true });
   private assetService = inject(AssetService, { optional: true });
+  private accountService = inject(AccountService, { optional: true });
   private toaster = inject(ToasterService, { optional: true });
+
+  /** Deferred revenue (Liability) or deferred expense (Asset) ledger accounts for the active company. */
+  deferredAccounts = signal<AccountDto[]>([]);
 
   /** Per-item stock availability: { [itemId]: { actualQty, projectedQty } } */
   stockInfo = signal<Record<string, { actualQty: number; projectedQty: number }>>({});
@@ -158,7 +176,35 @@ export class InvoiceItemGridComponent {
       ...(this.showAssetPicker
         ? { isFixedAsset: [false], assetId: [null as string | null], assetDisplayName: [''] }
         : {}),
+      ...(this.showDeferredAccounting
+        ? { enableDeferred: [false], deferredAccountId: [''], serviceStartDate: [''], serviceEndDate: [''] }
+        : {}),
     }));
+  }
+
+  onDeferredToggle(row: FormGroup): void {
+    if (!row.get('enableDeferred')?.value) {
+      row.patchValue({ deferredAccountId: '', serviceStartDate: '', serviceEndDate: '' });
+    }
+  }
+
+  private loadDeferredAccounts(): void {
+    if (!this._showDeferredAccounting || !this._companyId || !this.accountService) {
+      return;
+    }
+    const expectedType = this.transactionType === 'Buying' ? AccountType.Asset : AccountType.Liability;
+    this.accountService.getList({
+      companyId: this._companyId,
+      isGroup: false,
+      skipCount: 0,
+      maxResultCount: 500,
+    }).subscribe({
+      next: res => {
+        const items = (res.items ?? []).filter(a => !a.isGroup && a.accountType === expectedType);
+        this.deferredAccounts.set(items);
+      },
+      error: () => this.deferredAccounts.set([]),
+    });
   }
 
   /** Rows mapped from another document carry only the item id; its type is known once the picker has loaded it. */

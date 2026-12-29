@@ -434,6 +434,10 @@ export class SalesInvoiceFormComponent implements OnInit {
       isFixedAsset: [item?.isFixedAsset ?? false],
       assetId: [item?.assetId ?? null],
       assetDisplayName: [item?.assetDisplayName ?? ''],
+      enableDeferred: [!!item?.enableDeferredRevenue],
+      deferredAccountId: [item?.deferredRevenueAccountId ?? ''],
+      serviceStartDate: [item?.serviceStartDate ? String(item.serviceStartDate).slice(0, 10) : ''],
+      serviceEndDate: [item?.serviceEndDate ? String(item.serviceEndDate).slice(0, 10) : ''],
     }));
   }
 
@@ -1006,6 +1010,10 @@ export class SalesInvoiceFormComponent implements OnInit {
         classificationCode: item.classificationCode || undefined,
         isFixedAsset: !!item.isFixedAsset,
         assetId: item.assetId || undefined,
+        enableDeferredRevenue: !!item.enableDeferred,
+        deferredRevenueAccountId: item.enableDeferred && item.deferredAccountId ? item.deferredAccountId : undefined,
+        serviceStartDate: item.enableDeferred && item.serviceStartDate ? item.serviceStartDate : undefined,
+        serviceEndDate: item.enableDeferred && item.serviceEndDate ? item.serviceEndDate : undefined,
       })),
       salesTeam: salesTeamRows.length > 0
         ? salesTeamRows.map((r): SalesTeamAllocationInputDto => ({

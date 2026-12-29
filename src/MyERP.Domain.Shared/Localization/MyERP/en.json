@@ -8345,6 +8345,9 @@
     "EmailStatementsHint": "Emails the customer a statement of accounts with a PDF. A statement with no balance and no entries is not sent.",
     "EveryTwoWeeks": "Every two weeks",
     "FirstStatementDate": "First Statement Date",
-    "LastStatementSent": "Last statement sent"
+    "LastStatementSent": "Last statement sent",
+    "DeferredExpense": "Deferred Expense",
+    "DeferredRevenueAccount": "Deferred Revenue Account",
+    "DeferredExpenseAccount": "Deferred Expense Account"
   }
 }

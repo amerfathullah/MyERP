@@ -218,7 +218,7 @@
         }
       </div>
       <div class="card-body">
-        <app-invoice-item-grid [items]="items" transactionType="Buying" [warehouseId]="form.get('warehouseId')?.value || ''" [companyId]="form.get('companyId')?.value || ''" [supplierId]="form.get('supplierId')?.value || ''" [priceListId]="form.get('priceListId')?.value || ''" [transactionDate]="form.get('issueDate')?.value || null" [currencyCode]="form.get('currencyCode')?.value || ''" [showClassificationCode]="true" [isReturn]="!!form.get('isReturn')?.value" (rowChanged)="recalculate()" />
+        <app-invoice-item-grid [items]="items" transactionType="Buying" [warehouseId]="form.get('warehouseId')?.value || ''" [companyId]="form.get('companyId')?.value || ''" [supplierId]="form.get('supplierId')?.value || ''" [priceListId]="form.get('priceListId')?.value || ''" [transactionDate]="form.get('issueDate')?.value || null" [currencyCode]="form.get('currencyCode')?.value || ''" [showClassificationCode]="true" [showDeferredAccounting]="!form.get('isReturn')?.value" [isReturn]="!!form.get('isReturn')?.value" (rowChanged)="recalculate()" />
       </div>
     </div>
 

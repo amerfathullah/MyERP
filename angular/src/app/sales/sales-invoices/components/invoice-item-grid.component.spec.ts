@@ -8,6 +8,8 @@ import { ItemDetailsService } from '../../../proxy/inventory/item-details.servic
 import { PricingRuleService } from '../../../proxy/sales/pricing-rule.service';
 import { BlanketOrderService } from '../../../proxy/sales/blanket-order.service';
 import { AssetService } from '../../../proxy/assets/asset.service';
+import { AccountService } from '../../../proxy/accounting/account.service';
+import { AccountType } from '../../../proxy/accounting/account-type.enum';
 import { ItemType } from '../../../proxy/inventory/item-type.enum';
 
 /**
@@ -388,6 +390,55 @@ describe('InvoiceItemGrid logic', () => {
       comp.onItemSelected(0, machine);
       expect(row.get('assetId')).toBeNull();
       expect(row.get('isFixedAsset')).toBeNull();
+    });
+  });
+
+  describe('deferred revenue & expense', () => {
+    it('loads Liability accounts for Selling, Asset accounts for Buying, and clears stale fields on toggle off', () => {
+      const fb = new FormBuilder();
+      const accounts = [
+        { id: 'acc-liab', accountCode: '2150', accountName: 'Deferred Revenue', accountType: AccountType.Liability, isGroup: false },
+        { id: 'acc-asset', accountCode: '1150', accountName: 'Prepaid Expense', accountType: AccountType.Asset, isGroup: false },
+        { id: 'acc-grp', accountCode: '2000', accountName: 'Liabilities', accountType: AccountType.Liability, isGroup: true },
+      ];
+      const accountService = { getList: vi.fn().mockReturnValue(of({ items: accounts, totalCount: 3 })) };
+      const injector = Injector.create({
+        providers: [
+          { provide: FormBuilder, useValue: fb },
+          { provide: TaxCalculationService, useValue: new TaxCalculationService() },
+          { provide: ItemDetailsService, useValue: { getItemDetails: vi.fn().mockReturnValue(of({ rate: 0 })) } },
+          { provide: PricingRuleService, useValue: { apply: vi.fn().mockReturnValue(of([])) } },
+          { provide: AccountService, useValue: accountService },
+        ],
+      });
+
+      const sellingGrid = runInInjectionContext(injector, () => new InvoiceItemGridComponent());
+      sellingGrid.items = fb.array([]);
+      sellingGrid.transactionType = 'Selling';
+      sellingGrid.companyId = 'comp-1';
+      sellingGrid.showDeferredAccounting = true;
+      sellingGrid.addRow();
+
+      expect(sellingGrid.deferredAccounts().map(a => a.id)).toEqual(['acc-liab']);
+      const row = sellingGrid.items.at(0) as any;
+      row.patchValue({
+        enableDeferred: true,
+        deferredAccountId: 'acc-liab',
+        serviceStartDate: '2026-01-01',
+        serviceEndDate: '2026-12-31',
+      });
+      row.patchValue({ enableDeferred: false });
+      sellingGrid.onDeferredToggle(row);
+      expect(row.get('deferredAccountId').value).toBe('');
+      expect(row.get('serviceStartDate').value).toBe('');
+      expect(row.get('serviceEndDate').value).toBe('');
+
+      const buyingGrid = runInInjectionContext(injector, () => new InvoiceItemGridComponent());
+      buyingGrid.items = fb.array([]);
+      buyingGrid.transactionType = 'Buying';
+      buyingGrid.showDeferredAccounting = true;
+      buyingGrid.companyId = 'comp-1';
+      expect(buyingGrid.deferredAccounts().map(a => a.id)).toEqual(['acc-asset']);
     });
   });
 });

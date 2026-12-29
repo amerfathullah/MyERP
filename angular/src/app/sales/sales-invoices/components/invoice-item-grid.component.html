@@ -82,6 +82,36 @@
                 </select>
               </div>
             }
+            @if (showDeferredAccounting && row.get('enableDeferred')) {
+              <div class="mt-1">
+                <label class="form-check form-check-inline small mb-0">
+                  <input type="checkbox" class="form-check-input" formControlName="enableDeferred" (change)="onDeferredToggle(row)" />
+                  <span class="form-check-label">
+                    {{ (transactionType === 'Buying' ? '::DeferredExpense' : '::DeferredRevenue') | abpLocalization }}
+                  </span>
+                </label>
+                @if (row.get('enableDeferred')?.value) {
+                  <div class="row g-1 mt-1">
+                    <div class="col-12">
+                      <select class="form-select form-select-sm" formControlName="deferredAccountId">
+                        <option value="">— {{ (transactionType === 'Buying' ? '::DeferredExpenseAccount' : '::DeferredRevenueAccount') | abpLocalization }} —</option>
+                        @for (acc of deferredAccounts(); track acc.id) {
+                          <option [value]="acc.id">{{ acc.accountCode }} - {{ acc.accountName }}</option>
+                        }
+                      </select>
+                    </div>
+                    <div class="col-6">
+                      <input type="date" class="form-control form-control-sm" formControlName="serviceStartDate"
+                        [title]="'::ServiceStartDate' | abpLocalization" />
+                    </div>
+                    <div class="col-6">
+                      <input type="date" class="form-control form-control-sm" formControlName="serviceEndDate"
+                        [title]="'::ServiceEndDate' | abpLocalization" />
+                    </div>
+                  </div>
+                }
+              </div>
+            }
           </td>
           <td><input type="number" class="form-control form-control-sm" formControlName="qty" (change)="recalculateRow($index)" [min]="isReturn ? null : 0.01" step="1" /></td>
           <td><input type="number" class="form-control form-control-sm" formControlName="rate" (change)="recalculateRow($index)" min="0" step="0.01" /></td>

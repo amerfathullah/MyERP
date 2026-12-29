@@ -343,6 +343,10 @@ export class PurchaseInvoiceFormComponent implements OnInit {
       purchaseOrderItemId: [item?.purchaseOrderItemId ?? null],
       purchaseReceiptItemId: [item?.purchaseReceiptItemId ?? null],
       classificationCode: [item?.classificationCode ?? ''],
+      enableDeferred: [!!item?.enableDeferredExpense],
+      deferredAccountId: [item?.deferredExpenseAccountId ?? ''],
+      serviceStartDate: [item?.serviceStartDate ? String(item.serviceStartDate).slice(0, 10) : ''],
+      serviceEndDate: [item?.serviceEndDate ? String(item.serviceEndDate).slice(0, 10) : ''],
     }));
   }
 
@@ -611,6 +615,10 @@ export class PurchaseInvoiceFormComponent implements OnInit {
         purchaseOrderItemId: item.purchaseOrderItemId || undefined,
         purchaseReceiptItemId: item.purchaseReceiptItemId || undefined,
         classificationCode: item.classificationCode || undefined,
+        enableDeferredExpense: !!item.enableDeferred,
+        deferredExpenseAccountId: item.enableDeferred && item.deferredAccountId ? item.deferredAccountId : undefined,
+        serviceStartDate: item.enableDeferred && item.serviceStartDate ? item.serviceStartDate : undefined,
+        serviceEndDate: item.enableDeferred && item.serviceEndDate ? item.serviceEndDate : undefined,
       })),
     };
     if (this.isEditMode) {
