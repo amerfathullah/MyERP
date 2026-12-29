@@ -6,6 +6,8 @@ using MyERP.Projects.Entities;
 using Volo.Abp.BackgroundJobs;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.Domain.Repositories;
+using Volo.Abp.MultiTenancy;
+using Volo.Abp.Uow;
 
 namespace MyERP.Projects.BackgroundJobs;
 
@@ -26,6 +28,7 @@ public class ProjectStatusCollectionJob : AsyncBackgroundJob<ProjectStatusCollec
         _logger = logger;
     }
 
+    [UnitOfWork]
     public override async Task ExecuteAsync(ProjectStatusCollectionJobArgs args)
     {
         var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
@@ -35,7 +38,9 @@ public class ProjectStatusCollectionJob : AsyncBackgroundJob<ProjectStatusCollec
         var query = await _projectRepository.WithDetailsAsync(p => p.Tasks);
         var activeProjects = query
             .Where(p => p.CompanyId == args.CompanyId &&
-                        p.Status == ProjectStatus.Open)
+                        p.Status == ProjectStatus.Open &&
+                        // Recalculating would reset a manual figure to zero when the project has no tasks
+                        p.PercentCompleteMethod != PercentCompleteMethod.Manual)
             .ToList();
 
         var updatedCount = 0;
@@ -58,7 +63,7 @@ public class ProjectStatusCollectionJob : AsyncBackgroundJob<ProjectStatusCollec
     }
 }
 
-public class ProjectStatusCollectionJobArgs
+public class ProjectStatusCollectionJobArgs : IMultiTenant
 {
     public Guid CompanyId { get; set; }
     public Guid? TenantId { get; set; }

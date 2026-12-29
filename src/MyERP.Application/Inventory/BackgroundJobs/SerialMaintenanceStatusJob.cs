@@ -6,6 +6,8 @@ using MyERP.Inventory.Entities;
 using Volo.Abp.BackgroundJobs;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.Domain.Repositories;
+using Volo.Abp.MultiTenancy;
+using Volo.Abp.Uow;
 
 namespace MyERP.Inventory.BackgroundJobs;
 
@@ -26,6 +28,7 @@ public class SerialMaintenanceStatusJob : AsyncBackgroundJob<SerialMaintenanceSt
         _logger = logger;
     }
 
+    [UnitOfWork]
     public override async Task ExecuteAsync(SerialMaintenanceStatusJobArgs args)
     {
         var asOfDate = (args.AsOfDate ?? DateTime.UtcNow).Date;
@@ -55,7 +58,7 @@ public class SerialMaintenanceStatusJob : AsyncBackgroundJob<SerialMaintenanceSt
     }
 }
 
-public class SerialMaintenanceStatusJobArgs
+public class SerialMaintenanceStatusJobArgs : IMultiTenant
 {
     public Guid CompanyId { get; set; }
     public Guid? TenantId { get; set; }

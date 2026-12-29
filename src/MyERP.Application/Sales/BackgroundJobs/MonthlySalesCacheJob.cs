@@ -9,6 +9,8 @@ using Volo.Abp.BackgroundJobs;
 using Volo.Abp.Caching;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.Domain.Repositories;
+using Volo.Abp.MultiTenancy;
+using Volo.Abp.Uow;
 
 namespace MyERP.Sales.BackgroundJobs;
 
@@ -32,6 +34,7 @@ public class MonthlySalesCacheJob : AsyncBackgroundJob<MonthlySalesCacheJobArgs>
         _logger = logger;
     }
 
+    [UnitOfWork]
     public override async Task ExecuteAsync(MonthlySalesCacheJobArgs args)
     {
         var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
@@ -83,7 +86,7 @@ public class MonthlySalesCacheJob : AsyncBackgroundJob<MonthlySalesCacheJobArgs>
     }
 }
 
-public class MonthlySalesCacheJobArgs
+public class MonthlySalesCacheJobArgs : IMultiTenant
 {
     public Guid CompanyId { get; set; }
     public Guid? TenantId { get; set; }

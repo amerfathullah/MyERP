@@ -6,6 +6,8 @@ using MyERP.Accounting.Entities;
 using Volo.Abp.BackgroundJobs;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.Domain.Repositories;
+using Volo.Abp.MultiTenancy;
+using Volo.Abp.Uow;
 
 namespace MyERP.Accounting.BackgroundJobs;
 
@@ -30,6 +32,7 @@ public class BankTransactionAutoMatchJob : AsyncBackgroundJob<BankTransactionAut
         _logger = logger;
     }
 
+    [UnitOfWork]
     public override async Task ExecuteAsync(BankTransactionAutoMatchJobArgs args)
     {
         var asOfDate = (args.AsOfDate ?? DateTime.UtcNow).Date;
@@ -78,7 +81,7 @@ public class BankTransactionAutoMatchJob : AsyncBackgroundJob<BankTransactionAut
     }
 }
 
-public class BankTransactionAutoMatchJobArgs
+public class BankTransactionAutoMatchJobArgs : IMultiTenant
 {
     public Guid CompanyId { get; set; }
     public Guid? TenantId { get; set; }

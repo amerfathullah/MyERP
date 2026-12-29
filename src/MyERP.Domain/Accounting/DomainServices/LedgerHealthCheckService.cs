@@ -66,6 +66,7 @@ public class LedgerHealthCheckService : DomainService
         var jeQuery = await _journalEntryRepository.GetQueryableAsync();
         var postedJEs = jeQuery
             .Where(je => je.CompanyId == companyId && je.Status == Core.DocumentStatus.Posted)
+            .Select(je => new { je.Id, Lines = je.Lines.Select(l => new { l.IsDebit, l.Amount }).ToList() })
             .ToList();
 
         foreach (var je in postedJEs)

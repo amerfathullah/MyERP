@@ -20,6 +20,8 @@ using Volo.Abp.BackgroundWorkers;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Guids;
+using Volo.Abp.MultiTenancy;
+using Volo.Abp.Settings;
 using Volo.Abp.Threading;
 using Xunit;
 
@@ -197,6 +199,11 @@ public class UpstreamBatch224ParityTests
             .Returns(NullLogger<NightlyProcessingWorker>.Instance);
         sp.GetService(typeof(IBackgroundJobManager)).Returns(jobManager);
         sp.GetService(typeof(IRepository<Company, Guid>)).Returns(companyRepo);
+        sp.GetService(typeof(ICurrentTenant)).Returns(Substitute.For<ICurrentTenant>());
+        sp.GetService(typeof(ITenantStore)).Returns(Substitute.For<ITenantStore>());
+        var settings = Substitute.For<ISettingProvider>();
+        settings.GetOrNullAsync(Arg.Any<string>()).Returns("true");
+        sp.GetService(typeof(ISettingProvider)).Returns(settings);
 
         var worker = new TestableNightlyProcessingWorker();
         await worker.InvokeDoWorkAsync(new PeriodicBackgroundWorkerContext(sp));

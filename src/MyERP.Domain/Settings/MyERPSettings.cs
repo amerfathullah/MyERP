@@ -189,5 +189,85 @@ public static class MyERPSettings
         public const string CertificatePassword = G + ".CertificatePassword";
         public const string DocumentVersion = G + ".DocumentVersion";
     }
-}
 
+    // ═══════════════════════════════════════════════════
+    // Nightly jobs: one switch each, named Prefix + job
+    // ═══════════════════════════════════════════════════
+    public static class NightlyJobs
+    {
+        public const string Prefix = MyERPSettings.Prefix + ".NightlyJobs.";
+
+        public static readonly string[] OnByDefault =
+        [
+            "RecurringInvoice",
+            "RecurringJournalEntry",
+            "RecurringSalesOrder",
+            "RecurringPurchaseOrder",
+            "LedgerHealthCheck",
+            "ExchangeRateAutoFetch",
+            "ExchangeRateRevaluation",
+            "FiscalYearAutoCreation",
+            "SerialMaintenanceStatus",
+            "BankTransactionAutoMatch",
+            "MonthlySalesCache",
+            "ProjectStatusCollection",
+            "LhdnConsolidationReminder",
+            "LhdnPendingStatusSync",
+            "WorkOrderOperationSync",
+            "EmployeeLoanDeduction",
+        ];
+
+        /// <summary>
+        /// Off until each has been fixed and its first run checked: most of them throw because ExecuteAsync has no
+        /// unit of work, and once that is fixed they would email, post or change old records all in one night.
+        /// </summary>
+        public static readonly string[] OffByDefault =
+        [
+            "AutoReorder",
+            "DepreciationScheduler",
+            "SubscriptionBilling",
+            "AutoDunning",
+            "DeferredRevenue",
+            "QuotationExpiry",
+            "InvoiceStatusUpdate",
+            "PaymentReminder",
+            "BomCostAutoUpdate",
+            "WorkOrderOverdueNotification",
+            "PurchaseOrderOverdueAlert",
+            "BatchExpiryAlert",
+            "SafetyStockAlert",
+            "UpcomingPaymentDueAlert",
+            "OpportunityAutoClose",
+            "AppointmentExpiry",
+            "ContractStatusUpdate",
+            "IssueAutoClose",
+            "SupplierQuotationExpiry",
+            "TaskOverdue",
+            "QualityReview",
+            "CrmEventReopen",
+            "ProjectStatusEmail",
+            "UnbilledOrdersNotification",
+            "LeaveAutoAllocation",
+            "LeadFollowup",
+            "ExpenseClaimPaymentStatus",
+            "ShiftAssignmentExpiry",
+            "PromotionalExpiry",
+            "StockReservationAutoCancel",
+            "DunningStatusSync",
+            "StockValuationCorrection",
+            "StockClosing",
+            "QualityInspectionReminder",
+            "DeliveryTripNotification",
+            "SupportSlaBreach",
+            "PaymentOrderNotification",
+            "PayrollStatutoryRemittanceReminder",
+            "CustomerCreditLimitSync",
+            "BlanketOrderExpiry",
+            "TimesheetBillingStatus",
+            "AssetMaintenanceAutoLog",
+            "ContractExpiry",
+            "MaintenanceScheduleReminder",
+            "SupplierScorecardEvaluation",
+        ];
+    }
+}

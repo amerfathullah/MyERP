@@ -141,5 +141,11 @@ public class MyERPSettingDefinitionProvider : SettingDefinitionProvider
             new SettingDefinition(MyERPSettings.EInvoice.CertificatePassword, "", isEncrypted: true),
             new SettingDefinition(MyERPSettings.EInvoice.DocumentVersion, "")
         );
+
+        // ═══════════ Nightly job switches ═══════════
+        foreach (var job in MyERPSettings.NightlyJobs.OnByDefault)
+            context.Add(new SettingDefinition(MyERPSettings.NightlyJobs.Prefix + job, "true"));
+        foreach (var job in MyERPSettings.NightlyJobs.OffByDefault)
+            context.Add(new SettingDefinition(MyERPSettings.NightlyJobs.Prefix + job, "false"));
     }
 }

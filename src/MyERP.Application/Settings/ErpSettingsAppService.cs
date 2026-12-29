@@ -106,7 +106,10 @@ public class ErpSettingsAppService : ApplicationService, IErpSettingsAppService
 
         var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
         var prevValue = await _settingProvider.GetOrNullAsync(name);
-        await _settingManager.SetGlobalAsync(name, value);
+        if (name.StartsWith(MyERPSettings.NightlyJobs.Prefix, StringComparison.Ordinal))
+            await _settingManager.SetForTenantOrGlobalAsync(CurrentTenant.Id, name, value); // One tenant must not switch jobs for all
+        else
+            await _settingManager.SetGlobalAsync(name, value);
         await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
             GuidGenerator.Create(), "Setting", Guid.Empty,
             "Updated", Guid.Empty,

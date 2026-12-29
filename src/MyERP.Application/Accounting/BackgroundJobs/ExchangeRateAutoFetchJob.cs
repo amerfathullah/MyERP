@@ -2,8 +2,12 @@ using System;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using MyERP.Accounting.DomainServices;
+using MyERP.Accounting.Entities;
 using Volo.Abp.BackgroundJobs;
 using Volo.Abp.DependencyInjection;
+using Volo.Abp.Domain.Repositories;
+using Volo.Abp.MultiTenancy;
+using Volo.Abp.Uow;
 
 namespace MyERP.Accounting.BackgroundJobs;
 
@@ -28,20 +32,30 @@ public class ExchangeRateAutoFetchJob : AsyncBackgroundJob<ExchangeRateAutoFetch
 {
     private readonly CurrencyExchangeService _exchangeService;
     private readonly ILogger<ExchangeRateAutoFetchJob> _logger;
+    private readonly IRepository<CurrencyExchangeSettings, Guid>? _settingsRepository;
 
     public ExchangeRateAutoFetchJob(
         CurrencyExchangeService exchangeService,
-        ILogger<ExchangeRateAutoFetchJob> logger)
+        ILogger<ExchangeRateAutoFetchJob> logger,
+        IRepository<CurrencyExchangeSettings, Guid>? settingsRepository = null)
     {
         _exchangeService = exchangeService;
         _logger = logger;
+        _settingsRepository = settingsRepository;
     }
 
+    [UnitOfWork(isTransactional: false)] // No transaction held open while calling the rate API
     public override async Task ExecuteAsync(ExchangeRateAutoFetchJobArgs args)
     {
         _logger.LogInformation(
             "ExchangeRateAutoFetchJob: Fetching stale exchange rates for company {CompanyId}, maxStaleDays={MaxStaleDays}",
             args.CompanyId, args.MaxStaleDays);
+
+        if (_settingsRepository != null && await _settingsRepository.AnyAsync(s => s.Disabled))
+        {
+            _logger.LogInformation("ExchangeRateAutoFetchJob: The exchange rate service is disabled in Currency Exchange Settings.");
+            return;
+        }
 
         var asOfDate = (args.AsOfDate ?? DateTime.UtcNow).Date;
         var stalePairs = await _exchangeService.GetStalePairsAsync(args.MaxStaleDays, asOfDate);
@@ -86,7 +100,7 @@ public class ExchangeRateAutoFetchJob : AsyncBackgroundJob<ExchangeRateAutoFetch
     }
 }
 
-public class ExchangeRateAutoFetchJobArgs
+public class ExchangeRateAutoFetchJobArgs : IMultiTenant
 {
     public Guid CompanyId { get; set; }
     public Guid? TenantId { get; set; }

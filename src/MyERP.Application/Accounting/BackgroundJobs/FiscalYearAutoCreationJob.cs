@@ -8,6 +8,8 @@ using Volo.Abp.BackgroundJobs;
 using Volo.Abp.DependencyInjection;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Guids;
+using Volo.Abp.MultiTenancy;
+using Volo.Abp.Uow;
 
 namespace MyERP.Accounting.BackgroundJobs;
 
@@ -31,6 +33,7 @@ public class FiscalYearAutoCreationJob : AsyncBackgroundJob<FiscalYearAutoCreati
         _logger = logger;
     }
 
+    [UnitOfWork]
     public override async Task ExecuteAsync(FiscalYearAutoCreationJobArgs args)
     {
         var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
@@ -97,7 +100,7 @@ public class FiscalYearAutoCreationJob : AsyncBackgroundJob<FiscalYearAutoCreati
     }
 }
 
-public class FiscalYearAutoCreationJobArgs
+public class FiscalYearAutoCreationJobArgs : IMultiTenant
 {
     public Guid CompanyId { get; set; }
     public Guid? TenantId { get; set; }
