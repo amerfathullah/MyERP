@@ -264,6 +264,8 @@ public class PurchaseInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAc
     Guid? IAccountableDocument.SupplierId => SupplierId;
     DateTime IAccountableDocument.PostingDate => IssueDate;
     decimal IAccountableDocument.PurchaseExpenseTotal => _items.Sum(i => i.GetPurchaseExpenseGlAmount(ExchangeRate));
+    string? IAccountableDocument.AgainstVoucherType => IsReturn && ReturnAgainstId.HasValue ? "PurchaseInvoice" : null;
+    Guid? IAccountableDocument.AgainstVoucherId => IsReturn ? ReturnAgainstId : null;
 
     protected PurchaseInvoice() { }
 

@@ -325,6 +325,8 @@ public class SalesInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
     Guid? IAccountableDocument.SupplierId => null;
     DateTime IAccountableDocument.PostingDate => IssueDate;
     Guid? IAccountableDocument.CostCenterId => CostCenterId;
+    string? IAccountableDocument.AgainstVoucherType => IsReturn && ReturnAgainstId.HasValue ? "SalesInvoice" : null;
+    Guid? IAccountableDocument.AgainstVoucherId => IsReturn ? ReturnAgainstId : null;
 
     protected SalesInvoice() { }
 

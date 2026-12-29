@@ -177,8 +177,8 @@ public class DocumentPostingOrchestrator : DomainService
                 partyId: invoice.CustomerId.Value,
                 voucherType: "SalesInvoice",
                 voucherId: invoice.Id,
-                againstVoucherType: "SalesInvoice",
-                againstVoucherId: invoice.Id,
+                againstVoucherType: invoice.AgainstVoucherType ?? "SalesInvoice",
+                againstVoucherId: invoice.AgainstVoucherId ?? invoice.Id,
                 amount: baseAmount,
                 amountInAccountCurrency: invoice.GrandTotal,
                 accountCurrency: accountCurrency,
@@ -247,8 +247,8 @@ public class DocumentPostingOrchestrator : DomainService
                 partyId: invoice.SupplierId.Value,
                 voucherType: "PurchaseInvoice",
                 voucherId: invoice.Id,
-                againstVoucherType: "PurchaseInvoice",
-                againstVoucherId: invoice.Id,
+                againstVoucherType: invoice.AgainstVoucherType ?? "PurchaseInvoice",
+                againstVoucherId: invoice.AgainstVoucherId ?? invoice.Id,
                 amount: baseAmount, // CR = negative in PLE
                 amountInAccountCurrency: -invoice.GrandTotal,
                 accountCurrency: accountCurrency,
@@ -384,10 +384,12 @@ public class DocumentPostingOrchestrator : DomainService
         await _journalRepository.InsertAsync(journal);
 
         // Create PLE entries for each allocation — reduces outstanding on the target invoice
+        var partySign = partyType == "Customer" ? -1m : 1m; // Receive = CR customer, Pay = DR supplier
+        var totalAllocated = 0m;
         foreach (var alloc in allocations)
         {
-            var sign = partyType == "Customer" ? -1m : 1m; // Receive = CR customer, Pay = DR supplier
-            var amountInAccCurrency = sign * alloc.AllocatedAmount;
+            totalAllocated += alloc.AllocatedAmount;
+            var amountInAccCurrency = partySign * alloc.AllocatedAmount;
             var baseAmount = Math.Round(amountInAccCurrency * exchangeRate, 2);
 
             await _pleService.CreateEntryAsync(
@@ -400,6 +402,30 @@ public class DocumentPostingOrchestrator : DomainService
                 voucherId: payment.Id,
                 againstVoucherType: alloc.VoucherType,
                 againstVoucherId: alloc.VoucherId,
+                amount: baseAmount,
+                amountInAccountCurrency: amountInAccCurrency,
+                accountCurrency: accountCurrency);
+        }
+
+        // Unallocated / advance portion posts a self-referencing PLE (AgainstVoucher = self)
+        // matching AddPartyLeg's unallocated GL line and PaymentLedgerRepostService so
+        // PaymentReconciliationEngine.GetUnreconciledPaymentsAsync sees unallocated advances.
+        var unallocatedAmount = amountInTransactionCurrency - totalAllocated;
+        if (!string.IsNullOrWhiteSpace(partyType) && partyId != Guid.Empty && unallocatedAmount > 0.005m)
+        {
+            var amountInAccCurrency = partySign * unallocatedAmount;
+            var baseAmount = Math.Round(amountInAccCurrency * exchangeRate, 2);
+
+            await _pleService.CreateEntryAsync(
+                companyId: payment.CompanyId,
+                postingDate: payment.PostingDate,
+                accountId: partyAccountId,
+                partyType: partyType,
+                partyId: partyId,
+                voucherType: "PaymentEntry",
+                voucherId: payment.Id,
+                againstVoucherType: "PaymentEntry",
+                againstVoucherId: payment.Id,
                 amount: baseAmount,
                 amountInAccountCurrency: amountInAccCurrency,
                 accountCurrency: accountCurrency);

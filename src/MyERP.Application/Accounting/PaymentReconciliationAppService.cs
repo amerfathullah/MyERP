@@ -259,6 +259,7 @@ public class PaymentReconciliationAppService : ApplicationService, IPaymentRecon
             }
 
             await UpdateInvoiceAmountPaidAsync(input.InvoiceVoucherType, input.InvoiceVoucherId, -amountInInvoiceCurrency);
+            await ReversePaymentScheduleAllocationAsync(input.InvoiceVoucherType, input.InvoiceVoucherId, amountInInvoiceCurrency);
 
             if (input.PaymentVoucherType == "PaymentEntry")
             {
@@ -557,5 +558,32 @@ public class PaymentReconciliationAppService : ApplicationService, IPaymentRecon
         }
 
         return result;
+    }
+
+    private async Task ReversePaymentScheduleAllocationAsync(string invoiceType, Guid invoiceId, decimal amount)
+    {
+        if (amount <= 0) return;
+
+        var scheduleRepo = LazyServiceProvider?.LazyGetService<IRepository<PaymentScheduleEntry, Guid>>();
+        if (scheduleRepo == null) return;
+
+        var scheduleQuery = await scheduleRepo.GetQueryableAsync();
+        if (scheduleQuery == null) return;
+
+        var entries = scheduleQuery
+            .Where(s => s.ParentType == invoiceType && s.ParentId == invoiceId)
+            .OrderByDescending(s => s.DueDate)
+            .ToList();
+
+        var remaining = amount;
+        foreach (var entry in entries)
+        {
+            if (remaining <= 0) break;
+            var reversible = Math.Min(remaining, entry.PaidAmount);
+            if (reversible <= 0) continue;
+            entry.PaidAmount -= reversible;
+            remaining -= reversible;
+            await scheduleRepo.UpdateAsync(entry);
+        }
     }
 }

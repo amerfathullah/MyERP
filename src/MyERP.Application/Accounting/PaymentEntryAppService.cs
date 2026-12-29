@@ -543,24 +543,31 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
 
         pe.Post();
 
-        // --- Advance Account Auto-Switch (per ERPNext gotcha #205) ---
-        // When company has BookAdvancePaymentsInSeparatePartyAccount enabled AND payment
-        // only references SO/PO (no invoices), the party account auto-switches to the
-        // advance liability/receivable account for proper advance tracking.
+        // --- Advance Account Auto-Switch (per ERPNext payment_entry.py: set_liability_account) ---
+        // When company has BookAdvancePaymentsInSeparatePartyAccount enabled AND a Customer/Supplier
+        // payment has no invoice references (order advance or unallocated advance), switch the PARTY
+        // leg (PaidFrom for Receive, PaidTo for Pay) — never the Bank leg — to the advance account.
         var advanceCompany = await LazyServiceProvider
             .LazyGetRequiredService<IRepository<MyERP.Core.Entities.Company, Guid>>()
             .GetAsync(pe.CompanyId);
-        if (advanceCompany.BookAdvancePaymentsInSeparatePartyAccount && pe.IsAdvance)
+        var hasInvoiceReference = pe.AgainstInvoiceId.HasValue
+            || (pe.References != null && pe.References.Any(r =>
+                r.ReferenceType == "SalesInvoice" || r.ReferenceType == "PurchaseInvoice"));
+        var isSeparateAdvancePayment = pe.PaymentType != PaymentType.InternalTransfer
+            && !string.IsNullOrWhiteSpace(pe.PartyType)
+            && pe.PartyId.HasValue
+            && !hasInvoiceReference;
+        if (advanceCompany.BookAdvancePaymentsInSeparatePartyAccount && isSeparateAdvancePayment)
         {
-            // For Receive (customer advance): switch paid_to → advance received account
+            // Receive: DR PaidTo (Bank) / CR PaidFrom (Party) -> switch party leg PaidFrom to Advance Received
             if (pe.PaymentType == PaymentType.Receive && advanceCompany.DefaultAdvanceReceivedAccountId.HasValue)
             {
-                pe.PaidToAccountId = advanceCompany.DefaultAdvanceReceivedAccountId.Value;
+                pe.PaidFromAccountId = advanceCompany.DefaultAdvanceReceivedAccountId.Value;
             }
-            // For Pay (supplier advance): switch paid_from → advance paid account
+            // Pay: DR PaidTo (Party) / CR PaidFrom (Bank) -> switch party leg PaidTo to Advance Paid
             else if (pe.PaymentType == PaymentType.Pay && advanceCompany.DefaultAdvancePaidAccountId.HasValue)
             {
-                pe.PaidFromAccountId = advanceCompany.DefaultAdvancePaidAccountId.Value;
+                pe.PaidToAccountId = advanceCompany.DefaultAdvancePaidAccountId.Value;
             }
         }
 
@@ -1155,7 +1162,25 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
         // Validate posting period is not frozen/closed (reversals can't post to locked periods)
         await _postingOrchestrator.ValidatePostingPeriodAsync(pe.CompanyId, pe.PostingDate, "PaymentEntry");
 
-        // Guard: prevent cancel if PE has been used in reconciliation (non-delinked PLE entries)
+        // Guard: allow cancelling PE's own direct invoice allocations (reversed below),
+        // but block if external Payment Reconciliation linked this PE to another voucher
+        // not tracked in pe.AgainstInvoiceId / pe.References (must unreconcile those first).
+        var ownAllocatedVouchers = new HashSet<(string VoucherType, Guid VoucherId)>();
+        if (pe.AgainstInvoiceId.HasValue && !string.IsNullOrWhiteSpace(pe.AgainstInvoiceType))
+        {
+            ownAllocatedVouchers.Add((pe.AgainstInvoiceType!, pe.AgainstInvoiceId.Value));
+        }
+        if (pe.References != null)
+        {
+            foreach (var r in pe.References)
+            {
+                if (!string.IsNullOrWhiteSpace(r.ReferenceType))
+                {
+                    ownAllocatedVouchers.Add((r.ReferenceType, r.ReferenceId));
+                }
+            }
+        }
+
         var pleQuery = await _pleRepository.GetQueryableAsync();
         var activeReconciliationEntries = pleQuery
             .Where(p => p.VoucherType == "PaymentEntry"
@@ -1163,7 +1188,9 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                      && !p.Delinked
                      && !p.IsReversal
                      && p.AgainstVoucherType != "PaymentEntry") // Exclude self-referencing PLEs
-            .Count();
+            .Select(p => new { p.AgainstVoucherType, p.AgainstVoucherId })
+            .ToList()
+            .Count(p => !ownAllocatedVouchers.Contains((p.AgainstVoucherType, p.AgainstVoucherId)));
 
         if (activeReconciliationEntries > 0)
         {

@@ -58,6 +58,12 @@ public interface IAccountableDocument
     /// Per ERPNext: cost center is typically set from Company defaults or item-level settings.
     /// </summary>
     Guid? CostCenterId => null;
+
+    /// <summary>Target voucher type settled by this document (e.g. return invoice settling original invoice).</summary>
+    string? AgainstVoucherType => null;
+
+    /// <summary>Target voucher ID settled by this document (e.g. ReturnAgainstId on Credit/Debit Note).</summary>
+    Guid? AgainstVoucherId => null;
 }
 
 /// <summary>
@@ -302,6 +308,11 @@ public class AccountingRuleEngine : DomainService
                 {
                     journal.Lines[^1].PartyType = isCustomer ? "Customer" : "Supplier";
                     journal.Lines[^1].PartyId = partyId;
+                }
+                if (!string.IsNullOrEmpty(document.AgainstVoucherType) && document.AgainstVoucherId.HasValue)
+                {
+                    journal.Lines[^1].AgainstVoucherType = document.AgainstVoucherType;
+                    journal.Lines[^1].AgainstVoucherId = document.AgainstVoucherId;
                 }
             }
         }
