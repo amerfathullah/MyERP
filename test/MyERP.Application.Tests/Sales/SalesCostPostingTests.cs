@@ -361,6 +361,38 @@ public abstract class SalesCostPostingTests<TStartupModule> : MyERPApplicationTe
         (await BalanceAsync(f, f.Cogs)).ShouldBe(0m);
     }
 
+    [Fact]
+    public async Task Delivery_Rule_Set_To_Another_Account_Is_Followed()
+    {
+        var f = await SeedAsync();
+        await ReceiveAsync(f, 10m, 10m);
+        var chosen = await WithUnitOfWorkAsync(async () =>
+        {
+            var account = await GetRequiredService<IRepository<Account, Guid>>().InsertAsync(
+                new Account(Guid.NewGuid(), f.Company.Id, "1149", "Goods in Transit", AccountType.Asset), autoSave: true);
+            var rules = GetRequiredService<IRepository<AccountingRule, Guid>>();
+            var rule = await rules.GetAsync(r => r.CompanyId == f.Company.Id && r.DocumentType == "DeliveryNote" && !r.IsDebit);
+            rule.AccountSource = AccountSource.FixedAccount;
+            rule.FixedAccountId = account.Id;
+            await rules.UpdateAsync(rule, autoSave: true);
+            return account.Id;
+        });
+
+        var sale = await SellAsync(SalesCostDocument.DeliveryNote, f, 4m);
+
+        (await BalanceAsync(f, chosen)).ShouldBe(-40m);
+        (await BalanceAsync(f, f.Cogs)).ShouldBe(40m);
+        (await BalanceAsync(f, f.Stock)).ShouldBe(100m);
+
+        await RepostAsync(SalesCostDocument.DeliveryNote, f, sale);
+        (await BalanceAsync(f, chosen)).ShouldBe(-40m);
+
+        await CancelAsync(SalesCostDocument.DeliveryNote, sale);
+        (await BalanceAsync(f, chosen)).ShouldBe(0m);
+        (await BalanceAsync(f, f.Cogs)).ShouldBe(0m);
+        (await BalanceAsync(f, f.Stock)).ShouldBe(100m);
+    }
+
     [Theory]
     [InlineData(SalesCostDocument.DeliveryNote)]
     [InlineData(SalesCostDocument.SalesInvoice)]

@@ -151,8 +151,7 @@ public class GlRepostService : DomainService
                 // Checked first: failing after the reversal would leave the delivery without entries.
                 await _postingOrchestrator.ValidatePostingPeriodAsync(companyId, document.PostingDate, voucherType);
                 await _postingOrchestrator.ReverseGlForDocumentAsync(voucherType, voucherId);
-                return await _postingOrchestrator.PostCostOfSalesFromLedgerAsync(
-                    document, ((DeliveryNote)document).DeliveryNumber);
+                return await _postingOrchestrator.PostDeliveryNoteAsync((DeliveryNote)document);
 
             default: // PurchaseReceipt — company-default-account GL rebuild only,
                      // no PLE (it posts none). See class doc comment re: JournalEntry.

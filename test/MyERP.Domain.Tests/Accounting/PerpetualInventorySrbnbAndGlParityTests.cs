@@ -266,7 +266,22 @@ public class PerpetualInventorySrbnbAndGlParityTests
             new(Guid.NewGuid(), companyId, "DN - CR Stock", "DeliveryNote", false, AccountSource.WarehouseStock, AmountSource.StockCostTotal) { SortOrder = 2 },
         };
 
-        var (orchestrator, _, insertedJes) = CreateHarness(company, fy, rules, [], defaultStockAccountId: stockAcctId);
+        var costCenterId = Guid.NewGuid();
+        company.DefaultCostCenterId = costCenterId;
+        var dn = new DeliveryNote(Guid.NewGuid(), companyId, Guid.NewGuid(), Guid.NewGuid(), "DN-001", postingDate);
+        var shipped = new StockLedgerEntry(
+            Guid.NewGuid(), companyId, Guid.NewGuid(), dn.WarehouseId, postingDate, TimeSpan.Zero, -5m, 50m, 0m, 0m,
+            voucherType: "DeliveryNote", voucherId: dn.Id);
+
+        var (orchestrator, _, insertedJes) = CreateHarness(company, fy, rules, [], sles: [shipped], defaultStockAccountId: stockAcctId);
+
+        var dnJe = await orchestrator.PostDeliveryNoteAsync(dn);
+        dnJe.ShouldNotBeNull();
+        dnJe!.ReferenceNumber.ShouldBe("DN-001");
+        dnJe.Lines.ShouldAllBe(l => l.CostCenterId == costCenterId);
+        dnJe.Lines.Single(l => l.IsDebit).AccountId.ShouldBe(cogsId);
+        dnJe.Lines.Single(l => !l.IsDebit).AccountId.ShouldBe(stockAcctId);
+        dnJe.Lines.Single(l => l.IsDebit).Amount.ShouldBe(250m);
 
         var pr = new PurchaseReceipt(Guid.NewGuid(), companyId, Guid.NewGuid(), Guid.NewGuid(), "PR-001", postingDate);
         pr.AddItem(Guid.NewGuid(), "Widget", 5m, 100m, 0m);
@@ -282,8 +297,7 @@ public class PerpetualInventorySrbnbAndGlParityTests
         var periodicPr = await orchestrator.PostPurchaseReceiptAsync(pr, stockAcctId, customSrbnbId);
         periodicPr.ShouldBeNull();
 
-        var dn = new DeliveryNote(Guid.NewGuid(), companyId, Guid.NewGuid(), Guid.NewGuid(), "DN-001", postingDate) { StockCostTotal = 250m };
-        var periodicDn = await orchestrator.PostDeliveryNoteAsync(dn, stockAcctId);
+        var periodicDn = await orchestrator.PostDeliveryNoteAsync(dn);
         periodicDn.ShouldBeNull();
         insertedJes.Count.ShouldBe(countBefore);
     }

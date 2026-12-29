@@ -962,12 +962,8 @@ public class DeliveryNoteAppService : ApplicationService, IDeliveryNoteAppServic
                 // No reserved qty release on returns — stock wasn't reserved for a return
             }
 
-            // Negative on a return: the posting rules turn a negative amount around (DR Stock, CR COGS).
-            // A positive total would post the return as a second delivery and double the cost of sales.
-            dn.StockCostTotal = await GetCostOfSalesAsync(dn.Id);
-
-            // Reverse GL: per-warehouse SLE accounts (and gated on EnablePerpetualInventory)
-            await _postingOrchestrator.PostCostOfSalesFromLedgerAsync(dn, dn.DeliveryNumber);
+            // DR Stock, CR COGS: the ledger cost is negative on a return, which turns the rules around.
+            await _postingOrchestrator.PostDeliveryNoteAsync(dn);
 
             // Reduce linked SO DeliveredQty (return reverses prior delivery — with concurrency retry)
             if (dn.SalesOrderId.HasValue)
@@ -1252,9 +1248,6 @@ public class DeliveryNoteAppService : ApplicationService, IDeliveryNoteAppServic
                 }
             }
 
-            // Per ERPNext: GL entry uses actual consumed stock cost, NOT selling price
-            dn.StockCostTotal = await GetCostOfSalesAsync(dn.Id);
-
             // Consume Stock Reservation Entries (FIFO by creation date)
             // Per ERPNext: update_stock_reservation_entries on DN submit
             // Updates SRE.DeliveredQty for each item+warehouse
@@ -1271,8 +1264,8 @@ public class DeliveryNoteAppService : ApplicationService, IDeliveryNoteAppServic
                 }
             }
 
-            // GL posting (perpetual inventory): per-warehouse SLE accounts (and gated on EnablePerpetualInventory)
-            await _postingOrchestrator.PostCostOfSalesFromLedgerAsync(dn, dn.DeliveryNumber);
+            // DR COGS, CR the stock account of each warehouse, at what the ledger says the goods cost
+            await _postingOrchestrator.PostDeliveryNoteAsync(dn);
 
             // Update linked Sales Order fulfillment tracking (with concurrency retry)
             if (dn.SalesOrderId.HasValue)
@@ -1327,15 +1320,6 @@ public class DeliveryNoteAppService : ApplicationService, IDeliveryNoteAppServic
 
         var freshDn = await _repository.FindAsync(dn.Id) ?? dn;
         return ObjectMapper.Map<DeliveryNote, DeliveryNoteDto>(freshDn);
-    }
-
-    /// <summary>What the note took out of stock according to the ledger; negative for a return.</summary>
-    private async Task<decimal> GetCostOfSalesAsync(Guid deliveryNoteId)
-    {
-        var ledger = await LazyServiceProvider
-            .LazyGetRequiredService<IRepository<Inventory.Entities.StockLedgerEntry, Guid>>()
-            .GetListAsync(s => s.VoucherType == "DeliveryNote" && s.VoucherId == deliveryNoteId && !s.IsCancelled);
-        return -ledger.Sum(s => s.StockValueDifference);
     }
 
     private async Task RecalculateSettledReturnsAfterDnChangeAsync(DeliveryNote dn)
