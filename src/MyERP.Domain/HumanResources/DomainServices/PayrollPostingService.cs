@@ -189,6 +189,7 @@ public class PayrollPostingService : DomainService
         // accounts.
         if (loanLines.Any())
         {
+            var loanManager = LazyServiceProvider?.LazyGetService<LoanManager>() ?? new LoanManager(_loanRepository);
             foreach (var group in loanLines.GroupBy(l => l.LoanId!.Value))
             {
                 var loan = await _loanRepository.FindAsync(group.Key);
@@ -197,11 +198,40 @@ public class PayrollPostingService : DomainService
                     ?? throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DefaultAccountNotConfigured)
                         .WithData("accountType", "LoanAccount")
                         .WithData("company", company.Name);
-                je.AddLine(
-                    accountId: loanAccountId,
-                    amount: loanAmount,
-                    isDebit: false,
-                    description: $"Loan repayment via payroll - {payroll.PeriodLabel}");
+
+                // Per ERPNext payroll/loan GL: split interest-bearing EMI into CR Loan Receivable (principal)
+                // and CR Interest Income (interest) when InterestIncomeAccountId is configured so Loan Receivable
+                // never goes negative by the collected interest.
+                if (loan != null && loan.InterestIncomeAccountId.HasValue && loan.AnnualInterestRate > 0)
+                {
+                    var (principalPortion, interestPortion) = loanManager.SplitRepayment(loan, loanAmount);
+                    if (principalPortion > 0)
+                    {
+                        je.AddLine(
+                            accountId: loanAccountId,
+                            amount: principalPortion,
+                            isDebit: false,
+                            description: $"Loan principal repayment via payroll - {payroll.PeriodLabel}",
+                            partyId: loan.EmployeeId,
+                            partyType: "Employee");
+                    }
+                    if (interestPortion > 0)
+                    {
+                        je.AddLine(
+                            accountId: loan.InterestIncomeAccountId.Value,
+                            amount: interestPortion,
+                            isDebit: false,
+                            description: $"Loan interest income via payroll - {payroll.PeriodLabel}");
+                    }
+                }
+                else
+                {
+                    je.AddLine(
+                        accountId: loanAccountId,
+                        amount: loanAmount,
+                        isDebit: false,
+                        description: $"Loan repayment via payroll - {payroll.PeriodLabel}");
+                }
             }
         }
 

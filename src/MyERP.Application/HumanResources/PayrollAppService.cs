@@ -229,12 +229,14 @@ public class PayrollAppService : ApplicationService, IPayrollAppService
             await _salarySlipRepository.UpdateAsync(slip);
         }
 
-        // Record loan repayments for employees with EMI deductions
+        // Record loan repayments for employees with EMI deductions (load RepaymentSchedule so IsPaid updates persist)
         var loanRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.HumanResources.Entities.Loan, Guid>>();
         var loanManager = LazyServiceProvider.LazyGetRequiredService<LoanManager>();
+        var loanDetailsQuery = await loanRepo.WithDetailsAsync(l => l.RepaymentSchedule);
         foreach (var line in entry.Lines.Where(l => l.LoanId.HasValue && l.LoanDeduction > 0))
         {
-            var loan = await loanRepo.GetAsync(line.LoanId!.Value);
+            var loan = loanDetailsQuery.FirstOrDefault(l => l.Id == line.LoanId!.Value)
+                ?? await loanRepo.GetAsync(line.LoanId!.Value);
             var (principalPortion, interestPortion) = loanManager.SplitRepayment(loan, line.LoanDeduction);
 
             loan.RecordRepayment(principalPortion, interestPortion);
@@ -284,12 +286,14 @@ public class PayrollAppService : ApplicationService, IPayrollAppService
         // Enforce state transition BEFORE mutating loans, ledgers, or salary slips
         entry.Cancel();
 
-        // Reverse loan repayments using exact pre-repayment split (reopens FullyRepaid loans)
+        // Reverse loan repayments using exact pre-repayment split (reopens FullyRepaid loans & unmarks schedule installments)
         var loanRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.HumanResources.Entities.Loan, Guid>>();
         var loanManager = LazyServiceProvider.LazyGetRequiredService<LoanManager>();
+        var loanDetailsQuery = await loanRepo.WithDetailsAsync(l => l.RepaymentSchedule);
         foreach (var line in entry.Lines.Where(l => l.LoanId.HasValue && l.LoanDeduction > 0))
         {
-            var loan = await loanRepo.FindAsync(line.LoanId!.Value);
+            var loan = loanDetailsQuery.FirstOrDefault(l => l.Id == line.LoanId!.Value)
+                ?? await loanRepo.FindAsync(line.LoanId!.Value);
             if (loan != null)
             {
                 var (principalPortion, interestPortion) = loanManager.SplitReversal(loan, line.LoanDeduction);

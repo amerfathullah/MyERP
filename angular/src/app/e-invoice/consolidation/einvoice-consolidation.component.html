@@ -24,6 +24,10 @@
     <div class="card-body">
       <!-- TAB 1: Candidates -->
       @if (activeTab() === 'candidates') {
+        <div class="alert alert-light border small py-2 mb-3 d-flex align-items-center gap-2">
+          <i class="fa fa-circle-info text-primary"></i>
+          <span>{{ '::LhdnConsolidationSevenDayNotice' | abpLocalization }}</span>
+        </div>
         <div class="row g-3 mb-4 align-items-end">
           <div class="col-md-3">
             <label class="form-label small fw-semibold">{{ '::FromDate' | abpLocalization }}</label>
@@ -85,7 +89,9 @@
                     <td>
                       <input type="checkbox" [checked]="isSelected(inv.invoiceId!)" (change)="toggleSelectOne(inv.invoiceId!, $event)" />
                     </td>
-                    <td class="fw-semibold small">{{ inv.invoiceNumber }}</td>
+                    <td class="fw-semibold small">
+                      <a [routerLink]="['/sales/invoices', inv.invoiceId]" class="text-decoration-none">{{ inv.invoiceNumber }}</a>
+                    </td>
                     <td class="small">{{ inv.issueDate | date:'dd/MM/yyyy' }}</td>
                     <td class="small">{{ inv.customerName }}</td>
                     <td class="text-center small">{{ inv.itemCount || 1 }}</td>
@@ -126,7 +132,7 @@
                   <tr>
                     <td class="fw-semibold small">
                       <i class="fa fa-file-invoice me-1 text-primary"></i>
-                      {{ c.consolidatedInvoiceNumber }}
+                      <a [routerLink]="['/sales/invoices', c.consolidatedInvoiceId]" class="text-decoration-none">{{ c.consolidatedInvoiceNumber }}</a>
                     </td>
                     <td class="small">{{ c.consolidatedIssueDate | date:'dd/MM/yyyy HH:mm' }}</td>
                     <td class="text-center">
@@ -223,7 +229,9 @@
                 <tbody>
                   @for (orig of sel.originalInvoices; track orig.invoiceId) {
                     <tr>
-                      <td class="fw-semibold small">{{ orig.invoiceNumber }}</td>
+                      <td class="fw-semibold small">
+                        <a [routerLink]="['/sales/invoices', orig.invoiceId]" (click)="closeOriginalInvoicesModal()" class="text-decoration-none">{{ orig.invoiceNumber }}</a>
+                      </td>
                       <td class="small">{{ orig.issueDate | date:'dd/MM/yyyy' }}</td>
                       <td class="small">{{ orig.customerName }}</td>
                       <td class="text-end small fw-semibold">{{ orig.grandTotal | number:'1.2-2' }}</td>

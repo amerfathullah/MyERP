@@ -10,6 +10,8 @@ using MyERP.Manufacturing.Entities;
 using MyERP.Assets.Entities;
 using MyERP.Maintenance.Entities;
 using MyERP.Projects.Entities;
+using MyERP.HumanResources.Entities;
+using MyERP.EInvoice.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Volo.Abp;
 using Volo.Abp.Application.Services;
@@ -47,6 +49,9 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
             "BillOfMaterials" or "BOM" => await GetBillOfMaterialsConnectionsAsync(documentId),
             "JournalEntry" => await GetJournalEntryConnectionsAsync(documentId),
             "SupplierScorecard" => await GetSupplierScorecardConnectionsAsync(documentId),
+            "PayrollEntry" => await GetPayrollEntryConnectionsAsync(documentId),
+            "ExpenseClaim" => await GetExpenseClaimConnectionsAsync(documentId),
+            "Loan" => await GetLoanConnectionsAsync(documentId),
             _ => new DocumentConnectionsDto()
         };
     }
@@ -227,6 +232,23 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
         if (dunnings.Any())
             otherGroup.Items.Add(new ConnectionItemDto { DocumentType = "Dunning", Count = dunnings.Count, Route = "/sales/dunnings", Documents = dunnings });
 
+        // LHDN MyInvois e-Invoice submissions for this SI
+        var einvRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<EInvoiceSubmission, Guid>>();
+        var einvQuery = await einvRepo.GetQueryableAsync();
+        var einvoices = einvQuery
+            .Where(e => e.SourceDocumentType == "SalesInvoice" && e.SourceDocumentId == id)
+            .OrderByDescending(e => e.CreationTime)
+            .Select(e => new ConnectionDocumentDto
+            {
+                Id = e.Id,
+                DocumentNumber = e.DocumentUuid ?? e.SubmissionUid ?? e.Id.ToString(),
+                Status = e.Status,
+                Date = e.SubmittedAt ?? e.CreationTime,
+                Route = "/einvoice"
+            }).ToList();
+        if (einvoices.Any())
+            otherGroup.Items.Add(new ConnectionItemDto { DocumentType = "E-Invoice", Count = einvoices.Count, Route = "/einvoice", Documents = einvoices });
+
         if (paymentGroup.Items.Any()) result.Groups.Add(paymentGroup);
         if (referenceGroup.Items.Any()) result.Groups.Add(referenceGroup);
         if (returnGroup.Items.Any()) result.Groups.Add(returnGroup);
@@ -350,6 +372,23 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
             otherGroup.Items.Add(new ConnectionItemDto { DocumentType = "Asset", Count = assets.Count, Route = "/assets", Documents = assets });
         if (lcvConnections.Any())
             otherGroup.Items.Add(new ConnectionItemDto { DocumentType = "Landed Cost Voucher", Count = lcvConnections.Count, Route = "/inventory/landed-costs", Documents = lcvConnections });
+
+        // LHDN Self-Billed e-Invoice submissions for this PI
+        var einvPiRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<EInvoiceSubmission, Guid>>();
+        var einvPiQuery = await einvPiRepo.GetQueryableAsync();
+        var piEinvoices = einvPiQuery
+            .Where(e => e.SourceDocumentType == "PurchaseInvoice" && e.SourceDocumentId == id)
+            .OrderByDescending(e => e.CreationTime)
+            .Select(e => new ConnectionDocumentDto
+            {
+                Id = e.Id,
+                DocumentNumber = e.DocumentUuid ?? e.SubmissionUid ?? e.Id.ToString(),
+                Status = e.Status,
+                Date = e.SubmittedAt ?? e.CreationTime,
+                Route = "/einvoice"
+            }).ToList();
+        if (piEinvoices.Any())
+            otherGroup.Items.Add(new ConnectionItemDto { DocumentType = "E-Invoice", Count = piEinvoices.Count, Route = "/einvoice", Documents = piEinvoices });
 
         if (paymentGroup.Items.Any()) result.Groups.Add(paymentGroup);
         if (refGroup.Items.Any()) result.Groups.Add(refGroup);
@@ -1811,5 +1850,130 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
         }
 
         return drafts;
+    }
+
+    private async Task<DocumentConnectionsDto> GetPayrollEntryConnectionsAsync(Guid id)
+    {
+        var result = new DocumentConnectionsDto();
+
+        var slipRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<SalarySlip, Guid>>();
+        var slipQuery = await slipRepo.GetQueryableAsync();
+        var slips = slipQuery
+            .Where(s => s.PayrollEntryId == id)
+            .Select(s => new ConnectionDocumentDto
+            {
+                Id = s.Id,
+                DocumentNumber = s.EmployeeName ?? s.Id.ToString(),
+                Status = s.Status.ToString(),
+                Amount = s.NetAmount,
+                Date = s.PostingDate,
+                Route = "/hr/salary-slips/" + s.Id
+            }).ToList();
+
+        var jeRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<JournalEntry, Guid>>();
+        var jeQuery = await jeRepo.GetQueryableAsync();
+        var jes = jeQuery
+            .Where(j => j.ReferenceType == "PayrollEntry" && j.ReferenceId == id)
+            .Select(j => new ConnectionDocumentDto
+            {
+                Id = j.Id,
+                DocumentNumber = j.EntryNumber ?? j.Id.ToString(),
+                Status = j.Status.ToString(),
+                Amount = j.TotalDebit,
+                Date = j.PostingDate,
+                Route = "/accounting/journal-entries/" + j.Id
+            }).ToList();
+
+        var payrollGroup = new ConnectionGroupDto { Label = "Payroll", Items = new() };
+        if (slips.Any())
+            payrollGroup.Items.Add(new ConnectionItemDto { DocumentType = "Salary Slip", Count = slips.Count, Route = "/hr/salary-slips", Documents = slips });
+
+        var accountingGroup = new ConnectionGroupDto { Label = "Accounting", Items = new() };
+        if (jes.Any())
+            accountingGroup.Items.Add(new ConnectionItemDto { DocumentType = "Journal Entry", Count = jes.Count, Route = "/accounting/journal-entries", Documents = jes });
+
+        if (payrollGroup.Items.Any()) result.Groups.Add(payrollGroup);
+        if (accountingGroup.Items.Any()) result.Groups.Add(accountingGroup);
+        return result;
+    }
+
+    private async Task<DocumentConnectionsDto> GetExpenseClaimConnectionsAsync(Guid id)
+    {
+        var result = new DocumentConnectionsDto();
+
+        var claimRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<ExpenseClaim, Guid>>();
+        var claim = await claimRepo.FindAsync(id);
+
+        var peRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<PaymentEntry, Guid>>();
+        var peQuery = await peRepo.GetQueryableAsync();
+        var advanceId = claim?.AdvancePaymentEntryId;
+        var payments = peQuery
+            .Where(pe => pe.References.Any(r => r.ReferenceType == "ExpenseClaim" && r.ReferenceId == id)
+                || (advanceId.HasValue && pe.Id == advanceId.Value))
+            .Select(pe => new { pe.Id, pe.PaymentNumber, pe.Status, pe.PaidAmount, pe.SourceExchangeRate, pe.TargetExchangeRate, pe.ExchangeRate, pe.PostingDate })
+            .ToList()
+            .Select(pe => new ConnectionDocumentDto
+            {
+                Id = pe.Id,
+                DocumentNumber = pe.PaymentNumber,
+                Status = pe.Status.ToString(),
+                Amount = ToBasePaymentAmount(pe.PaidAmount, pe.SourceExchangeRate, pe.TargetExchangeRate, pe.ExchangeRate),
+                Date = pe.PostingDate,
+                Route = "/accounting/payments/" + pe.Id
+            }).ToList();
+
+        if (payments.Any())
+        {
+            var paymentGroup = new ConnectionGroupDto { Label = "Payment", Items = new() };
+            paymentGroup.Items.Add(new ConnectionItemDto { DocumentType = "Payment Entry", Count = payments.Count, Route = "/accounting/payments", Documents = payments });
+            result.Groups.Add(paymentGroup);
+        }
+
+        return result;
+    }
+
+    private async Task<DocumentConnectionsDto> GetLoanConnectionsAsync(Guid id)
+    {
+        var result = new DocumentConnectionsDto();
+
+        var jeRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<JournalEntry, Guid>>();
+        var jeQuery = await jeRepo.GetQueryableAsync();
+        var jes = jeQuery
+            .Where(j => j.ReferenceType == "Loan" && j.ReferenceId == id)
+            .Select(j => new ConnectionDocumentDto
+            {
+                Id = j.Id,
+                DocumentNumber = j.EntryNumber ?? j.Id.ToString(),
+                Status = j.Status.ToString(),
+                Amount = j.TotalDebit,
+                Date = j.PostingDate,
+                Route = "/accounting/journal-entries/" + j.Id
+            }).ToList();
+
+        var payrollRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<PayrollEntry, Guid>>();
+        var payrollQuery = await payrollRepo.WithDetailsAsync(p => p.Lines);
+        var payrolls = payrollQuery
+            .Where(p => p.Lines.Any(l => l.LoanId == id))
+            .Select(p => new ConnectionDocumentDto
+            {
+                Id = p.Id,
+                DocumentNumber = p.PayrollNumber,
+                Status = p.Status.ToString(),
+                Amount = p.Lines.Where(l => l.LoanId == id).Sum(l => l.LoanDeduction),
+                Date = p.PostingDate,
+                Route = "/hr/payroll/" + p.Id
+            }).ToList();
+
+        var accountingGroup = new ConnectionGroupDto { Label = "Accounting", Items = new() };
+        if (jes.Any())
+            accountingGroup.Items.Add(new ConnectionItemDto { DocumentType = "Journal Entry", Count = jes.Count, Route = "/accounting/journal-entries", Documents = jes });
+
+        var payrollGroup = new ConnectionGroupDto { Label = "Payroll", Items = new() };
+        if (payrolls.Any())
+            payrollGroup.Items.Add(new ConnectionItemDto { DocumentType = "Payroll Entry", Count = payrolls.Count, Route = "/hr/payroll", Documents = payrolls });
+
+        if (accountingGroup.Items.Any()) result.Groups.Add(accountingGroup);
+        if (payrollGroup.Items.Any()) result.Groups.Add(payrollGroup);
+        return result;
     }
 }

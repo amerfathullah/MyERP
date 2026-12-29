@@ -377,4 +377,100 @@ public abstract class PayrollAndSalarySlipParityTests<TStartupModule> : MyERPApp
         });
         recreated.Id.ShouldNotBe(Guid.Empty);
     }
+
+    [Fact]
+    public async Task PayrollSubmitAndCancel_SyncsLoanSchedulePaidFlags_AndSplitsInterestIncomeInGl()
+    {
+        var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
+        var fyRepo = GetRequiredService<IRepository<FiscalYear, Guid>>();
+        var seriesRepo = GetRequiredService<IRepository<DocumentSeries, Guid>>();
+        var accountRepo = GetRequiredService<IRepository<Account, Guid>>();
+        var empRepo = GetRequiredService<IRepository<Employee, Guid>>();
+        var loanRepo = GetRequiredService<IRepository<Loan, Guid>>();
+        var jeRepo = GetRequiredService<IRepository<JournalEntry, Guid>>();
+        var payrollService = GetRequiredService<IPayrollAppService>();
+
+        var year = DateTime.UtcNow.Year;
+        const int month = 9;
+        var postingDate = new DateTime(year, month, DateTime.DaysInMonth(year, month));
+
+        Guid companyId = Guid.Empty, loanId = Guid.Empty, loanAccId = Guid.Empty, interestAccId = Guid.Empty;
+
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "Payroll Loan Split Co"), autoSave: true);
+            companyId = company.Id;
+
+            await fyRepo.InsertAsync(new FiscalYear(Guid.NewGuid(), company.Id, $"FY-{year}-LS",
+                new DateTime(year, 1, 1), new DateTime(year, 12, 31)), autoSave: true);
+            await seriesRepo.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "Payroll LS", "Payroll", "PAY-LS-"), autoSave: true);
+            await seriesRepo.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "JE LS", "JournalEntry", "JELS-"), autoSave: true);
+
+            var expAcc = await accountRepo.InsertAsync(new Account(Guid.NewGuid(), company.Id, "5290", "Salary Expense", AccountType.Expense), autoSave: true);
+            var payAcc = await accountRepo.InsertAsync(new Account(Guid.NewGuid(), company.Id, "2290", "Salary Payable", AccountType.Liability)
+            {
+                AccountSubType = AccountSubType.AccountsPayable,
+            }, autoSave: true);
+            var loanAcc = await accountRepo.InsertAsync(new Account(Guid.NewGuid(), company.Id, "1290", "Employee Loan Receivable", AccountType.Asset), autoSave: true);
+            var interestAcc = await accountRepo.InsertAsync(new Account(Guid.NewGuid(), company.Id, "4290", "Loan Interest Income", AccountType.Revenue), autoSave: true);
+            loanAccId = loanAcc.Id;
+            interestAccId = interestAcc.Id;
+
+            company.DefaultExpenseAccountId = expAcc.Id;
+            company.DefaultPayableAccountId = payAcc.Id;
+            await companyRepo.UpdateAsync(company, autoSave: true);
+
+            var emp = await empRepo.InsertAsync(new Employee(Guid.NewGuid(), company.Id, "EMP-LS-1", "Farid")
+            {
+                LastName = "Zain",
+                BasicSalary = 6000m,
+                Status = EmploymentStatus.Active,
+            }, autoSave: true);
+
+            // 12% flat rate over 12 months on RM 1,200 -> EMI = 112 (100 principal + 12 interest)
+            var loan = new Loan(Guid.NewGuid(), company.Id, emp.Id, "LN-LS-1",
+                LoanType.TermLoan, InterestCalculationMethod.FlatRate,
+                loanAmount: 1200m, annualInterestRate: 12m, tenureMonths: 12)
+            {
+                LoanAccountId = loanAcc.Id,
+                InterestIncomeAccountId = interestAcc.Id,
+            };
+            loan.Sanction();
+            loan.Disburse(postingDate.AddMonths(-1), postingDate);
+            await loanRepo.InsertAsync(loan, autoSave: true);
+            loanId = loan.Id;
+        });
+
+        var created = await payrollService.CreateAsync(new CreatePayrollEntryDto
+        {
+            CompanyId = companyId,
+            Year = year,
+            Month = month,
+        });
+
+        await payrollService.SubmitAsync(created.Id);
+
+        // Verify GL splits loan EMI into CR Loan Receivable (principal) + CR Interest Income (interest)
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var je = (await jeRepo.WithDetailsAsync(j => j.Lines))
+                .First(j => j.ReferenceType == "PayrollEntry" && j.ReferenceId == created.Id);
+            je.TotalDebit.ShouldBe(je.TotalCredit);
+            je.Lines.ShouldContain(l => l.AccountId == loanAccId && !l.IsDebit && l.Amount > 0m);
+            je.Lines.ShouldContain(l => l.AccountId == interestAccId && !l.IsDebit && l.Amount > 0m);
+
+            var loan = (await loanRepo.WithDetailsAsync(l => l.RepaymentSchedule)).First(l => l.Id == loanId);
+            loan.RepaymentSchedule.OrderBy(s => s.InstallmentNumber).First().IsPaid.ShouldBeTrue();
+        });
+
+        // Cancel payroll -> schedule installment IsPaid reverts back to false
+        await payrollService.CancelAsync(created.Id);
+
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var loan = (await loanRepo.WithDetailsAsync(l => l.RepaymentSchedule)).First(l => l.Id == loanId);
+            loan.TotalPrincipalRepaid.ShouldBe(0m);
+            loan.RepaymentSchedule.All(s => !s.IsPaid).ShouldBeTrue();
+        });
+    }
 }

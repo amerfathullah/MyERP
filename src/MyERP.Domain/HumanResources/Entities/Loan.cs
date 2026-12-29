@@ -156,6 +156,8 @@ public class Loan : FullAuditedAggregateRoot<Guid>, IMultiTenant
             Status = LoanStatus.FullyRepaid;
         else
             Status = LoanStatus.PartiallyRepaid;
+
+        SyncRepaymentScheduleStatus();
     }
 
     /// <summary>
@@ -175,6 +177,25 @@ public class Loan : FullAuditedAggregateRoot<Guid>, IMultiTenant
             Status = LoanStatus.Disbursed;
         else if (TotalPrincipalRepaid < LoanAmount)
             Status = LoanStatus.PartiallyRepaid;
+
+        SyncRepaymentScheduleStatus();
+    }
+
+    /// <summary>
+    /// Synchronizes RepaymentSchedule.IsPaid flags with cumulative TotalPrincipalRepaid
+    /// (both marking covered installments paid and unmarking them when repayments are reversed).
+    /// </summary>
+    public void SyncRepaymentScheduleStatus()
+    {
+        if (RepaymentSchedule == null || RepaymentSchedule.Count == 0)
+            return;
+
+        decimal cumulativePrincipal = 0m;
+        foreach (var installment in RepaymentSchedule.OrderBy(s => s.InstallmentNumber))
+        {
+            cumulativePrincipal += installment.PrincipalAmount;
+            installment.IsPaid = installment.PrincipalAmount > 0m && TotalPrincipalRepaid + 0.01m >= cumulativePrincipal;
+        }
     }
 
     /// <summary>

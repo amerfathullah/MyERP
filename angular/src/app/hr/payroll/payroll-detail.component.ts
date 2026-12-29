@@ -14,6 +14,8 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
+import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { LocalizationPipe } from '@abp/ng.core';
 
 @Component({
@@ -21,7 +23,7 @@ import { LocalizationPipe } from '@abp/ng.core';
   standalone: true,
   imports: [
     BreadcrumbComponent, CommonModule, FormsModule, RouterModule, PageModule,
-    DocumentWorkflowComponent, LoadingOverlayComponent, LocalizationPipe],
+    DocumentWorkflowComponent, LoadingOverlayComponent, ActivityLogComponent, DocumentConnectionsComponent, LocalizationPipe],
   templateUrl: './payroll-detail.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./payroll-detail.component.scss'],

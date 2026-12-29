@@ -2,6 +2,7 @@ import { notifyLhdnSubmission } from '../../shared/utils/lhdn-submission.util';
 import { Component, inject, OnInit, signal, computed, effect, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterModule } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
@@ -19,6 +20,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
   imports: [
     CommonModule,
     FormsModule,
+    RouterModule,
     PageModule,
     LocalizationPipe,
     LhdnStatusBadgeComponent,
