@@ -34,61 +34,65 @@ export const PaymentEntryStore = signalStore(
     load: rxMethod<any>(
       pipe(
         tap(() => patchState(store, { isLoading: true })),
-        switchMap((query) => service.getList(query)),
-        tap((result) => {
-          patchState(store, setAllEntities((result.items ?? []) as PaymentEntryEntity[]));
-          patchState(store, { totalCount: result.totalCount ?? 0, isLoading: false });
-        }),
-        catchError((err) => {
-          patchState(store, { isLoading: false });
-          toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
-          return EMPTY;
-        }),
+        switchMap((query) => service.getList(query).pipe(
+          tap((result) => {
+            patchState(store, setAllEntities((result.items ?? []) as PaymentEntryEntity[]));
+            patchState(store, { totalCount: result.totalCount ?? 0, isLoading: false });
+          }),
+          catchError((err) => {
+            patchState(store, { isLoading: false });
+            toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
+            return EMPTY;
+          }),
+        )),
       )
     ),
 
     create: rxMethod<CreatePaymentEntryDto>(
       pipe(
         tap(() => patchState(store, { isLoading: true })),
-        switchMap((input) => service.create(input)),
-        tap((created) => {
-          patchState(store, addEntity(created as PaymentEntryEntity));
-          patchState(store, { isLoading: false });
-          toaster.success('::SuccessfullyCreated');
-        }),
-        catchError((err) => {
-          patchState(store, { isLoading: false });
-          toaster.error(extractAbpErrorMessage(err, '::CreateFailed'));
-          return EMPTY;
-        }),
+        switchMap((input) => service.create(input).pipe(
+          tap((created) => {
+            patchState(store, addEntity(created as PaymentEntryEntity));
+            patchState(store, { isLoading: false });
+            toaster.success('::SuccessfullyCreated');
+          }),
+          catchError((err) => {
+            patchState(store, { isLoading: false });
+            toaster.error(extractAbpErrorMessage(err, '::CreateFailed'));
+            return EMPTY;
+          }),
+        )),
       )
     ),
 
     submitPayment: rxMethod<string>(
       pipe(
-        switchMap((id) => service.submit(id)),
-        tap((updated) => {
-          patchState(store, updateEntity({ id: updated.id!, changes: updated as PaymentEntryEntity }));
-          toaster.success('::SuccessfullySubmitted');
-        }),
-        catchError((err) => {
-          toaster.error(extractAbpErrorMessage(err, '::SubmitFailed'));
-          return EMPTY;
-        }),
+        switchMap((id) => service.submit(id).pipe(
+          tap((updated) => {
+            patchState(store, updateEntity({ id: updated.id!, changes: updated as PaymentEntryEntity }));
+            toaster.success('::SuccessfullySubmitted');
+          }),
+          catchError((err) => {
+            toaster.error(extractAbpErrorMessage(err, '::SubmitFailed'));
+            return EMPTY;
+          }),
+        )),
       )
     ),
 
     postPayment: rxMethod<string>(
       pipe(
-        switchMap((id) => service.post(id)),
-        tap((updated) => {
-          patchState(store, updateEntity({ id: updated.id!, changes: updated as PaymentEntryEntity }));
-          toaster.success('::SuccessfullyPosted');
-        }),
-        catchError((err) => {
-          toaster.error(extractAbpErrorMessage(err, '::PostFailed'));
-          return EMPTY;
-        }),
+        switchMap((id) => service.post(id).pipe(
+          tap((updated) => {
+            patchState(store, updateEntity({ id: updated.id!, changes: updated as PaymentEntryEntity }));
+            toaster.success('::SuccessfullyPosted');
+          }),
+          catchError((err) => {
+            toaster.error(extractAbpErrorMessage(err, '::PostFailed'));
+            return EMPTY;
+          }),
+        )),
       )
     ),
 

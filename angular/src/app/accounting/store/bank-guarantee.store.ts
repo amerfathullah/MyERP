@@ -26,95 +26,102 @@ export const BankGuaranteeStore = signalStore(
     load: rxMethod<GetBankGuaranteeListInput>(
       pipe(
         tap(() => patchState(store, { isLoading: true })),
-        switchMap((query) => service.getList(query)),
-        tap((result) => {
-          patchState(store, setAllEntities((result.items ?? []) as BankGuaranteeEntity[]));
-          patchState(store, { totalCount: result.totalCount ?? 0, isLoading: false });
-        }),
-        catchError((err) => {
-          patchState(store, { isLoading: false });
-          toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
-          return EMPTY;
-        }),
+        switchMap((query) => service.getList(query).pipe(
+          tap((result) => {
+            patchState(store, setAllEntities((result.items ?? []) as BankGuaranteeEntity[]));
+            patchState(store, { totalCount: result.totalCount ?? 0, isLoading: false });
+          }),
+          catchError((err) => {
+            patchState(store, { isLoading: false });
+            toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
+            return EMPTY;
+          }),
+        )),
       )
     ),
 
     create: rxMethod<CreateUpdateBankGuaranteeDto>(
       pipe(
         tap(() => patchState(store, { isLoading: true })),
-        switchMap((input) => service.create(input)),
-        tap((created) => {
-          patchState(store, addEntity(created as BankGuaranteeEntity));
-          patchState(store, { isLoading: false });
-          toaster.success('::SuccessfullyCreated');
-        }),
-        catchError((err) => {
-          patchState(store, { isLoading: false });
-          toaster.error(extractAbpErrorMessage(err, '::CreateFailed'));
-          return EMPTY;
-        }),
+        switchMap((input) => service.create(input).pipe(
+          tap((created) => {
+            patchState(store, addEntity(created as BankGuaranteeEntity));
+            patchState(store, { isLoading: false });
+            toaster.success('::SuccessfullyCreated');
+          }),
+          catchError((err) => {
+            patchState(store, { isLoading: false });
+            toaster.error(extractAbpErrorMessage(err, '::CreateFailed'));
+            return EMPTY;
+          }),
+        )),
       )
     ),
 
     update: rxMethod<{ id: string; input: CreateUpdateBankGuaranteeDto }>(
       pipe(
         tap(() => patchState(store, { isLoading: true })),
-        switchMap(({ id, input }) => service.update(id, input)),
-        tap((updated) => {
-          patchState(store, updateEntity({ id: updated.id as EntityId, changes: updated as BankGuaranteeEntity }));
-          patchState(store, { isLoading: false });
-          toaster.success('::SuccessfullySaved');
-        }),
-        catchError((err) => {
-          patchState(store, { isLoading: false });
-          toaster.error(extractAbpErrorMessage(err, '::UpdateFailed'));
-          return EMPTY;
-        }),
+        switchMap(({ id, input }) => service.update(id, input).pipe(
+          tap((updated) => {
+            patchState(store, updateEntity({ id: updated.id as EntityId, changes: updated as BankGuaranteeEntity }));
+            patchState(store, { isLoading: false });
+            toaster.success('::SuccessfullySaved');
+          }),
+          catchError((err) => {
+            patchState(store, { isLoading: false });
+            toaster.error(extractAbpErrorMessage(err, '::UpdateFailed'));
+            return EMPTY;
+          }),
+        )),
       )
     ),
 
     delete: rxMethod<string>(
       pipe(
         tap(() => patchState(store, { isLoading: true })),
-        switchMap((id) => service.delete(id).pipe(map(() => id))),
-        tap((id) => {
-          patchState(store, removeEntity(id));
-          patchState(store, { isLoading: false });
-          toaster.success('::SuccessfullyDeleted');
-        }),
-        catchError((err) => {
-          patchState(store, { isLoading: false });
-          toaster.error(extractAbpErrorMessage(err, '::DeleteFailed'));
-          return EMPTY;
-        }),
+        switchMap((id) => service.delete(id).pipe(
+          map(() => id),
+          tap((id) => {
+            patchState(store, removeEntity(id));
+            patchState(store, { isLoading: false });
+            toaster.success('::SuccessfullyDeleted');
+          }),
+          catchError((err) => {
+            patchState(store, { isLoading: false });
+            toaster.error(extractAbpErrorMessage(err, '::DeleteFailed'));
+            return EMPTY;
+          }),
+        )),
       )
     ),
 
     submit: rxMethod<string>(
       pipe(
-        switchMap((id) => service.submit(id)),
-        tap((updated) => {
-          patchState(store, updateEntity({ id: updated.id!, changes: updated as BankGuaranteeEntity }));
-          toaster.success('::SuccessfullySubmitted');
-        }),
-        catchError((err) => {
-          toaster.error(extractAbpErrorMessage(err, '::SubmitFailed'));
-          return EMPTY;
-        }),
+        switchMap((id) => service.submit(id).pipe(
+          tap((updated) => {
+            patchState(store, updateEntity({ id: updated.id!, changes: updated as BankGuaranteeEntity }));
+            toaster.success('::SuccessfullySubmitted');
+          }),
+          catchError((err) => {
+            toaster.error(extractAbpErrorMessage(err, '::SubmitFailed'));
+            return EMPTY;
+          }),
+        )),
       )
     ),
 
     cancel: rxMethod<string>(
       pipe(
-        switchMap((id) => service.cancel(id)),
-        tap((updated) => {
-          patchState(store, updateEntity({ id: updated.id!, changes: updated as BankGuaranteeEntity }));
-          toaster.success('::SuccessfullyCancelled');
-        }),
-        catchError((err) => {
-          toaster.error(extractAbpErrorMessage(err, '::CancelFailed'));
-          return EMPTY;
-        }),
+        switchMap((id) => service.cancel(id).pipe(
+          tap((updated) => {
+            patchState(store, updateEntity({ id: updated.id!, changes: updated as BankGuaranteeEntity }));
+            toaster.success('::SuccessfullyCancelled');
+          }),
+          catchError((err) => {
+            toaster.error(extractAbpErrorMessage(err, '::CancelFailed'));
+            return EMPTY;
+          }),
+        )),
       )
     ),
 

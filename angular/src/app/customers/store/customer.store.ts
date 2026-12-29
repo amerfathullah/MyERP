@@ -32,50 +32,53 @@ export const CustomerStore = signalStore(
     load: rxMethod<GetCustomerListDto>(
       pipe(
         tap(() => patchState(store, { isLoading: true })),
-        switchMap((query) => customerService.getList(query)),
-        tap((result) => {
-          patchState(store, setAllEntities((result.items ?? []) as CustomerEntity[]));
-          patchState(store, { totalCount: result.totalCount ?? 0, isLoading: false });
-        }),
-        catchError((err) => {
-          patchState(store, { isLoading: false });
-          toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
-          return EMPTY;
-        }),
+        switchMap((query) => customerService.getList(query).pipe(
+          tap((result) => {
+            patchState(store, setAllEntities((result.items ?? []) as CustomerEntity[]));
+            patchState(store, { totalCount: result.totalCount ?? 0, isLoading: false });
+          }),
+          catchError((err) => {
+            patchState(store, { isLoading: false });
+            toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
+            return EMPTY;
+          }),
+        )),
       )
     ),
 
     create: rxMethod<CreateUpdateCustomerDto>(
       pipe(
         tap(() => patchState(store, { isLoading: true })),
-        switchMap((input) => customerService.create(input)),
-        tap((created) => {
-          patchState(store, addEntity(created as CustomerEntity));
-          patchState(store, { isLoading: false });
-          toaster.success('::SuccessfullyCreated');
-        }),
-        catchError((err) => {
-          patchState(store, { isLoading: false });
-          toaster.error(extractAbpErrorMessage(err, '::CreateFailed'));
-          return EMPTY;
-        }),
+        switchMap((input) => customerService.create(input).pipe(
+          tap((created) => {
+            patchState(store, addEntity(created as CustomerEntity));
+            patchState(store, { isLoading: false });
+            toaster.success('::SuccessfullyCreated');
+          }),
+          catchError((err) => {
+            patchState(store, { isLoading: false });
+            toaster.error(extractAbpErrorMessage(err, '::CreateFailed'));
+            return EMPTY;
+          }),
+        )),
       )
     ),
 
     update: rxMethod<{ id: string; input: CreateUpdateCustomerDto }>(
       pipe(
         tap(() => patchState(store, { isLoading: true })),
-        switchMap(({ id, input }) => customerService.update(id, input)),
-        tap((updated) => {
-          patchState(store, updateEntity({ id: updated.id!, changes: updated as CustomerEntity }));
-          patchState(store, { isLoading: false });
-          toaster.success('::SuccessfullyUpdated');
-        }),
-        catchError((err) => {
-          patchState(store, { isLoading: false });
-          toaster.error(extractAbpErrorMessage(err, '::UpdateFailed'));
-          return EMPTY;
-        }),
+        switchMap(({ id, input }) => customerService.update(id, input).pipe(
+          tap((updated) => {
+            patchState(store, updateEntity({ id: updated.id!, changes: updated as CustomerEntity }));
+            patchState(store, { isLoading: false });
+            toaster.success('::SuccessfullyUpdated');
+          }),
+          catchError((err) => {
+            patchState(store, { isLoading: false });
+            toaster.error(extractAbpErrorMessage(err, '::UpdateFailed'));
+            return EMPTY;
+          }),
+        )),
       )
     ),
 
@@ -87,11 +90,11 @@ export const CustomerStore = signalStore(
             patchState(store, { totalCount: store.totalCount() - 1 });
             toaster.success('::SuccessfullyDeleted');
           }),
+          catchError((err) => {
+            toaster.error(extractAbpErrorMessage(err, '::DeleteFailed'));
+            return EMPTY;
+          }),
         )),
-        catchError((err) => {
-          toaster.error(extractAbpErrorMessage(err, '::DeleteFailed'));
-          return EMPTY;
-        }),
       )
     ),
 

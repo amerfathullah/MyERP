@@ -27,67 +27,72 @@ export const CustomsTariffNumberStore = signalStore(
     load: rxMethod<PagedAndSortedResultRequestDto>(
       pipe(
         tap(() => patchState(store, { isLoading: true })),
-        switchMap((query) => service.getList(query)),
-        tap((result) => {
-          patchState(store, setAllEntities((result.items ?? []) as CustomsTariffNumberEntity[]));
-          patchState(store, { totalCount: result.totalCount ?? 0, isLoading: false });
-        }),
-        catchError((err) => {
-          patchState(store, { isLoading: false });
-          toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
-          return EMPTY;
-        }),
+        switchMap((query) => service.getList(query).pipe(
+          tap((result) => {
+            patchState(store, setAllEntities((result.items ?? []) as CustomsTariffNumberEntity[]));
+            patchState(store, { totalCount: result.totalCount ?? 0, isLoading: false });
+          }),
+          catchError((err) => {
+            patchState(store, { isLoading: false });
+            toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
+            return EMPTY;
+          }),
+        )),
       )
     ),
 
     create: rxMethod<CreateUpdateCustomsTariffNumberDto>(
       pipe(
         tap(() => patchState(store, { isLoading: true })),
-        switchMap((input) => service.create(input)),
-        tap((created) => {
-          patchState(store, addEntity(created as CustomsTariffNumberEntity));
-          patchState(store, { isLoading: false });
-          toaster.success('::SuccessfullyCreated');
-        }),
-        catchError((err) => {
-          patchState(store, { isLoading: false });
-          toaster.error(extractAbpErrorMessage(err, '::CreateFailed'));
-          return EMPTY;
-        }),
+        switchMap((input) => service.create(input).pipe(
+          tap((created) => {
+            patchState(store, addEntity(created as CustomsTariffNumberEntity));
+            patchState(store, { isLoading: false });
+            toaster.success('::SuccessfullyCreated');
+          }),
+          catchError((err) => {
+            patchState(store, { isLoading: false });
+            toaster.error(extractAbpErrorMessage(err, '::CreateFailed'));
+            return EMPTY;
+          }),
+        )),
       )
     ),
 
     update: rxMethod<{ id: string; input: CreateUpdateCustomsTariffNumberDto }>(
       pipe(
         tap(() => patchState(store, { isLoading: true })),
-        switchMap(({ id, input }) => service.update(id, input)),
-        tap((updated) => {
-          patchState(store, updateEntity({ id: updated.id as EntityId, changes: updated as CustomsTariffNumberEntity }));
-          patchState(store, { isLoading: false });
-          toaster.success('::SuccessfullySaved');
-        }),
-        catchError((err) => {
-          patchState(store, { isLoading: false });
-          toaster.error(extractAbpErrorMessage(err, '::UpdateFailed'));
-          return EMPTY;
-        }),
+        switchMap(({ id, input }) => service.update(id, input).pipe(
+          tap((updated) => {
+            patchState(store, updateEntity({ id: updated.id as EntityId, changes: updated as CustomsTariffNumberEntity }));
+            patchState(store, { isLoading: false });
+            toaster.success('::SuccessfullySaved');
+          }),
+          catchError((err) => {
+            patchState(store, { isLoading: false });
+            toaster.error(extractAbpErrorMessage(err, '::UpdateFailed'));
+            return EMPTY;
+          }),
+        )),
       )
     ),
 
     delete: rxMethod<string>(
       pipe(
         tap(() => patchState(store, { isLoading: true })),
-        switchMap((id) => service.delete(id).pipe(map(() => id))),
-        tap((id) => {
-          patchState(store, removeEntity(id));
-          patchState(store, { isLoading: false });
-          toaster.success('::SuccessfullyDeleted');
-        }),
-        catchError((err) => {
-          patchState(store, { isLoading: false });
-          toaster.error(extractAbpErrorMessage(err, '::DeleteFailed'));
-          return EMPTY;
-        }),
+        switchMap((id) => service.delete(id).pipe(
+          map(() => id),
+          tap((id) => {
+            patchState(store, removeEntity(id));
+            patchState(store, { isLoading: false });
+            toaster.success('::SuccessfullyDeleted');
+          }),
+          catchError((err) => {
+            patchState(store, { isLoading: false });
+            toaster.error(extractAbpErrorMessage(err, '::DeleteFailed'));
+            return EMPTY;
+          }),
+        )),
       )
     ),
 

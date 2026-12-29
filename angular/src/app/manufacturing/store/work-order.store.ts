@@ -19,19 +19,21 @@ export const WorkOrderStore = signalStore(
     load: rxMethod<any>(
       pipe(
         tap(() => patchState(store, { isLoading: true })),
-        switchMap((query) => service.getWorkOrderList(query)),
-        tap((result) => {
-          patchState(store, setAllEntities((result.items ?? []) as WOEntity[], { selectId: (e) => e.id! }));
-          patchState(store, { totalCount: result.totalCount ?? 0, isLoading: false });
-        }),
-        catchError(() => { patchState(store, { isLoading: false }); toaster.error('::FailedToLoad'); return EMPTY; }),
+        switchMap((query) => service.getWorkOrderList(query).pipe(
+          tap((result) => {
+            patchState(store, setAllEntities((result.items ?? []) as WOEntity[], { selectId: (e) => e.id! }));
+            patchState(store, { totalCount: result.totalCount ?? 0, isLoading: false });
+          }),
+          catchError(() => { patchState(store, { isLoading: false }); toaster.error('::FailedToLoad'); return EMPTY; }),
+        )),
       )
     ),
     create: rxMethod<any>(
       pipe(
-        switchMap((input) => service.createWorkOrder(input)),
-        tap((created) => { patchState(store, addEntity(created as WOEntity, { selectId: (e) => e.id! })); toaster.success('::SuccessfullyCreated'); }),
-        catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::CreateFailed')); return EMPTY; }),
+        switchMap((input) => service.createWorkOrder(input).pipe(
+          tap((created) => { patchState(store, addEntity(created as WOEntity, { selectId: (e) => e.id! })); toaster.success('::SuccessfullyCreated'); }),
+          catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::CreateFailed')); return EMPTY; }),
+        )),
       )
     ),
   })),

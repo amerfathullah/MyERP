@@ -28,52 +28,55 @@ export const ApprovalWorkflowStore = signalStore(
     loadRules: rxMethod<PagedAndSortedResultRequestDto>(
       pipe(
         tap(() => patchState(store, { isLoading: true })),
-        switchMap((query) => service.getRules(query)),
-        tap((result) => {
-          patchState(store, setAllEntities((result.items ?? []) as ApprovalRuleEntity[], { selectId: (e) => e.id! }));
-          patchState(store, { totalCount: result.totalCount ?? 0, isLoading: false });
-        }),
-        catchError((err) => {
-          patchState(store, { isLoading: false });
-          toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
-          return EMPTY;
-        }),
+        switchMap((query) => service.getRules(query).pipe(
+          tap((result) => {
+            patchState(store, setAllEntities((result.items ?? []) as ApprovalRuleEntity[], { selectId: (e) => e.id! }));
+            patchState(store, { totalCount: result.totalCount ?? 0, isLoading: false });
+          }),
+          catchError((err) => {
+            patchState(store, { isLoading: false });
+            toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
+            return EMPTY;
+          }),
+        )),
       )
     ),
 
     loadPendingApprovals: rxMethod<PagedAndSortedResultRequestDto>(
       pipe(
         tap(() => patchState(store, { isLoading: true })),
-        switchMap((query) => service.getPendingApprovals(query)),
-        tap((result) => {
-          patchState(store, {
-            pendingApprovals: result.items ?? [],
-            pendingCount: result.totalCount ?? 0,
-            isLoading: false,
-          });
-        }),
-        catchError((err) => {
-          patchState(store, { isLoading: false });
-          toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
-          return EMPTY;
-        }),
+        switchMap((query) => service.getPendingApprovals(query).pipe(
+          tap((result) => {
+            patchState(store, {
+              pendingApprovals: result.items ?? [],
+              pendingCount: result.totalCount ?? 0,
+              isLoading: false,
+            });
+          }),
+          catchError((err) => {
+            patchState(store, { isLoading: false });
+            toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
+            return EMPTY;
+          }),
+        )),
       )
     ),
 
     approve: rxMethod<{ requestId: string; remarks?: string }>(
       pipe(
-        switchMap(({ requestId, remarks }) => service.approve({ requestId, remarks })),
-        tap((result) => {
-          patchState(store, {
-            pendingApprovals: store.pendingApprovals().filter(a => a.id !== result.id),
-            pendingCount: store.pendingCount() - 1,
-          });
-          toaster.success('::SuccessfullyApproved');
-        }),
-        catchError((err) => {
-          toaster.error(extractAbpErrorMessage(err, '::ApproveFailed'));
-          return EMPTY;
-        }),
+        switchMap(({ requestId, remarks }) => service.approve({ requestId, remarks }).pipe(
+          tap((result) => {
+            patchState(store, {
+              pendingApprovals: store.pendingApprovals().filter(a => a.id !== result.id),
+              pendingCount: store.pendingCount() - 1,
+            });
+            toaster.success('::SuccessfullyApproved');
+          }),
+          catchError((err) => {
+            toaster.error(extractAbpErrorMessage(err, '::ApproveFailed'));
+            return EMPTY;
+          }),
+        )),
       )
     ),
 
@@ -95,18 +98,19 @@ export const ApprovalWorkflowStore = signalStore(
 
     reject: rxMethod<{ requestId: string; remarks?: string }>(
       pipe(
-        switchMap(({ requestId, remarks }) => service.reject({ requestId, remarks })),
-        tap((result) => {
-          patchState(store, {
-            pendingApprovals: store.pendingApprovals().filter(a => a.id !== result.id),
-            pendingCount: store.pendingCount() - 1,
-          });
-          toaster.success('::SuccessfullyRejected');
-        }),
-        catchError((err) => {
-          toaster.error(extractAbpErrorMessage(err, '::RejectFailed'));
-          return EMPTY;
-        }),
+        switchMap(({ requestId, remarks }) => service.reject({ requestId, remarks }).pipe(
+          tap((result) => {
+            patchState(store, {
+              pendingApprovals: store.pendingApprovals().filter(a => a.id !== result.id),
+              pendingCount: store.pendingCount() - 1,
+            });
+            toaster.success('::SuccessfullyRejected');
+          }),
+          catchError((err) => {
+            toaster.error(extractAbpErrorMessage(err, '::RejectFailed'));
+            return EMPTY;
+          }),
+        )),
       )
     ),
   })),

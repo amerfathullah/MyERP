@@ -18,26 +18,29 @@ export const IssueStore = signalStore(
     load: rxMethod<GetIssueListDto>(
       pipe(
         tap(() => patchState(store, { isLoading: true })),
-        switchMap((query) => service.getList(query)),
-        tap((result) => {
-          patchState(store, setAllEntities((result.items ?? []) as IssueEntity[], { selectId: (e) => e.id! }));
-          patchState(store, { totalCount: result.totalCount ?? 0, isLoading: false });
-        }),
-        catchError((err) => { patchState(store, { isLoading: false }); toaster.error(extractAbpErrorMessage(err, '::FailedToLoad')); return EMPTY; }),
+        switchMap((query) => service.getList(query).pipe(
+          tap((result) => {
+            patchState(store, setAllEntities((result.items ?? []) as IssueEntity[], { selectId: (e) => e.id! }));
+            patchState(store, { totalCount: result.totalCount ?? 0, isLoading: false });
+          }),
+          catchError((err) => { patchState(store, { isLoading: false }); toaster.error(extractAbpErrorMessage(err, '::FailedToLoad')); return EMPTY; }),
+        )),
       )
     ),
     create: rxMethod<any>(
       pipe(
-        switchMap((input) => service.create(input)),
-        tap((created) => { patchState(store, addEntity(created as IssueEntity, { selectId: (e) => e.id! })); toaster.success('::SuccessfullyCreated'); }),
-        catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::CreateFailed')); return EMPTY; }),
+        switchMap((input) => service.create(input).pipe(
+          tap((created) => { patchState(store, addEntity(created as IssueEntity, { selectId: (e) => e.id! })); toaster.success('::SuccessfullyCreated'); }),
+          catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::CreateFailed')); return EMPTY; }),
+        )),
       )
     ),
     resolve: rxMethod<{ id: string; resolution?: string }>(
       pipe(
-        switchMap(({ id, resolution }) => service.resolve(id, { resolution })),
-        tap((updated) => { patchState(store, updateEntity({ id: updated.id!, changes: updated as IssueEntity })); toaster.success('::SuccessfullyResolved'); }),
-        catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); return EMPTY; }),
+        switchMap(({ id, resolution }) => service.resolve(id, { resolution }).pipe(
+          tap((updated) => { patchState(store, updateEntity({ id: updated.id!, changes: updated as IssueEntity })); toaster.success('::SuccessfullyResolved'); }),
+          catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); return EMPTY; }),
+        )),
       )
     ),
   })),

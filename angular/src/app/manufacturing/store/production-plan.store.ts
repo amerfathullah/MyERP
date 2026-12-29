@@ -18,104 +18,114 @@ export const ProductionPlanStore = signalStore(
     load: rxMethod<GetProductionPlanListDto>(
       pipe(
         tap(() => patchState(store, { isLoading: true })),
-        switchMap((query) => service.getList(query)),
-        tap((result) => {
-          patchState(store, setAllEntities((result.items ?? []) as PPEntity[], { selectId: (e) => e.id! }));
-          patchState(store, { totalCount: result.totalCount ?? 0, isLoading: false });
-        }),
-        catchError(() => { patchState(store, { isLoading: false }); toaster.error('::FailedToLoad'); return EMPTY; }),
+        switchMap((query) => service.getList(query).pipe(
+          tap((result) => {
+            patchState(store, setAllEntities((result.items ?? []) as PPEntity[], { selectId: (e) => e.id! }));
+            patchState(store, { totalCount: result.totalCount ?? 0, isLoading: false });
+          }),
+          catchError(() => { patchState(store, { isLoading: false }); toaster.error('::FailedToLoad'); return EMPTY; }),
+        )),
       )
     ),
     loadOne: rxMethod<string>(
       pipe(
         tap(() => patchState(store, { isLoading: true })),
-        switchMap((id) => service.get(id)),
-        tap((plan) => patchState(store, { selectedPlan: plan, isLoading: false })),
-        catchError(() => { patchState(store, { isLoading: false }); toaster.error('::FailedToLoad'); return EMPTY; }),
+        switchMap((id) => service.get(id).pipe(
+          tap((plan) => patchState(store, { selectedPlan: plan, isLoading: false })),
+          catchError(() => { patchState(store, { isLoading: false }); toaster.error('::FailedToLoad'); return EMPTY; }),
+        )),
       )
     ),
     create: rxMethod<any>(
       pipe(
-        switchMap((input) => service.create(input)),
-        tap((created) => { patchState(store, addEntity(created as PPEntity, { selectId: (e) => e.id! })); toaster.success('::SuccessfullyCreated'); }),
-        catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::CreateFailed')); return EMPTY; }),
+        switchMap((input) => service.create(input).pipe(
+          tap((created) => { patchState(store, addEntity(created as PPEntity, { selectId: (e) => e.id! })); toaster.success('::SuccessfullyCreated'); }),
+          catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::CreateFailed')); return EMPTY; }),
+        )),
       )
     ),
     submit: rxMethod<string>(
       pipe(
-        switchMap((id) => service.submit(id)),
-        tap((updated) => {
-          patchState(store, updateEntity({ id: updated.id!, changes: updated as PPEntity }));
-          patchState(store, { selectedPlan: updated });
-          toaster.success('::SuccessfullySubmitted');
-        }),
-        catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::SubmitFailed')); return EMPTY; }),
+        switchMap((id) => service.submit(id).pipe(
+          tap((updated) => {
+            patchState(store, updateEntity({ id: updated.id!, changes: updated as PPEntity }));
+            patchState(store, { selectedPlan: updated });
+            toaster.success('::SuccessfullySubmitted');
+          }),
+          catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::SubmitFailed')); return EMPTY; }),
+        )),
       )
     ),
     calculateMaterials: rxMethod<string>(
       pipe(
-        switchMap((id) => service.calculateMaterialRequirements(id)),
-        tap((updated) => {
-          patchState(store, updateEntity({ id: updated.id!, changes: updated as PPEntity }));
-          patchState(store, { selectedPlan: updated });
-          toaster.success('::SuccessfullyCalculated');
-        }),
-        catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::CalculationFailed')); return EMPTY; }),
+        switchMap((id) => service.calculateMaterialRequirements(id).pipe(
+          tap((updated) => {
+            patchState(store, updateEntity({ id: updated.id!, changes: updated as PPEntity }));
+            patchState(store, { selectedPlan: updated });
+            toaster.success('::SuccessfullyCalculated');
+          }),
+          catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::CalculationFailed')); return EMPTY; }),
+        )),
       )
     ),
     generateWorkOrders: rxMethod<string>(
       pipe(
-        switchMap((id) => service.generateWorkOrders(id)),
-        tap((updated) => {
-          patchState(store, updateEntity({ id: updated.id!, changes: updated as PPEntity }));
-          patchState(store, { selectedPlan: updated });
-          toaster.success('::SuccessfullyGenerated');
-        }),
-        catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::GenerationFailed')); return EMPTY; }),
+        switchMap((id) => service.generateWorkOrders(id).pipe(
+          tap((updated) => {
+            patchState(store, updateEntity({ id: updated.id!, changes: updated as PPEntity }));
+            patchState(store, { selectedPlan: updated });
+            toaster.success('::SuccessfullyGenerated');
+          }),
+          catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::GenerationFailed')); return EMPTY; }),
+        )),
       )
     ),
     generateMaterialRequests: rxMethod<string>(
       pipe(
-        switchMap((id) => service.generateMaterialRequests(id)),
-        tap((updated) => {
-          patchState(store, updateEntity({ id: updated.id!, changes: updated as PPEntity }));
-          patchState(store, { selectedPlan: updated });
-          toaster.success('::SuccessfullyGenerated');
-        }),
-        catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::GenerationFailed')); return EMPTY; }),
+        switchMap((id) => service.generateMaterialRequests(id).pipe(
+          tap((updated) => {
+            patchState(store, updateEntity({ id: updated.id!, changes: updated as PPEntity }));
+            patchState(store, { selectedPlan: updated });
+            toaster.success('::SuccessfullyGenerated');
+          }),
+          catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::GenerationFailed')); return EMPTY; }),
+        )),
       )
     ),
     cancel: rxMethod<string>(
       pipe(
-        switchMap((id) => service.cancel(id)),
-        tap((updated) => {
-          patchState(store, updateEntity({ id: updated.id!, changes: updated as PPEntity }));
-          patchState(store, { selectedPlan: updated });
-          toaster.success('::SuccessfullyCancelled');
-        }),
-        catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::CancelFailed')); return EMPTY; }),
+        switchMap((id) => service.cancel(id).pipe(
+          tap((updated) => {
+            patchState(store, updateEntity({ id: updated.id!, changes: updated as PPEntity }));
+            patchState(store, { selectedPlan: updated });
+            toaster.success('::SuccessfullyCancelled');
+          }),
+          catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::CancelFailed')); return EMPTY; }),
+        )),
       )
     ),
     close: rxMethod<string>(
       pipe(
-        switchMap((id) => service.close(id)),
-        tap((updated) => {
-          patchState(store, updateEntity({ id: updated.id!, changes: updated as PPEntity }));
-          patchState(store, { selectedPlan: updated });
-          toaster.success('::SuccessfullyClosed');
-        }),
-        catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::CloseFailed')); return EMPTY; }),
+        switchMap((id) => service.close(id).pipe(
+          tap((updated) => {
+            patchState(store, updateEntity({ id: updated.id!, changes: updated as PPEntity }));
+            patchState(store, { selectedPlan: updated });
+            toaster.success('::SuccessfullyClosed');
+          }),
+          catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::CloseFailed')); return EMPTY; }),
+        )),
       )
     ),
     reopen: rxMethod<string>(
       pipe(
-        switchMap((id) => service.reopen(id)),
-        tap((updated) => {
-          patchState(store, updateEntity({ id: updated.id!, changes: updated as PPEntity }));
-          patchState(store, { selectedPlan: updated });
-          toaster.success('::SuccessfullyReopened');
-        }),
-        catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::ReopenFailed')); return EMPTY; }),
+        switchMap((id) => service.reopen(id).pipe(
+          tap((updated) => {
+            patchState(store, updateEntity({ id: updated.id!, changes: updated as PPEntity }));
+            patchState(store, { selectedPlan: updated });
+            toaster.success('::SuccessfullyReopened');
+          }),
+          catchError((err) => { toaster.error(extractAbpErrorMessage(err, '::ReopenFailed')); return EMPTY; }),
+        )),
       )
     ),
   })),

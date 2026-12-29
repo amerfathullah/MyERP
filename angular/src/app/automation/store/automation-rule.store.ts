@@ -22,31 +22,33 @@ export const AutomationRuleStore = signalStore(
     load: rxMethod<PagedAndSortedResultRequestDto>(
       pipe(
         tap(() => patchState(store, { isLoading: true })),
-        switchMap((query) => service.getList(query)),
-        tap((result) => {
-          patchState(store, setAllEntities((result.items ?? []) as AutomationRuleEntity[], { selectId: (e) => e.id }));
-          patchState(store, { totalCount: result.totalCount ?? 0, isLoading: false });
-        }),
-        catchError((err) => {
-          patchState(store, { isLoading: false });
-          toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
-          return EMPTY;
-        }),
+        switchMap((query) => service.getList(query).pipe(
+          tap((result) => {
+            patchState(store, setAllEntities((result.items ?? []) as AutomationRuleEntity[], { selectId: (e) => e.id }));
+            patchState(store, { totalCount: result.totalCount ?? 0, isLoading: false });
+          }),
+          catchError((err) => {
+            patchState(store, { isLoading: false });
+            toaster.error(extractAbpErrorMessage(err, '::FailedToLoad'));
+            return EMPTY;
+          }),
+        )),
       )
     ),
 
     create: rxMethod<CreateAutomationRuleDto>(
       pipe(
-        switchMap((input) => service.create(input)),
-        tap((created) => {
-          patchState(store, addEntity(created as AutomationRuleEntity, { selectId: (e) => e.id }));
-          patchState(store, { totalCount: store.totalCount() + 1 });
-          toaster.success('::SuccessfullyCreated');
-        }),
-        catchError((err) => {
-          toaster.error(extractAbpErrorMessage(err, '::CreateFailed'));
-          return EMPTY;
-        }),
+        switchMap((input) => service.create(input).pipe(
+          tap((created) => {
+            patchState(store, addEntity(created as AutomationRuleEntity, { selectId: (e) => e.id }));
+            patchState(store, { totalCount: store.totalCount() + 1 });
+            toaster.success('::SuccessfullyCreated');
+          }),
+          catchError((err) => {
+            toaster.error(extractAbpErrorMessage(err, '::CreateFailed'));
+            return EMPTY;
+          }),
+        )),
       )
     ),
 
@@ -58,25 +60,26 @@ export const AutomationRuleStore = signalStore(
             patchState(store, { totalCount: store.totalCount() - 1 });
             toaster.success('::SuccessfullyDeleted');
           }),
+          catchError((err) => {
+            toaster.error(extractAbpErrorMessage(err, '::DeleteFailed'));
+            return EMPTY;
+          }),
         )),
-        catchError((err) => {
-          toaster.error(extractAbpErrorMessage(err, '::DeleteFailed'));
-          return EMPTY;
-        }),
       )
     ),
 
     toggleActive: rxMethod<string>(
       pipe(
-        switchMap((id) => service.toggleActive(id)),
-        tap((updated) => {
-          patchState(store, updateEntity({ id: updated.id!, changes: updated as AutomationRuleEntity }));
-          toaster.success(updated.isActive ? '::RuleActivated' : '::RuleDeactivated');
-        }),
-        catchError((err) => {
-          toaster.error(extractAbpErrorMessage(err, '::ToggleFailed'));
-          return EMPTY;
-        }),
+        switchMap((id) => service.toggleActive(id).pipe(
+          tap((updated) => {
+            patchState(store, updateEntity({ id: updated.id!, changes: updated as AutomationRuleEntity }));
+            toaster.success(updated.isActive ? '::RuleActivated' : '::RuleDeactivated');
+          }),
+          catchError((err) => {
+            toaster.error(extractAbpErrorMessage(err, '::ToggleFailed'));
+            return EMPTY;
+          }),
+        )),
       )
     ),
   })),

@@ -22,45 +22,45 @@ export const AssetMaintenanceStore = signalStore(
     load: rxMethod<GetAssetMaintenanceListDto>(
       pipe(
         tap(() => patchState(store, { isLoading: true })),
-        switchMap((query) => service.getList(query)),
-        tap((result) => {
-          patchState(store, setAllEntities((result.items ?? []) as AssetMaintenanceEntity[], { selectId: (e) => e.id! }));
-          patchState(store, { totalCount: result.totalCount ?? 0, isLoading: false });
-        }),
-        catchError(() => {
-          patchState(store, { isLoading: false });
-          toaster.error('::FailedToLoad');
-          return EMPTY;
-        }),
+        switchMap((query) => service.getList(query).pipe(
+          tap((result) => {
+            patchState(store, setAllEntities((result.items ?? []) as AssetMaintenanceEntity[], { selectId: (e) => e.id! }));
+            patchState(store, { totalCount: result.totalCount ?? 0, isLoading: false });
+          }),
+          catchError(() => {
+            patchState(store, { isLoading: false });
+            toaster.error('::FailedToLoad');
+            return EMPTY;
+          }),
+        )),
       )
     ),
     create: rxMethod<CreateUpdateAssetMaintenanceDto>(
       pipe(
-        switchMap((input) => service.create(input)),
-        tap((created) => {
-          patchState(store, addEntity(created as AssetMaintenanceEntity, { selectId: (e) => e.id! }));
-          toaster.success('::SuccessfullyCreated');
-        }),
-        catchError((err) => {
-          toaster.error(extractAbpErrorMessage(err, '::CreateFailed'));
-          return EMPTY;
-        }),
+        switchMap((input) => service.create(input).pipe(
+          tap((created) => {
+            patchState(store, addEntity(created as AssetMaintenanceEntity, { selectId: (e) => e.id! }));
+            toaster.success('::SuccessfullyCreated');
+          }),
+          catchError((err) => {
+            toaster.error(extractAbpErrorMessage(err, '::CreateFailed'));
+            return EMPTY;
+          }),
+        )),
       )
     ),
     remove: rxMethod<string>(
       pipe(
-        switchMap((id) =>
-          service.delete(id).pipe(
-            tap(() => {
-              patchState(store, removeEntity(id));
-              toaster.success('::SuccessfullyDeleted');
-            })
-          )
-        ),
-        catchError((err) => {
-          toaster.error(extractAbpErrorMessage(err, '::DeleteFailed'));
-          return EMPTY;
-        }),
+        switchMap((id) => service.delete(id).pipe(
+          tap(() => {
+            patchState(store, removeEntity(id));
+            toaster.success('::SuccessfullyDeleted');
+          }),
+          catchError((err) => {
+            toaster.error(extractAbpErrorMessage(err, '::DeleteFailed'));
+            return EMPTY;
+          }),
+        )),
       )
     ),
   })),

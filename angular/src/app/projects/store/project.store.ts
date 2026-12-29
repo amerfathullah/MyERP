@@ -26,44 +26,47 @@ export const ProjectStore = signalStore(
     load: rxMethod<GetProjectListDto>(
       pipe(
         tap(() => patchState(store, { isLoading: true })),
-        switchMap((query) => service.getList(query)),
-        tap((result) => {
-          patchState(store, setAllEntities((result.items ?? []) as ProjectEntity[], { selectId: (e) => e.id! }));
-          patchState(store, { totalCount: result.totalCount ?? 0, isLoading: false });
-        }),
-        catchError((err) => {
-          patchState(store, { isLoading: false });
-          toaster.error('::FailedToLoad');
-          return EMPTY;
-        }),
+        switchMap((query) => service.getList(query).pipe(
+          tap((result) => {
+            patchState(store, setAllEntities((result.items ?? []) as ProjectEntity[], { selectId: (e) => e.id! }));
+            patchState(store, { totalCount: result.totalCount ?? 0, isLoading: false });
+          }),
+          catchError((err) => {
+            patchState(store, { isLoading: false });
+            toaster.error('::FailedToLoad');
+            return EMPTY;
+          }),
+        )),
       )
     ),
 
     create: rxMethod<any>(
       pipe(
-        switchMap((input) => service.create(input)),
-        tap((created) => {
-          patchState(store, addEntity(created as ProjectEntity, { selectId: (e) => e.id! }));
-          toaster.success('::SuccessfullyCreated');
-        }),
-        catchError((err) => {
-          toaster.error(extractAbpErrorMessage(err, '::CreateFailed'));
-          return EMPTY;
-        }),
+        switchMap((input) => service.create(input).pipe(
+          tap((created) => {
+            patchState(store, addEntity(created as ProjectEntity, { selectId: (e) => e.id! }));
+            toaster.success('::SuccessfullyCreated');
+          }),
+          catchError((err) => {
+            toaster.error(extractAbpErrorMessage(err, '::CreateFailed'));
+            return EMPTY;
+          }),
+        )),
       )
     ),
 
     update: rxMethod<{ id: string; input: any }>(
       pipe(
-        switchMap(({ id, input }) => service.update(id, input)),
-        tap((updated) => {
-          patchState(store, updateEntity({ id: updated.id!, changes: updated as ProjectEntity }));
-          toaster.success('::SuccessfullyUpdated');
-        }),
-        catchError((err) => {
-          toaster.error(extractAbpErrorMessage(err, '::UpdateFailed'));
-          return EMPTY;
-        }),
+        switchMap(({ id, input }) => service.update(id, input).pipe(
+          tap((updated) => {
+            patchState(store, updateEntity({ id: updated.id!, changes: updated as ProjectEntity }));
+            toaster.success('::SuccessfullyUpdated');
+          }),
+          catchError((err) => {
+            toaster.error(extractAbpErrorMessage(err, '::UpdateFailed'));
+            return EMPTY;
+          }),
+        )),
       )
     ),
 
@@ -75,11 +78,11 @@ export const ProjectStore = signalStore(
             patchState(store, { totalCount: store.totalCount() - 1 });
             toaster.success('::SuccessfullyDeleted');
           }),
+          catchError((err) => {
+            toaster.error(extractAbpErrorMessage(err, '::DeleteFailed'));
+            return EMPTY;
+          }),
         )),
-        catchError((err) => {
-          toaster.error(extractAbpErrorMessage(err, '::DeleteFailed'));
-          return EMPTY;
-        }),
       )
     ),
   })),
