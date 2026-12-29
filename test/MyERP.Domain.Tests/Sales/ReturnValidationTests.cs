@@ -676,6 +676,33 @@ public class ReturnValidationTests
     }
 
     [Fact]
+    public async System.Threading.Tasks.Task DeliveryNote_ValidateReturnAsync_AllowsStandaloneReturn_WhenCompanyDisallowsCreditNotesWithoutOriginal()
+    {
+        var dnRepo = Substitute.For<IRepository<DeliveryNote, Guid>>();
+        var soRepo = Substitute.For<IRepository<SalesOrder, Guid>>();
+        var companyRepo = Substitute.For<IRepository<Company, Guid>>();
+        var itemRepo = Substitute.For<IRepository<Item, Guid>>();
+
+        var companyId = Guid.NewGuid();
+        var company = new Company(companyId, "Test Company")
+        {
+            AllowCreditNoteWithoutOriginalInvoice = false
+        };
+        companyRepo.FindAsync(companyId).Returns(company);
+
+        var manager = new MyERP.Sales.DomainServices.DeliveryNoteManager(dnRepo, soRepo, companyRepo, itemRepo);
+
+        var returnDn = new DeliveryNote(Guid.NewGuid(), companyId, Guid.NewGuid(), Guid.NewGuid(), "DN-RET-EXT-02", DateTime.UtcNow)
+        {
+            IsReturn = true,
+            ReturnAgainstId = null
+        };
+        returnDn.AddItem(Guid.NewGuid(), "Return Item", -1m, 100m, 0m);
+
+        await Should.NotThrowAsync(() => manager.ValidateReturnAsync(returnDn));
+    }
+
+    [Fact]
     public async System.Threading.Tasks.Task DeliveryNote_ValidateReturnAsync_Throws_WhenStandaloneReturnSerialBelongsToDifferentCustomer()
     {
         var dnRepo = Substitute.For<IRepository<DeliveryNote, Guid>>();

@@ -133,18 +133,11 @@ public class DeliveryNoteManager : DomainService
                 .WithData("documentType", "Delivery Note");
         }
 
-        // Must reference an original delivery note or be an allowed external standalone return
+        // Goods may come back without an original delivery note (ERPNext validate_return checks the original
+        // only when return_against is set). Company.AllowCreditNoteWithoutOriginalInvoice is about LHDN
+        // credit notes, so it does not apply here.
         if (!returnDN.ReturnAgainstId.HasValue)
         {
-            var company = await _companyRepository.FindAsync(returnDN.CompanyId);
-            var isExternalAllowed = company?.AllowCreditNoteWithoutOriginalInvoice == true;
-
-            if (!isExternalAllowed)
-            {
-                throw new BusinessException(MyERPDomainErrorCodes.ReturnMustReferenceOriginal)
-                    .WithData("documentType", "Delivery Note");
-            }
-
             // Validate standalone serial ownership against return customer (PR selling_controller validate_standalone_serial_nos_customer)
             var serialValidation = _serialNoValidationService ?? LazyServiceProvider?.LazyGetService<SerialNoValidationService>();
             if (serialValidation != null)
