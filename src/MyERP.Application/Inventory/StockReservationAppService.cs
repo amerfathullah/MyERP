@@ -62,6 +62,47 @@ public class StockReservationAppService : ApplicationService, IStockReservationA
             query = query.Where(s => s.VoucherId == input.VoucherId.Value);
         if (!string.IsNullOrWhiteSpace(input.Status) && Enum.TryParse<DocumentStatus>(input.Status, true, out var status))
             query = query.Where(s => s.Status == status);
+        if (!string.IsNullOrWhiteSpace(input.Filter))
+        {
+            var term = input.Filter.Trim().ToLowerInvariant();
+            var matchingItemIds = new HashSet<Guid>();
+            var matchingWhIds = new HashSet<Guid>();
+            var matchingSoIds = new HashSet<Guid>();
+
+            var itemRepo = LazyServiceProvider?.LazyGetService<IRepository<Item, Guid>>();
+            if (itemRepo != null)
+            {
+                matchingItemIds = (await itemRepo.GetQueryableAsync())
+                    .Where(i => (i.ItemCode != null && i.ItemCode.ToLower().Contains(term))
+                             || (i.ItemName != null && i.ItemName.ToLower().Contains(term)))
+                    .Select(i => i.Id)
+                    .ToHashSet();
+            }
+
+            var whRepo = LazyServiceProvider?.LazyGetService<IRepository<Warehouse, Guid>>();
+            if (whRepo != null)
+            {
+                matchingWhIds = (await whRepo.GetQueryableAsync())
+                    .Where(w => w.Name != null && w.Name.ToLower().Contains(term))
+                    .Select(w => w.Id)
+                    .ToHashSet();
+            }
+
+            var soRepo = LazyServiceProvider?.LazyGetService<IRepository<Sales.Entities.SalesOrder, Guid>>();
+            if (soRepo != null)
+            {
+                matchingSoIds = (await soRepo.GetQueryableAsync())
+                    .Where(so => so.OrderNumber != null && so.OrderNumber.ToLower().Contains(term))
+                    .Select(so => so.Id)
+                    .ToHashSet();
+            }
+
+            query = query.Where(s =>
+                (s.VoucherType != null && s.VoucherType.ToLower().Contains(term))
+                || matchingItemIds.Contains(s.ItemId)
+                || matchingWhIds.Contains(s.WarehouseId)
+                || matchingSoIds.Contains(s.VoucherId));
+        }
 
         var totalCount = query.Count();
         var items = query.OrderByDescending(s => s.CreationTime)
@@ -199,6 +240,103 @@ public class StockReservationAppService : ApplicationService, IStockReservationA
     {
         var reservationManager = LazyServiceProvider.LazyGetRequiredService<StockReservationManager>();
         return await reservationManager.GetReservedQtyAsync(itemId, warehouseId);
+    }
+
+    /// <summary>
+    /// Reserves available unreserved stock for all pending stock items on a submitted Sales Order.
+    /// Mirrors ERPNext <c>SalesOrder.create_stock_reservation_entries</c>: supports partial reservation
+    /// up to available unreserved Bin stock per item/warehouse and requires Sales Order edit permission.
+    /// </summary>
+    [Authorize(MyERPPermissions.StockEntries.Create)]
+    public async Task<List<StockReservationEntryDto>> ReserveForOrderAsync(Guid salesOrderId)
+    {
+        await AuthorizationService.CheckAsync(MyERPPermissions.SalesOrders.Edit);
+
+        if (!await _settingProvider.IsTrueAsync(MyERPSettings.Stock.EnableStockReservation))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.StockReservationDisabled);
+        }
+
+        var soRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Sales.Entities.SalesOrder, Guid>>();
+        var so = await soRepo.GetAsync(salesOrderId, includeDetails: true);
+
+        if (so.Status is DocumentStatus.Draft or DocumentStatus.Cancelled or DocumentStatus.Closed)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("status", so.Status.ToString());
+        }
+
+        var itemRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Item, Guid>>();
+        var whRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Warehouse, Guid>>();
+        var binRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Bin, Guid>>();
+        var reservationManager = LazyServiceProvider.LazyGetRequiredService<StockReservationManager>();
+        var binService = LazyServiceProvider.LazyGetRequiredService<BinService>();
+        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+
+        var created = new List<StockReservationEntryDto>();
+
+        foreach (var soItem in so.Items)
+        {
+            if (soItem.IsClosed || !soItem.WarehouseId.HasValue)
+                continue;
+
+            var pendingQty = Math.Round(soItem.Quantity - soItem.DeliveredQty, 4, MidpointRounding.AwayFromZero);
+            if (pendingQty <= 0m)
+                continue;
+
+            var item = await itemRepo.FindAsync(soItem.ItemId);
+            if (item == null || !item.MaintainStock)
+                continue;
+
+            var warehouse = await whRepo.FindAsync(soItem.WarehouseId.Value);
+            if (warehouse == null || warehouse.IsGroup || warehouse.CompanyId != so.CompanyId)
+                continue;
+
+            var alreadyReservedForRow = await reservationManager.GetVoucherDetailReservedQtyAsync(
+                "SalesOrder", so.Id, soItem.Id);
+            var neededQty = Math.Round(pendingQty - alreadyReservedForRow, 4, MidpointRounding.AwayFromZero);
+            if (neededQty <= 0m)
+                continue;
+
+            var binQuery = await binRepo.GetQueryableAsync();
+            var actualQty = binQuery
+                .Where(b => b.ItemId == soItem.ItemId && b.WarehouseId == soItem.WarehouseId.Value)
+                .Select(b => b.ActualQty)
+                .FirstOrDefault();
+
+            var totalReserved = await reservationManager.GetReservedQtyAsync(soItem.ItemId, soItem.WarehouseId.Value);
+            var available = Math.Max(0m, Math.Round(actualQty - totalReserved, 4, MidpointRounding.AwayFromZero));
+            var reserveQty = Math.Min(neededQty, available);
+            if (reserveQty <= 0m)
+                continue;
+
+            var sre = new StockReservationEntry(
+                GuidGenerator.Create(), so.CompanyId, soItem.ItemId, soItem.WarehouseId.Value,
+                "SalesOrder", so.Id, reserveQty,
+                voucherQty: soItem.Quantity, tenantId: CurrentTenant.Id)
+            {
+                VoucherDetailId = soItem.Id,
+            };
+
+            sre.Submit();
+            await _repository.InsertAsync(sre, autoSave: true);
+            await binService.UpdateReservedQtyAsync(soItem.ItemId, soItem.WarehouseId.Value, reserveQty, sre.TenantId);
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "StockReservationEntry", sre.Id,
+                "Submitted", sre.CompanyId,
+                sre.Id.ToShortCode(), "Draft", "Submitted", CurrentUser.Id,
+                $"Reserved {sre.ReservedQty} qty of item {sre.ItemId.ToShortCode()} for SalesOrder {so.OrderNumber}", CurrentTenant.Id));
+
+            created.Add(ObjectMapper.Map<StockReservationEntry, StockReservationEntryDto>(sre));
+        }
+
+        if (created.Count == 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InsufficientStock)
+                .WithData("detail", "No unreserved stock available to reserve for this Sales Order.");
+        }
+
+        return created;
     }
 
     /// <summary>

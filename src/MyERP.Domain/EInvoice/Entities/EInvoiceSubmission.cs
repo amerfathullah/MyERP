@@ -106,4 +106,18 @@ public class EInvoiceSubmission : FullAuditedAggregateRoot<Guid>, IMultiTenant
         Status = "Cancelled";
         CancelledAt = DateTime.UtcNow;
     }
+
+    /// <summary>
+    /// Marks a supplier e-Invoice as rejected by the buyer via LHDN MyInvois
+    /// (<c>PUT /api/v1.0/documents/state/{uuid}/state</c> with <c>status = "rejected"</c>).
+    /// </summary>
+    public void MarkBuyerRejected(string reason, string? rawResponse = null)
+    {
+        Reason = reason;
+        if (!string.IsNullOrWhiteSpace(rawResponse))
+        {
+            RawResponse = rawResponse;
+        }
+        Status = "Rejected";
+    }
 }

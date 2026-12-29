@@ -244,9 +244,12 @@ export class SalesOrderDetailComponent implements OnInit, OnDestroy {
       if (this.permissionService?.getGrantedPolicy('MyERP.MaintenanceSchedules.Create') ?? true) {
         actions.push({ name: 'maintenance_schedule', label: this.l.instant('::MaintenanceSchedule'), icon: 'wrench', color: 'info' });
       }
-      // Per ERPNext commit 6968367cbc: show Unreserve only to users who can write the order
+      // Per ERPNext sales_order.js & commit 6968367cbc: show Reserve / Unreserve only to users who can write the order
       const canEditOrder = this.permissionService?.getGrantedPolicy('MyERP.SalesOrders.Edit') ?? true;
       if (canEditOrder) {
+        if (s === 'ToDeliverAndBill' || s === 'ToDeliver') {
+          actions.push({ name: 'reserve_stock', label: this.l.instant('::ReserveStock'), icon: 'lock', color: 'outline-primary' });
+        }
         actions.push({ name: 'cancel_reservations', label: this.l.instant('::CancelStockReservations'), icon: 'unlock', color: 'outline-danger' });
       }
     }
@@ -492,6 +495,16 @@ export class SalesOrderDetailComponent implements OnInit, OnDestroy {
         break;
       case 'maintenance_schedule':
         this.router.navigate(['/maintenance/schedules/new'], { queryParams: { salesOrderId: id } });
+        break;
+      case 'reserve_stock':
+        this.stockReservationService.reserveForOrder(id).subscribe({
+          next: (entries) => {
+            const count = entries?.length ?? 0;
+            this.toaster.success(count > 0 ? this.l.instant('::StockReservedSuccessfully') : '::SuccessfullySaved');
+            this.reloadAfterAction();
+          },
+          error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
+        });
         break;
       case 'cancel_reservations':
         this.confirmation.warn('::CancelReservationsConfirmation', '::AreYouSure').subscribe((status) => {

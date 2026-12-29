@@ -58,6 +58,19 @@ public class StockReconciliation : FullAuditedAggregateRoot<Guid>, IMultiTenant
         RecalculateDifference();
     }
 
+    /// <summary>
+    /// Refreshes an item row's book balance from the live Stock Ledger before submitting
+    /// (per ERPNext stock_reconciliation.py), keeping quantity and value differences accurate.
+    /// </summary>
+    public void SyncItemBookBalance(StockReconciliationItem item, decimal currentQuantity, decimal currentValuationRate)
+    {
+        if (Status != DocumentStatus.Draft)
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
+
+        item.SyncBookBalance(currentQuantity, currentValuationRate);
+        RecalculateDifference();
+    }
+
     public void Submit()
     {
         if (Status != DocumentStatus.Draft)

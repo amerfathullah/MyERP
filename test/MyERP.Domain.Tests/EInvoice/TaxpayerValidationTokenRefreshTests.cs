@@ -201,15 +201,97 @@ public class TaxpayerValidationTokenRefreshTests
         res.ErrorMessage.ShouldBe("Invalid TIN");
     }
 
+    [Fact]
+    public async Task LhdnApiClient_ValidateTaxpayerTinAsync_ReturnsValidOn200AndInvalidOn404()
+    {
+        var okHandler = new StubHttpMessageHandler(System.Net.HttpStatusCode.OK, "");
+        var okFactory = Substitute.For<System.Net.Http.IHttpClientFactory>();
+        okFactory.CreateClient("LhdnApi").Returns(new System.Net.Http.HttpClient(okHandler));
+        var client = new LhdnApiClient(okFactory, Substitute.For<Microsoft.Extensions.Logging.ILogger<LhdnApiClient>>());
+
+        var validRes = await client.ValidateTaxpayerTinAsync("tok", "C2584563200", "BRN", "202001012345", LhdnEnvironment.Sandbox);
+        validRes.IsValid.ShouldBeTrue();
+        validRes.StatusCode.ShouldBe(200);
+        okHandler.LastRequestUri.ShouldContain("/api/v1.0/taxpayer/validate/C2584563200?idType=BRN&idValue=202001012345");
+
+        var notFoundHandler = new StubHttpMessageHandler(System.Net.HttpStatusCode.NotFound, """{"error":"Not found"}""");
+        var nfFactory = Substitute.For<System.Net.Http.IHttpClientFactory>();
+        nfFactory.CreateClient("LhdnApi").Returns(new System.Net.Http.HttpClient(notFoundHandler));
+        var nfClient = new LhdnApiClient(nfFactory, Substitute.For<Microsoft.Extensions.Logging.ILogger<LhdnApiClient>>());
+
+        var invalidRes = await nfClient.ValidateTaxpayerTinAsync("tok", "C0000000000", "BRN", "999", LhdnEnvironment.Sandbox);
+        invalidRes.IsValid.ShouldBeFalse();
+        invalidRes.StatusCode.ShouldBe(404);
+    }
+
+    [Fact]
+    public async Task LhdnApiClient_RejectDocumentAsync_SendsRejectedStatusPayload()
+    {
+        var handler = new StubHttpMessageHandler(System.Net.HttpStatusCode.OK, """{"uuid":"DOC-1","status":"Rejected"}""");
+        var factory = Substitute.For<System.Net.Http.IHttpClientFactory>();
+        factory.CreateClient("LhdnApi").Returns(new System.Net.Http.HttpClient(handler));
+        var client = new LhdnApiClient(factory, Substitute.For<Microsoft.Extensions.Logging.ILogger<LhdnApiClient>>());
+
+        var res = await client.RejectDocumentAsync("tok", "DOC-1", "Incorrect unit price", LhdnEnvironment.Sandbox);
+        res.IsSuccess.ShouldBeTrue();
+        handler.LastRequestUri.ShouldContain("/api/v1.0/documents/state/DOC-1/state");
+        handler.LastRequestBody.ShouldContain("\"status\":\"rejected\"");
+        handler.LastRequestBody.ShouldContain("Incorrect unit price");
+    }
+
+    [Fact]
+    public async Task EInvoiceService_RejectAsync_MarksBuyerRejectedAndEnforces72hWindow()
+    {
+        var apiClient = Substitute.For<ILhdnApiClient>();
+        var submissionRepo = Substitute.For<Volo.Abp.Domain.Repositories.IRepository<MyERP.EInvoice.Entities.EInvoiceSubmission, System.Guid>>();
+        var successLogRepo = Substitute.For<Volo.Abp.Domain.Repositories.IRepository<MyERP.EInvoice.Entities.LhdnSuccessLog, System.Guid>>();
+        var subId = System.Guid.NewGuid();
+        var submission = new MyERP.EInvoice.Entities.EInvoiceSubmission(subId, System.Guid.NewGuid(), "PurchaseInvoice", System.Guid.NewGuid());
+        submission.MarkAccepted("SUB-1", "UUID-REJ-1", "LONG-1", null, "{}");
+        submission.Status = EInvoiceConsts.ValidStatus;
+
+        submissionRepo.GetAsync(subId).Returns(submission);
+        apiClient.RejectDocumentAsync("expired", "UUID-REJ-1", "Wrong tax", LhdnEnvironment.Sandbox)
+            .Returns(new LhdnCancelResponse { IsSuccess = false, StatusCode = 401, ErrorMessage = "Unauthorized" });
+        apiClient.RejectDocumentAsync("fresh", "UUID-REJ-1", "Wrong tax", LhdnEnvironment.Sandbox)
+            .Returns(new LhdnCancelResponse { IsSuccess = true, StatusCode = 200, RawJson = """{"status":"Rejected"}""" });
+
+        var svc = new EInvoiceService(apiClient, submissionRepo, successLogRepo);
+        var rejected = await svc.RejectAsync(subId, "Wrong tax", "expired", LhdnEnvironment.Sandbox,
+            refreshTokenAsync: () => Task.FromResult<string?>("fresh"));
+
+        rejected.Status.ShouldBe("Rejected");
+        rejected.Reason.ShouldBe("Wrong tax");
+
+        // Expired window (>72h) throws LhdnCancellationWindowExpired
+        var oldId = System.Guid.NewGuid();
+        var oldSub = new MyERP.EInvoice.Entities.EInvoiceSubmission(oldId, System.Guid.NewGuid(), "PurchaseInvoice", System.Guid.NewGuid())
+        {
+            DocumentUuid = "UUID-OLD",
+            Status = EInvoiceConsts.ValidStatus,
+            SubmittedAt = System.DateTime.UtcNow.AddHours(-73),
+        };
+        submissionRepo.GetAsync(oldId).Returns(oldSub);
+        var ex = await Should.ThrowAsync<Volo.Abp.BusinessException>(() =>
+            svc.RejectAsync(oldId, "Too late", "fresh", LhdnEnvironment.Sandbox));
+        ex.Code.ShouldBe(MyERPDomainErrorCodes.LhdnCancellationWindowExpired);
+    }
+
     private sealed class StubHttpMessageHandler : System.Net.Http.HttpMessageHandler
     {
         private readonly System.Net.HttpStatusCode _status;
         private readonly string _body;
+        public string LastRequestUri { get; private set; } = string.Empty;
+        public string LastRequestBody { get; private set; } = string.Empty;
         public StubHttpMessageHandler(System.Net.HttpStatusCode status, string body) { _status = status; _body = body; }
-        protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, System.Threading.CancellationToken cancellationToken)
-            => Task.FromResult(new System.Net.Http.HttpResponseMessage(_status)
+        protected override async Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, System.Threading.CancellationToken cancellationToken)
+        {
+            LastRequestUri = request.RequestUri?.ToString() ?? string.Empty;
+            LastRequestBody = request.Content != null ? await request.Content.ReadAsStringAsync(cancellationToken) : string.Empty;
+            return new System.Net.Http.HttpResponseMessage(_status)
             {
                 Content = new System.Net.Http.StringContent(_body, System.Text.Encoding.UTF8, "application/json")
-            });
+            };
+        }
     }
 }

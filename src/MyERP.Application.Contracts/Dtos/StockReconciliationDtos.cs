@@ -11,6 +11,8 @@ public class StockReconciliationDto : EntityDto<Guid>
     public DateTime PostingDate { get; set; }
     public string? Purpose { get; set; }
     public string? Notes { get; set; }
+    public Guid? ExpenseAccountId { get; set; }
+    public Guid? CostCenterId { get; set; }
     public DocumentStatus Status { get; set; }
     public decimal DifferenceAmount { get; set; }
     public StockReconciliationItemDto[] Items { get; set; } = [];

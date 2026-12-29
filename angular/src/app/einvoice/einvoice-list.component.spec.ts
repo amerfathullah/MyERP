@@ -201,4 +201,53 @@ describe('EInvoiceListComponent', () => {
       .toBeNull();
     expect(comp.canCancelEInvoice()).toBe(false);
   });
+
+  it('passes company/status/filter to getList, formats detail RawResponse JSON, and submits buyer rejection', () => {
+    const initial = {
+      id: 'sub-pi-1',
+      companyId: 'co-1',
+      sourceDocumentType: 'PurchaseInvoice',
+      sourceDocumentId: 'pi-1',
+      sourceDocumentNumber: 'PI-0001',
+      status: 'Valid',
+      rawResponse: '{"status":"Valid"}',
+    };
+    const rejected = { ...initial, status: 'Rejected', reason: 'Wrong price' };
+    const serviceMock = {
+      getList: vi.fn().mockReturnValue(of({ items: [initial], totalCount: 1 })),
+      reject: vi.fn().mockReturnValue(of(rejected)),
+    };
+    const toasterMock = { success: vi.fn(), error: vi.fn() };
+    const injector = Injector.create({
+      providers: [
+        { provide: EInvoiceService, useValue: serviceMock },
+        { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+        { provide: ToasterService, useValue: toasterMock },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'co-1' } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new EInvoiceListComponent());
+    comp.ngOnInit();
+    comp.searchTerm.set('PI-0001');
+    comp.onSearch();
+
+    expect(serviceMock.getList).toHaveBeenLastCalledWith(expect.objectContaining({
+      companyId: 'co-1',
+      filter: 'PI-0001',
+      skipCount: 0,
+    }));
+
+    comp.openDetailModal(initial as any);
+    expect(comp.detailTarget()?.id).toBe('sub-pi-1');
+    expect(comp.formatRawResponse(initial.rawResponse)).toContain('"status": "Valid"');
+
+    comp.openRejectModal(initial as any);
+    comp.rejectReason.set('  Wrong price  ');
+    comp.confirmReject();
+
+    expect(serviceMock.reject).toHaveBeenCalledWith({ submissionId: 'sub-pi-1', reason: 'Wrong price' });
+    expect(comp.items()[0].status).toBe('Rejected');
+    expect(toasterMock.success).toHaveBeenCalledWith('::LhdnRejectedSuccessfully');
+  });
 });

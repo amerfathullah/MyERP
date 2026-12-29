@@ -396,6 +396,29 @@ public class LhdnApiClient : ILhdnApiClient, ITransientDependency
         };
     }
 
+    public async Task<LhdnCancelResponse> RejectDocumentAsync(string accessToken, string documentUuid, string reason, LhdnEnvironment environment)
+    {
+        var client = _httpClientFactory.CreateClient(LhdnApiOptions.HttpClientName);
+        var url = $"{GetBaseUrl(environment)}/api/v1.0/documents/state/{documentUuid}/state";
+
+        var effectiveReason = string.IsNullOrWhiteSpace(reason) ? "Rejected from ERP system by buyer" : reason.Trim();
+        var payload = JsonSerializer.Serialize(new { status = "rejected", reason = effectiveReason });
+        var request = new HttpRequestMessage(HttpMethod.Put, url);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
+
+        var response = await client.SendAsync(request);
+        var rawJson = await response.Content.ReadAsStringAsync();
+
+        return new LhdnCancelResponse
+        {
+            IsSuccess = response.IsSuccessStatusCode,
+            StatusCode = (int)response.StatusCode,
+            ErrorMessage = response.IsSuccessStatusCode ? null : rawJson,
+            RawJson = rawJson
+        };
+    }
+
     public async Task<LhdnTaxpayerSearchResponse> SearchTaxpayerAsync(
         string accessToken, string? idType, string? idValue, LhdnEnvironment environment, string? taxpayerName = null)
     {
@@ -491,6 +514,76 @@ public class LhdnApiClient : ILhdnApiClient, ITransientDependency
             {
                 IsFound = false,
                 StatusCode = 500,
+                ErrorMessage = $"API request failed: {ex.Message}"
+            };
+        }
+    }
+
+    public async Task<LhdnTinValidationResponse> ValidateTaxpayerTinAsync(
+        string accessToken, string tin, string idType, string idValue, LhdnEnvironment environment)
+    {
+        if (string.IsNullOrWhiteSpace(tin) || string.IsNullOrWhiteSpace(idType) || string.IsNullOrWhiteSpace(idValue))
+        {
+            return new LhdnTinValidationResponse
+            {
+                IsValid = false,
+                StatusCode = 400,
+                Tin = tin,
+                IdType = idType,
+                IdValue = idValue,
+                ErrorMessage = "TIN, ID Type, and ID Value are all required for LHDN TIN validation."
+            };
+        }
+
+        var client = _httpClientFactory.CreateClient(LhdnApiOptions.HttpClientName);
+        var url = $"{GetBaseUrl(environment)}/api/v1.0/taxpayer/validate/{Uri.EscapeDataString(tin.Trim())}?idType={Uri.EscapeDataString(idType.Trim())}&idValue={Uri.EscapeDataString(idValue.Trim())}";
+
+        var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+
+        try
+        {
+            var response = await client.SendAsync(request);
+            var rawJson = await response.Content.ReadAsStringAsync();
+
+            if (response.IsSuccessStatusCode)
+            {
+                return new LhdnTinValidationResponse
+                {
+                    IsValid = true,
+                    StatusCode = (int)response.StatusCode,
+                    Tin = tin.Trim(),
+                    IdType = idType.Trim(),
+                    IdValue = idValue.Trim(),
+                    RawJson = rawJson
+                };
+            }
+
+            var errorMsg = response.StatusCode == System.Net.HttpStatusCode.NotFound
+                ? "TIN and ID combination is not valid in LHDN."
+                : $"Status code: {(int)response.StatusCode} {(string.IsNullOrWhiteSpace(rawJson) ? "LHDN TIN validation failed." : rawJson.Trim())}";
+
+            return new LhdnTinValidationResponse
+            {
+                IsValid = false,
+                StatusCode = (int)response.StatusCode,
+                Tin = tin.Trim(),
+                IdType = idType.Trim(),
+                IdValue = idValue.Trim(),
+                RawJson = rawJson,
+                ErrorMessage = errorMsg
+            };
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "LHDN ValidateTaxpayerTin exception");
+            return new LhdnTinValidationResponse
+            {
+                IsValid = false,
+                StatusCode = 500,
+                Tin = tin.Trim(),
+                IdType = idType.Trim(),
+                IdValue = idValue.Trim(),
                 ErrorMessage = $"API request failed: {ex.Message}"
             };
         }

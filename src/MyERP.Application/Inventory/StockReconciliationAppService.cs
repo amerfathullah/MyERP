@@ -400,6 +400,19 @@ public class StockReconciliationAppService : ApplicationService, IStockReconcili
         }
         await ValidateStockFrozenDateAsync(sr.CompanyId, sr.PostingDate);
 
+        // Refresh live book balances from SLE before reservation, putaway, SLE, Bin, and GL checks
+        // (per ERPNext stock_reconciliation.py: stale draft current_qty/rate must not diverge SLE/Bin/GL).
+        var livePrevSles = new Dictionary<Guid, StockLedgerEntry?>();
+        foreach (var item in sr.Items)
+        {
+            var prevSle = await _valuationService.GetPreviousSleAsync(item.ItemId, item.WarehouseId, sr.PostingDate);
+            livePrevSles[item.Id] = prevSle;
+            if (prevSle != null)
+            {
+                sr.SyncItemBookBalance(item, prevSle.BalanceQuantity, prevSle.ValuationRate);
+            }
+        }
+
         await ValidateSerialAndBatchBundlesAsync(sr);
         await ValidateNoActiveReservationsAsync(sr);
         await ValidateExpenseAccountAsync(sr);
@@ -416,10 +429,10 @@ public class StockReconciliationAppService : ApplicationService, IStockReconcili
         var entriesCreated = 0;
         foreach (var item in sr.Items)
         {
-            var qtyDiff = item.QuantityDifference; // NewQty - CurrentQty
-            var prevSle = await _valuationService.GetPreviousSleAsync(item.ItemId, item.WarehouseId, sr.PostingDate);
+            var prevSle = livePrevSles[item.Id];
             var prevQty = prevSle?.BalanceQuantity ?? item.CurrentQuantity;
             var prevVal = prevSle?.BalanceValue ?? (item.CurrentQuantity * item.CurrentValuationRate);
+            var qtyDiff = item.QuantityDifference; // NewQty - CurrentQty (synced to live prevSle when present)
 
             var isStrandedValueAdjustment = item.NewQuantity == 0 && prevQty == 0 && prevVal != 0;
             if (qtyDiff == 0 && item.NewValuationRate == item.CurrentValuationRate && !isStrandedValueAdjustment)
@@ -439,10 +452,11 @@ public class StockReconciliationAppService : ApplicationService, IStockReconcili
                 voucherId: sr.Id,
                 tenantId: sr.TenantId,
                 serialAndBatchBundleId: item.SerialAndBatchBundleId ?? item.CurrentSerialAndBatchBundleId,
-                isAdjustmentEntry: isAdjustment);
+                isAdjustmentEntry: isAdjustment,
+                allowZeroValuationRate: item.AllowZeroValuationRate);
 
             // Update Bin with the difference
-            var valueDiff = item.DifferenceAmount;
+            var valueDiff = isStrandedValueAdjustment ? -prevVal : item.DifferenceAmount;
             await _binService.ApplyStockMovementAsync(
                 item.ItemId, item.WarehouseId,
                 qtyDiff, valueDiff, sr.TenantId);

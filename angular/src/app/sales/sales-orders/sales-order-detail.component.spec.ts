@@ -317,7 +317,10 @@ describe('SalesOrderDetailComponent Logic', () => {
       };
       const routerMock = { navigate: vi.fn() };
       const toasterMock = { success: vi.fn(), error: vi.fn(), warn: vi.fn(), info: vi.fn() };
-      const stockReservationMock = { cancelForOrder: vi.fn().mockReturnValue(of(void 0)) };
+      const stockReservationMock = {
+        cancelForOrder: vi.fn().mockReturnValue(of(void 0)),
+        reserveForOrder: vi.fn().mockReturnValue(of([{ id: 'sre-1', reservedQty: 5 }])),
+      };
       const proformaMock = {
         getForSalesOrder: vi.fn().mockReturnValue(of([{ id: 'pf-1', proformaNumber: 'PF-001', grandTotal: 500 }])),
         getProformedTotals: vi.fn().mockReturnValue(of([{ salesOrderItemId: 'soi-1', orderedQty: 5, proformedQty: 2, remainingQty: 3 }])),
@@ -404,6 +407,16 @@ describe('SalesOrderDetailComponent Logic', () => {
 
       expect(toasterMock.success).toHaveBeenCalledWith('::PurchaseOrdersCreated');
       expect(routerMock.navigate).toHaveBeenCalledWith(['/purchasing/orders']);
+    });
+
+    it('reserves stock for the order via reserve_stock workflow action', () => {
+      const { comp, stockReservationMock, toasterMock } = createComponent();
+      expect(comp.workflowActions.some(a => a.name === 'reserve_stock')).toBe(true);
+
+      comp.onWorkflowAction('reserve_stock');
+
+      expect(stockReservationMock.reserveForOrder).toHaveBeenCalledWith('so-1');
+      expect(toasterMock.success).toHaveBeenCalledWith('::StockReservedSuccessfully');
     });
 
     it('cancels active stock reservations for the order on confirmation', () => {

@@ -21,8 +21,14 @@ public interface ILhdnApiClient
     /// <summary>Cancel a submitted document within 72-hour window.</summary>
     Task<LhdnCancelResponse> CancelDocumentAsync(string accessToken, string documentUuid, string reason, LhdnEnvironment environment);
 
+    /// <summary>Reject a received supplier document within 72-hour window (buyer-side rejection).</summary>
+    Task<LhdnCancelResponse> RejectDocumentAsync(string accessToken, string documentUuid, string reason, LhdnEnvironment environment);
+
     /// <summary>Search for taxpayer TIN by ID type and value, or by taxpayer name.</summary>
     Task<LhdnTaxpayerSearchResponse> SearchTaxpayerAsync(string accessToken, string? idType, string? idValue, LhdnEnvironment environment, string? taxpayerName = null);
+
+    /// <summary>Validate an existing taxpayer TIN + ID type/value pair against LHDN.</summary>
+    Task<LhdnTinValidationResponse> ValidateTaxpayerTinAsync(string accessToken, string tin, string idType, string idValue, LhdnEnvironment environment);
 }
 
 public class LhdnSubmissionResponse
@@ -64,6 +70,17 @@ public class LhdnTaxpayerSearchResponse
     public int StatusCode { get; set; }
     public string? Tin { get; set; }
     public string? TaxpayerName { get; set; }
+    public string? RawJson { get; set; }
+    public string? ErrorMessage { get; set; }
+}
+
+public class LhdnTinValidationResponse
+{
+    public bool IsValid { get; set; }
+    public int StatusCode { get; set; }
+    public string? Tin { get; set; }
+    public string? IdType { get; set; }
+    public string? IdValue { get; set; }
     public string? RawJson { get; set; }
     public string? ErrorMessage { get; set; }
 }

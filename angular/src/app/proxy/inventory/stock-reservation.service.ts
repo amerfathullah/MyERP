@@ -71,4 +71,12 @@ export class StockReservationService {
       params: { itemId, warehouseId },
     },
       { apiName: this.apiName,...config });
+
+  reserveForOrder = (salesOrderId: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, StockReservationEntryDto[]>({
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/stock-reservation/reserve-for-order/${salesOrderId}`,
+    },
+      { apiName: this.apiName,...config });
 }

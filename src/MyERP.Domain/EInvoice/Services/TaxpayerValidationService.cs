@@ -53,6 +53,64 @@ public class TaxpayerValidationService : ITransientDependency
     {
         ValidateTaxpayerSearchInputs(idType, idValue, taxpayerName);
 
+        var (environment, accessToken) = await ResolveEnvironmentAndTokenAsync();
+
+        var result = await _lhdnApiClient.SearchTaxpayerAsync(accessToken, idType, idValue, environment, taxpayerName);
+
+        // Per MyInvois search_taxpayer.py: retry once after refreshing bearer token on 401 or 500
+        if (!result.IsFound && result.StatusCode is 401 or 500)
+        {
+            var refreshedToken = await TryRefreshAccessTokenAsync(environment);
+            if (!string.IsNullOrWhiteSpace(refreshedToken))
+            {
+                result = await _lhdnApiClient.SearchTaxpayerAsync(refreshedToken, idType, idValue, environment, taxpayerName);
+            }
+        }
+
+        if (!result.IsFound && (!string.IsNullOrEmpty(result.ErrorMessage) || result.StatusCode >= 400))
+        {
+            var hasStatusPrefix = !string.IsNullOrWhiteSpace(result.ErrorMessage)
+                && result.ErrorMessage.TrimStart().StartsWith("Status code:", StringComparison.OrdinalIgnoreCase);
+
+            var formatted = result.StatusCode >= 400 && !hasStatusPrefix
+                ? FormatTaxpayerSearchFailureMessage(result.StatusCode, result.ErrorMessage)
+                : $"API request failed: {result.ErrorMessage}";
+
+            throw new Volo.Abp.UserFriendlyException(formatted);
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Verifies an existing TIN + ID Type/Value pair via LHDN <c>GET /api/v1.0/taxpayer/validate/{tin}</c>.
+    /// Retries once with a refreshed token on 401/500 and returns a non-throwing result for 200 (valid) / 404 (invalid).
+    /// </summary>
+    public async Task<LhdnTinValidationResponse> ValidateTaxpayerTinAsync(string tin, string idType, string idValue)
+    {
+        if (string.IsNullOrWhiteSpace(tin) || string.IsNullOrWhiteSpace(idType) || string.IsNullOrWhiteSpace(idValue))
+        {
+            throw new Volo.Abp.UserFriendlyException("TIN, ID Type, and ID Value are all required for LHDN TIN validation.");
+        }
+
+        var (environment, accessToken) = await ResolveEnvironmentAndTokenAsync();
+
+        var result = await _lhdnApiClient.ValidateTaxpayerTinAsync(accessToken, tin, idType, idValue, environment);
+
+        if (!result.IsValid && result.StatusCode is 401 or 500)
+        {
+            var refreshedToken = await TryRefreshAccessTokenAsync(environment);
+            if (!string.IsNullOrWhiteSpace(refreshedToken))
+            {
+                result = await _lhdnApiClient.ValidateTaxpayerTinAsync(refreshedToken, tin, idType, idValue, environment);
+            }
+        }
+
+        return result;
+    }
+
+    private async Task<(LhdnEnvironment Environment, string AccessToken)> ResolveEnvironmentAndTokenAsync()
+    {
         var environment = ParseEnvironment(await _settingProvider.GetOrNullAsync("EInvoice.Environment"));
         var accessToken = await _settingProvider.GetOrNullAsync("EInvoice.AccessToken");
         var tokenExpiry = await _settingProvider.GetOrNullAsync("EInvoice.TokenExpiresAt");
@@ -80,31 +138,7 @@ public class TaxpayerValidationService : ITransientDependency
             throw new Volo.Abp.UserFriendlyException("Cannot validate taxpayer. E-Invoice API is not connected or token is missing.");
         }
 
-        var result = await _lhdnApiClient.SearchTaxpayerAsync(accessToken, idType, idValue, environment, taxpayerName);
-
-        // Per MyInvois search_taxpayer.py: retry once after refreshing bearer token on 401 or 500
-        if (!result.IsFound && result.StatusCode is 401 or 500)
-        {
-            var refreshedToken = await TryRefreshAccessTokenAsync(environment);
-            if (!string.IsNullOrWhiteSpace(refreshedToken))
-            {
-                result = await _lhdnApiClient.SearchTaxpayerAsync(refreshedToken, idType, idValue, environment, taxpayerName);
-            }
-        }
-
-        if (!result.IsFound && (!string.IsNullOrEmpty(result.ErrorMessage) || result.StatusCode >= 400))
-        {
-            var hasStatusPrefix = !string.IsNullOrWhiteSpace(result.ErrorMessage)
-                && result.ErrorMessage.TrimStart().StartsWith("Status code:", StringComparison.OrdinalIgnoreCase);
-
-            var formatted = result.StatusCode >= 400 && !hasStatusPrefix
-                ? FormatTaxpayerSearchFailureMessage(result.StatusCode, result.ErrorMessage)
-                : $"API request failed: {result.ErrorMessage}";
-
-            throw new Volo.Abp.UserFriendlyException(formatted);
-        }
-
-        return result;
+        return (environment, accessToken);
     }
 
     private async Task<string?> TryRefreshAccessTokenAsync(LhdnEnvironment environment)

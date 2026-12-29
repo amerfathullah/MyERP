@@ -33,4 +33,21 @@ describe('StockReservationDetailComponent', () => {
 
     expect(toasterMock.error).toHaveBeenCalledWith('Work Order reservation in use');
   });
+
+  it('maps DocumentStatus.Cancelled (4) to Cancelled badge instead of Unknown', () => {
+    const injector = Injector.create({
+      providers: [
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'sre-2' } } } },
+        { provide: ConfirmationService, useValue: { warn: vi.fn() } },
+        { provide: StockReservationService, useValue: { get: vi.fn().mockReturnValue(of({ id: 'sre-2', status: 4 })) } },
+        { provide: WarehouseService, useValue: { get: vi.fn() } },
+        { provide: ItemService, useValue: { get: vi.fn() } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new StockReservationDetailComponent());
+    expect(comp.getStatusName(4)).toBe('Cancelled');
+    expect(comp.getStatusClass(4)).toBe('bg-danger');
+  });
 });

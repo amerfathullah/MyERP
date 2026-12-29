@@ -4,6 +4,7 @@ import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { EInvoiceSettingsComponent } from './einvoice-settings.component';
 import { EInvoiceSettingsService } from '../../proxy/einvoice/einvoice-settings.service';
+import { EInvoiceService } from '../../proxy/einvoice/einvoice.service';
 
 describe('Settings EInvoiceSettingsComponent', () => {
   it('surfaces toaster errors and resets busy flags when actions fail', () => {
@@ -77,5 +78,32 @@ describe('Settings EInvoiceSettingsComponent', () => {
 
     expect(service.searchTaxpayer).toHaveBeenCalledWith('BRN', '202001001234');
     expect(toaster.error).toHaveBeenCalledWith('LHDN Client ID is required.');
+  });
+
+  it('validates TIN + ID pair via EInvoiceService.validateTaxpayerTin', () => {
+    const eInvoiceApi = {
+      validateTaxpayerTin: vi.fn().mockReturnValue(of({ isValid: true, statusCode: 200, tin: 'C2584563200' })),
+    };
+    const injector = Injector.create({
+      providers: [
+        { provide: EInvoiceSettingsService, useValue: { getConnectionStatus: vi.fn().mockReturnValue(of({})) } },
+        { provide: EInvoiceService, useValue: eInvoiceApi },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new EInvoiceSettingsComponent());
+    comp.validateTinValue = ' C2584563200 ';
+    comp.validateIdType = 'BRN';
+    comp.validateIdValue = ' 202001012345 ';
+    comp.validateTaxpayerTin();
+
+    expect(eInvoiceApi.validateTaxpayerTin).toHaveBeenCalledWith({
+      tin: 'C2584563200',
+      idType: 'BRN',
+      idValue: '202001012345',
+    });
+    expect(comp.tinValidationResult()?.isValid).toBe(true);
+    expect(comp.isValidatingTin()).toBe(false);
   });
 });

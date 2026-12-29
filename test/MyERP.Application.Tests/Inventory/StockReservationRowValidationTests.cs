@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using MyERP.Core;
 using MyERP.Core.Entities;
@@ -61,6 +62,58 @@ public abstract class StockReservationRowValidationTests<TStartupModule> : MyERP
 
                 var ex = await Should.ThrowAsync<BusinessException>(() => appService.CreateAsync(dto));
                 ex.Code.ShouldBe(MyERPDomainErrorCodes.SalesOrderItemDoesNotBelongToOrder);
+            }
+            finally
+            {
+                await settingManager.SetGlobalAsync(MyERP.Settings.MyERPSettings.Stock.EnableStockReservation, "false");
+            }
+        });
+    }
+
+    [Fact]
+    public async Task ReserveForOrderAsync_ReservesAvailableStockPartiallyAndUpdatesBin()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var settingManager = GetRequiredService<Volo.Abp.SettingManagement.ISettingManager>();
+            await settingManager.SetGlobalAsync(MyERP.Settings.MyERPSettings.Stock.EnableStockReservation, "true");
+            try
+            {
+                var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
+                var itemRepo = GetRequiredService<IRepository<Item, Guid>>();
+                var warehouseRepo = GetRequiredService<IRepository<Warehouse, Guid>>();
+                var binRepo = GetRequiredService<IRepository<Bin, Guid>>();
+                var soRepo = GetRequiredService<IRepository<SalesOrder, Guid>>();
+                var appService = GetRequiredService<IStockReservationAppService>();
+
+                var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "SO Reserve Co"), autoSave: true);
+                var item = await itemRepo.InsertAsync(new Item(Guid.NewGuid(), company.Id, "RES-ORD-1", "Reservable Widget", ItemType.Goods), autoSave: true);
+                var warehouse = await warehouseRepo.InsertAsync(new Warehouse(Guid.NewGuid(), company.Id, "Reserve Main WH"), autoSave: true);
+                await binRepo.InsertAsync(new Bin(Guid.NewGuid(), item.Id, warehouse.Id) { ActualQty = 6m }, autoSave: true);
+
+                var so = new SalesOrder(Guid.NewGuid(), company.Id, Guid.NewGuid(), "SO-RES-100", DateTime.UtcNow);
+                so.AddItem(item.Id, "Widget", 10m, 50m, 0m);
+                so.Items[0].WarehouseId = warehouse.Id;
+                so.Submit();
+                await soRepo.InsertAsync(so, autoSave: true);
+
+                var entries = await appService.ReserveForOrderAsync(so.Id);
+                entries.Count.ShouldBe(1);
+                entries[0].ReservedQty.ShouldBe(6m);
+                entries[0].VoucherId.ShouldBe(so.Id);
+
+                var bin = (await binRepo.GetListAsync(b => b.ItemId == item.Id && b.WarehouseId == warehouse.Id)).Single();
+                bin.ReservedQty.ShouldBe(6m);
+
+                // Searching by order number or item code returns the reservation
+                var filtered = await appService.GetListAsync(new GetStockReservationListDto
+                {
+                    CompanyId = company.Id,
+                    Filter = "SO-RES-100",
+                    MaxResultCount = 10,
+                });
+                filtered.TotalCount.ShouldBe(1);
+                filtered.Items[0].Id.ShouldBe(entries[0].Id);
             }
             finally
             {

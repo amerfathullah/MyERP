@@ -1,7 +1,7 @@
 import { Component, computed, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
@@ -85,12 +85,14 @@ export class StockReservationFormComponent implements OnInit {
   private warehouseService = inject(WarehouseService);
   private companyContext = inject(CompanyContextService);
   private fb = inject(FormBuilder);
+  private route = inject(ActivatedRoute, { optional: true });
   private router = inject(Router);
   private toaster = inject(ToasterService);
 
   salesOrders = signal<SalesOrderDto[]>([]);
   soItems = signal<SalesOrderItemDto[]>([]);
   warehouses = signal<WarehouseDto[]>([]);
+  selectedSoItemId = signal<string>('');
   existingReservedQty = signal<number | null>(null);
   isSaving = signal(false);
 
@@ -101,7 +103,7 @@ export class StockReservationFormComponent implements OnInit {
   });
 
   selectedSoItem = computed(() => {
-    const id = this.form.get('soItemId')?.value;
+    const id = this.selectedSoItemId();
     return this.soItems().find(i => i.id === id) ?? null;
   });
 
@@ -121,6 +123,11 @@ export class StockReservationFormComponent implements OnInit {
     const cid = this.companyContext.currentCompanyId();
     this.salesOrderService.getList({ skipCount: 0, maxResultCount: 200, companyId: cid ?? undefined } as any).subscribe(r => {
       this.salesOrders.set((r.items ?? []).filter((so: any) => !UNRESERVABLE_SO_STATUSES.includes(so.status)));
+      const preselectedSoId = this.route?.snapshot?.queryParamMap?.get('salesOrderId');
+      if (preselectedSoId && !this.form.get('salesOrderId')?.value) {
+        this.form.patchValue({ salesOrderId: preselectedSoId });
+        this.onSalesOrderChange();
+      }
     });
     this.warehouseService.getList({ companyId: cid || undefined, skipCount: 0, maxResultCount: 200, sorting: 'name asc' } as any).subscribe(r => {
       const filtered = (r.items ?? []).filter((w: any) =>
@@ -133,6 +140,7 @@ export class StockReservationFormComponent implements OnInit {
   onSalesOrderChange(): void {
     const soId = this.form.get('salesOrderId')?.value;
     this.form.patchValue({ soItemId: '', reservedQty: 0 });
+    this.selectedSoItemId.set('');
     this.soItems.set([]);
     this.existingReservedQty.set(null);
     if (!soId) return;
@@ -143,6 +151,7 @@ export class StockReservationFormComponent implements OnInit {
   }
 
   onSoItemChange(): void {
+    this.selectedSoItemId.set(this.form.get('soItemId')?.value ?? '');
     const item = this.selectedSoItem();
     this.form.patchValue({ reservedQty: item ? this.pendingQty(item) : 0 });
     this.existingReservedQty.set(null);

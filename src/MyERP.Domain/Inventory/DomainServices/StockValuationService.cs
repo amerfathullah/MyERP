@@ -69,7 +69,8 @@ public class StockValuationService : DomainService
         Guid? serialAndBatchBundleId = null,
         Guid? projectId = null,
         Guid? voucherDetailNo = null,
-        Guid? dependantSleVoucherDetailNo = null)
+        Guid? dependantSleVoucherDetailNo = null,
+        bool allowZeroValuationRate = false)
     {
         var item = await _itemRepository.GetAsync(itemId);
         var previousSle = await GetPreviousSleAsync(itemId, warehouseId, postingDate);
@@ -135,13 +136,14 @@ public class StockValuationService : DomainService
                 var prevQty = previousSle?.BalanceQuantity ?? 0;
                 if (prevQty > 0)
                 {
-                    valuationRate = incomingRate > 0 ? incomingRate : (previousSle?.ValuationRate ?? 0);
+                    var allowExplicitZero = allowZeroValuationRate && incomingRate == 0m;
+                    valuationRate = (incomingRate > 0 || allowExplicitZero) ? incomingRate : (previousSle?.ValuationRate ?? 0);
                     newBalanceQty = prevQty;
                     newBalanceValue = Math.Max(0, newBalanceQty * valuationRate);
                     if (item.ValuationMethod == ValuationMethod.FIFO || item.ValuationMethod == ValuationMethod.LIFO)
                     {
                         var queue = FifoValuation.Deserialize(previousSle?.StockQueue, item.ValuationMethod == ValuationMethod.LIFO);
-                        if (incomingRate > 0)
+                        if (incomingRate > 0 || allowExplicitZero)
                         {
                             queue.RestateRate(incomingRate);
                         }

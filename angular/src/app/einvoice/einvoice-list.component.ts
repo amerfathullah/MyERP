@@ -69,16 +69,28 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
 
         <!-- Filter bar -->
         <div class="card-body border-bottom py-2">
-          <div class="d-flex gap-2 flex-wrap align-items-center">
-            <label class="small text-muted mb-0">{{ '::FilterByStatus' | abpLocalization }}:</label>
-            @for (s of statuses; track s) {
-              <button class="btn btn-sm"
-                [class.btn-secondary]="filterStatus() !== s"
-                [class.btn-primary]="filterStatus() === s"
-                (click)="setFilter(s)">
-                {{ (s ? '::' + s : '::All') | abpLocalization }}
+          <div class="d-flex gap-2 flex-wrap align-items-center justify-content-between">
+            <div class="d-flex gap-2 flex-wrap align-items-center">
+              <label class="small text-muted mb-0">{{ '::FilterByStatus' | abpLocalization }}:</label>
+              @for (s of statuses; track s) {
+                <button class="btn btn-sm"
+                  [class.btn-secondary]="filterStatus() !== s"
+                  [class.btn-primary]="filterStatus() === s"
+                  (click)="setFilter(s)">
+                  {{ (s ? '::' + s : '::All') | abpLocalization }}
+                </button>
+              }
+            </div>
+            <div class="input-group input-group-sm" style="max-width: 280px">
+              <input type="text" class="form-control"
+                [ngModel]="searchTerm()"
+                (ngModelChange)="searchTerm.set($event)"
+                (keyup.enter)="onSearch()"
+                [placeholder]="'::SearchSubmissionsPlaceholder' | abpLocalization" />
+              <button class="btn btn-outline-secondary" type="button" (click)="onSearch()">
+                <i class="fa fa-search"></i>
               </button>
-            }
+            </div>
           </div>
         </div>
 
@@ -106,9 +118,9 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
                   <tr>
                     <td class="fw-semibold small">{{ inv.sourceDocumentType }}<br>
                       @if (getSourceDocumentRoute(inv); as route) {
-                        <a [routerLink]="route" class="text-decoration-none">{{ inv.sourceDocumentId }}</a>
+                        <a [routerLink]="route" class="text-decoration-none">{{ inv.sourceDocumentNumber || inv.sourceDocumentId }}</a>
                       } @else {
-                        <span class="text-muted">{{ inv.sourceDocumentId }}</span>
+                        <span class="text-muted">{{ inv.sourceDocumentNumber || inv.sourceDocumentId }}</span>
                       }
                     </td>
                     <td><span class="badge bg-info text-dark">{{ inv.documentTypeCode || '01' }}</span></td>
@@ -133,9 +145,21 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
                     </td>
                     <td>
                       <div class="btn-group btn-group-sm">
+                        <button class="btn btn-outline-secondary" [title]="'::ViewDetails' | abpLocalization" (click)="openDetailModal(inv)">
+                          <i class="fa fa-eye"></i>
+                        </button>
                         <button class="btn btn-outline-primary" [disabled]="refreshingId() === inv.id" [title]="'::RefreshStatus' | abpLocalization" (click)="refreshStatus(inv)">
                           <i class="fa fa-refresh" [class.fa-spin]="refreshingId() === inv.id"></i>
                         </button>
+                        @if (canCancelEInvoice() && inv.sourceDocumentType === 'PurchaseInvoice' && (inv.status === 'Valid' || isAwaiting(inv.status))) {
+                          <button
+                            class="btn btn-outline-warning"
+                            [disabled]="isCancellationWindowExpired(inv)"
+                            [title]="(isCancellationWindowExpired(inv) ? '::CancellationNotAllowedAfter72Hours' : '::RejectEInvoice') | abpLocalization"
+                            (click)="openRejectModal(inv)">
+                            <i class="fa fa-ban"></i>
+                          </button>
+                        }
                         @if (canCancelEInvoice() && (inv.status === 'Valid' || isAwaiting(inv.status))) {
                           <button
                             class="btn btn-outline-danger"
@@ -202,6 +226,92 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
           </div>
         </div>
       }
+
+      @if (rejectTarget(); as target) {
+        <div class="modal d-block" tabindex="-1" style="background: rgba(0,0,0,0.45)">
+          <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+              <div class="modal-header py-2">
+                <h6 class="modal-title text-warning">
+                  <i class="fa fa-ban me-1"></i>{{ '::RejectEInvoice' | abpLocalization }}
+                </h6>
+                <button type="button" class="btn-close" (click)="closeRejectModal()" [disabled]="isRejecting()"></button>
+              </div>
+              <div class="modal-body">
+                <div class="alert alert-warning small py-2 mb-3">
+                  {{ '::RejectEInvoiceWarning' | abpLocalization }}
+                </div>
+                <div class="small text-muted mb-2">
+                  <strong>{{ target.sourceDocumentType }}</strong> · {{ target.sourceDocumentNumber || target.documentUuid || target.sourceDocumentId }}
+                </div>
+                <label class="form-label small fw-semibold">{{ '::RejectReason' | abpLocalization }} *</label>
+                <textarea
+                  class="form-control form-control-sm"
+                  rows="3"
+                  maxlength="300"
+                  [ngModel]="rejectReason()"
+                  (ngModelChange)="rejectReason.set($event)"
+                  [placeholder]="'::LhdnCancelReasonPlaceholder' | abpLocalization"></textarea>
+              </div>
+              <div class="modal-footer py-2">
+                <button type="button" class="btn btn-sm btn-secondary" (click)="closeRejectModal()" [disabled]="isRejecting()">
+                  {{ '::Close' | abpLocalization }}
+                </button>
+                <button type="button" class="btn btn-sm btn-warning" (click)="confirmReject()" [disabled]="!rejectReason().trim() || isRejecting()">
+                  @if (isRejecting()) { <span class="spinner-border spinner-border-sm me-1"></span> }
+                  {{ '::ConfirmReject' | abpLocalization }}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      }
+
+      @if (detailTarget(); as detail) {
+        <div class="modal d-block" tabindex="-1" style="background: rgba(0,0,0,0.45)">
+          <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content">
+              <div class="modal-header py-2">
+                <h6 class="modal-title">
+                  <i class="fa fa-file-invoice me-1"></i>{{ '::SubmissionDetails' | abpLocalization }}
+                </h6>
+                <button type="button" class="btn-close" (click)="closeDetailModal()"></button>
+              </div>
+              <div class="modal-body small">
+                <div class="row g-2 mb-3">
+                  <div class="col-md-6"><strong>{{ '::Document' | abpLocalization }}:</strong> {{ detail.sourceDocumentType }} · {{ detail.sourceDocumentNumber || detail.sourceDocumentId }}</div>
+                  <div class="col-md-3"><strong>{{ '::Type' | abpLocalization }}:</strong> {{ detail.documentTypeCode || '01' }}</div>
+                  <div class="col-md-3"><strong>{{ '::Status' | abpLocalization }}:</strong> <app-lhdn-status-badge [status]="detail.status || 'NotSubmitted'" /></div>
+                  <div class="col-md-6"><strong>{{ '::SubmissionUid' | abpLocalization }}:</strong> <span class="font-monospace">{{ detail.submissionUid || '—' }}</span></div>
+                  <div class="col-md-6"><strong>{{ '::Uuid' | abpLocalization }}:</strong> <span class="font-monospace">{{ detail.documentUuid || '—' }}</span></div>
+                  <div class="col-md-6"><strong>{{ '::LongId' | abpLocalization }}:</strong> <span class="font-monospace">{{ detail.longId || '—' }}</span></div>
+                  <div class="col-md-6"><strong>{{ '::Submitted' | abpLocalization }}:</strong> {{ detail.submittedAt ? (detail.submittedAt | date:'dd/MM/yyyy HH:mm:ss') : '—' }}</div>
+                  @if (detail.validatedAt) {
+                    <div class="col-md-6"><strong>{{ '::ValidatedAt' | abpLocalization }}:</strong> {{ detail.validatedAt | date:'dd/MM/yyyy HH:mm:ss' }}</div>
+                  }
+                  @if (detail.cancelledAt) {
+                    <div class="col-md-6"><strong>{{ '::CancelledAt' | abpLocalization }}:</strong> {{ detail.cancelledAt | date:'dd/MM/yyyy HH:mm:ss' }}</div>
+                  }
+                </div>
+                @if (detail.reason) {
+                  <div class="alert alert-danger py-2 mb-3">
+                    <strong>{{ '::Reason' | abpLocalization }}:</strong> {{ detail.reason }}
+                  </div>
+                }
+                @if (detail.rawResponse) {
+                  <label class="form-label fw-semibold">{{ '::RawResponse' | abpLocalization }}</label>
+                  <pre class="bg-body-tertiary p-2 rounded border mb-0" style="max-height: 260px; overflow: auto; white-space: pre-wrap;">{{ formatRawResponse(detail.rawResponse) }}</pre>
+                }
+              </div>
+              <div class="modal-footer py-2">
+                <button type="button" class="btn btn-sm btn-secondary" (click)="closeDetailModal()">
+                  {{ '::Close' | abpLocalization }}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      }
     </abp-page>
   `,
 })
@@ -216,9 +326,14 @@ export class EInvoiceListComponent implements OnInit {
   totalCount = signal(0);
   isLoading = signal(false);
   filterStatus = signal('');
+  searchTerm = signal('');
   cancelTarget = signal<EInvoiceSubmissionDto | null>(null);
   cancelReason = signal('');
   isCancelling = signal(false);
+  rejectTarget = signal<EInvoiceSubmissionDto | null>(null);
+  rejectReason = signal('');
+  isRejecting = signal(false);
+  detailTarget = signal<EInvoiceSubmissionDto | null>(null);
   refreshingId = signal<string | null>(null);
   currentPage = 0;
   pageSize = 50;
@@ -269,7 +384,16 @@ export class EInvoiceListComponent implements OnInit {
 
   loadData(): void {
     this.isLoading.set(true);
-    this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize }).subscribe({
+    const companyId = this.companyContext?.currentCompanyId?.() || undefined;
+    const status = this.filterStatus() || undefined;
+    const filter = this.searchTerm().trim() || undefined;
+    this.service.getList({
+      companyId,
+      status,
+      filter,
+      skipCount: this.currentPage * this.pageSize,
+      maxResultCount: this.pageSize,
+    }).subscribe({
       next: r => { this.items.set(r.items ?? []); this.totalCount.set(r.totalCount); this.isLoading.set(false); },
       error: (err: any) => {
         this.isLoading.set(false);
@@ -278,7 +402,65 @@ export class EInvoiceListComponent implements OnInit {
     });
   }
 
-  setFilter(status: string): void { this.filterStatus.set(status); }
+  setFilter(status: string): void {
+    this.filterStatus.set(status);
+    this.currentPage = 0;
+    this.loadData();
+  }
+
+  onSearch(): void {
+    this.currentPage = 0;
+    this.loadData();
+  }
+
+  openDetailModal(inv: EInvoiceSubmissionDto): void {
+    this.detailTarget.set(inv);
+  }
+
+  closeDetailModal(): void {
+    this.detailTarget.set(null);
+  }
+
+  formatRawResponse(raw: string): string {
+    try {
+      return JSON.stringify(JSON.parse(raw), null, 2);
+    } catch {
+      return raw;
+    }
+  }
+
+  openRejectModal(inv: EInvoiceSubmissionDto): void {
+    if (this.isCancellationWindowExpired(inv)) return;
+    this.rejectTarget.set(inv);
+    this.rejectReason.set('');
+  }
+
+  closeRejectModal(): void {
+    if (this.isRejecting()) return;
+    this.rejectTarget.set(null);
+    this.rejectReason.set('');
+  }
+
+  confirmReject(): void {
+    const target = this.rejectTarget();
+    const reason = this.rejectReason().trim();
+    if (!target?.id || !reason || this.isRejecting()) return;
+
+    this.isRejecting.set(true);
+    this.service.reject({ submissionId: target.id, reason }).subscribe({
+      next: updated => {
+        this.isRejecting.set(false);
+        this.rejectTarget.set(null);
+        this.rejectReason.set('');
+        this.items.update(list => list.map(i => i.id === updated.id ? updated : i));
+        this.toaster.success(this.l.instant('::LhdnRejectedSuccessfully'));
+      },
+      error: (err: any) => {
+        this.isRejecting.set(false);
+        this.toaster.error(extractAbpErrorMessage(err, this.l.instant('::OperationFailed')));
+      },
+    });
+  }
 
   refreshStatus(inv: EInvoiceSubmissionDto): void {
     if (!inv.id || this.refreshingId() === inv.id) return;

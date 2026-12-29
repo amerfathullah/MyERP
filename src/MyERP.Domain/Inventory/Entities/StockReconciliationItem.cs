@@ -60,6 +60,16 @@ public class StockReconciliationItem : FullAuditedEntity<Guid>
     }
 
     /// <summary>
+    /// Refreshes book quantity and valuation rate from the live previous SLE at submit time
+    /// so SLE, Bin, and GL deltas stay aligned with actual ledger balances.
+    /// </summary>
+    public void SyncBookBalance(decimal currentQuantity, decimal currentValuationRate)
+    {
+        CurrentQuantity = currentQuantity;
+        CurrentValuationRate = currentValuationRate;
+    }
+
+    /// <summary>
     /// Computes the preview amounts and differences for a Stock Reconciliation line
     /// per ERPNext commits 4b8fadae2f, f1eb56f686, 9b3dd19043, and c17e33a06b:
     /// - Blank (<c>null</c>) <paramref name="inputQty"/> or <paramref name="inputValuationRate"/> keeps

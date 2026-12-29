@@ -527,5 +527,32 @@ describe('PurchaseInvoiceDetailComponent', () => {
       expect(comp.workflowActions.map(a => a.name)).not.toContain('cancelLhdn');
       expect(comp.workflowActions.map(a => a.name)).toContain('refreshLhdn');
     });
+
+    it('exposes submitLhdn and checkSupplierTin in Submitted status to match backend EInvoiceValidationService', () => {
+      const injector = Injector.create({
+        providers: [
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'pi-sub' } } } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: CompanyService, useValue: { get: vi.fn() } },
+          { provide: PurchaseInvoiceService, useValue: { get: vi.fn() } },
+          { provide: PurchaseConversionService, useValue: {} },
+          { provide: ConfirmationService, useValue: {} },
+          { provide: ToasterService, useValue: {} },
+          { provide: EInvoiceService, useValue: {} },
+          { provide: SupplierService, useValue: {} },
+          { provide: MasterDataService, useValue: {} },
+          { provide: PaymentEntryService, useValue: {} },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+          { provide: PermissionService, useValue: { getGrantedPolicy: () => true } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new PurchaseInvoiceDetailComponent());
+      comp.invoice = { id: 'pi-sub', status: 'Submitted', supplierId: 'sup-1', eInvoiceStatus: 'NotSubmitted' } as any;
+      const names = comp.workflowActions.map(a => a.name);
+      expect(names).toContain('post');
+      expect(names).toContain('submitLhdn');
+      expect(names).toContain('checkSupplierTin');
+    });
   });
 });

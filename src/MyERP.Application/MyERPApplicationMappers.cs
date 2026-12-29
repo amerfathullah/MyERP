@@ -198,7 +198,9 @@ public partial class AutomationRuleMapper : MapperBase<Automation.Entities.Autom
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public partial class EInvoiceSubmissionMapper : MapperBase<EInvoice.Entities.EInvoiceSubmission, EInvoice.EInvoiceSubmissionDto>
 {
+    [MapperIgnoreTarget(nameof(EInvoice.EInvoiceSubmissionDto.SourceDocumentNumber))]
     public override partial EInvoice.EInvoiceSubmissionDto Map(EInvoice.Entities.EInvoiceSubmission source);
+    [MapperIgnoreTarget(nameof(EInvoice.EInvoiceSubmissionDto.SourceDocumentNumber))]
     public override partial void Map(EInvoice.Entities.EInvoiceSubmission source, EInvoice.EInvoiceSubmissionDto destination);
 }
 

@@ -34,10 +34,10 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
             <div class="col-md-4">
               <input type="text" class="form-control form-control-sm"
                 [placeholder]="'::Search' | abpLocalization"
-                [(ngModel)]="searchTerm" (keyup.enter)="loadData()">
+                [(ngModel)]="searchTerm" (keyup.enter)="onFilterChange()">
             </div>
             <div class="col-md-3">
-              <select class="form-select form-select-sm" [(ngModel)]="statusFilter" (ngModelChange)="loadData()">
+              <select class="form-select form-select-sm" [(ngModel)]="statusFilter" (ngModelChange)="onFilterChange()">
                 <option value="">{{ '::AllStatuses' | abpLocalization }}</option>
                 <option value="Submitted">Active</option>
                 <option value="Cancelled">Cancelled</option>
@@ -71,7 +71,11 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
               <tbody>
                 @for (sre of items(); track sre.id) {
                   <tr>
-                    <td class="text-truncate" style="max-width:150px">{{ itemNames()[sre.itemId ?? ''] || '—' }}</td>
+                    <td class="text-truncate" style="max-width:180px">
+                      <a [routerLink]="['/inventory/stock-reservations', sre.id]" class="text-decoration-none fw-semibold">
+                        {{ itemNames()[sre.itemId ?? ''] || sre.itemId || '—' }}
+                      </a>
+                    </td>
                     <td class="text-truncate" style="max-width:150px">{{ warehouseNames()[sre.warehouseId ?? ''] || '—' }}</td>
                     <td><span class="badge bg-info">{{ sre.voucherType }}</span></td>
                     <td class="text-end fw-semibold">{{ sre.reservedQty | number:'1.2-2' }}</td>
@@ -80,7 +84,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                         [class.text-success]="(sre.availableQty ?? 0) > 0">
                       {{ sre.availableQty | number:'1.2-2' }}
                     </td>
-                    <td><app-status-badge [status]="sre.status === 1 ? 'Submitted' : 'Cancelled'" /></td>
+                    <td><app-status-badge [status]="sre.status === 0 ? 'Draft' : (sre.status === 1 ? 'Submitted' : 'Cancelled')" /></td>
                     <td>{{ sre.creationTime | date:'dd/MM/yyyy' }}</td>
                     <td>
                       @if (sre.status === 1) {
@@ -135,11 +139,22 @@ export class StockReservationListComponent implements OnInit {
     });
   }
 
+  onFilterChange(): void {
+    this.currentPage = 0;
+    this.loadData();
+  }
+
   loadData(): void {
     this.isLoading.set(true);
     const cid = this.companyContext.currentCompanyId();
 
-    this.service.getList({ skipCount: this.currentPage * this.pageSize, maxResultCount: this.pageSize, companyId: cid ?? undefined, status: this.statusFilter || undefined } as any).subscribe({
+    this.service.getList({
+      skipCount: this.currentPage * this.pageSize,
+      maxResultCount: this.pageSize,
+      companyId: cid ?? undefined,
+      status: this.statusFilter || undefined,
+      filter: this.searchTerm.trim() || undefined,
+    } as any).subscribe({
       next: r => { this.items.set(r.items ?? []); this.totalCount.set(r.totalCount); this.isLoading.set(false); },
       error: (err: any) => { this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); this.isLoading.set(false); },
     });
@@ -149,7 +164,11 @@ export class StockReservationListComponent implements OnInit {
     this.confirmation.warn('::CancelConfirmation', '::AreYouSure').subscribe(status => {
       if (status !== Confirmation.Status.confirm) return;
       this.service.cancel(sre.id).subscribe({
-        next: () => this.loadData(),
+        next: () => {
+          this.toaster.success('::SuccessfullyCancelled');
+          this.loadData();
+        },
+        error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
       });
     });
   }

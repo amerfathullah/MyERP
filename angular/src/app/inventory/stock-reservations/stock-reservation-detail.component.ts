@@ -145,8 +145,16 @@ export class StockReservationDetailComponent implements OnInit {
   warehouseName = signal<string>('');
   entryId = '';
 
-  private statusNames = ['Draft', 'Submitted', 'Cancelled'];
-  private statusClasses = ['bg-secondary', 'bg-success', 'bg-danger'];
+  private readonly statusNames: Record<number, string> = {
+    0: 'Draft',
+    1: 'Submitted',
+    4: 'Cancelled',
+  };
+  private readonly statusClasses: Record<number, string> = {
+    0: 'bg-secondary',
+    1: 'bg-success',
+    4: 'bg-danger',
+  };
 
   ngOnInit() {
     this.entryId = this.route.snapshot.paramMap.get('id') ?? '';

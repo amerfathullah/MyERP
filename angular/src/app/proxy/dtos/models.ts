@@ -296,6 +296,8 @@ export interface StockReconciliationDto extends EntityDto<string> {
   postingDate?: string;
   purpose?: string | null;
   notes?: string | null;
+  expenseAccountId?: string | null;
+  costCenterId?: string | null;
   status?: DocumentStatus;
   differenceAmount?: number;
   items?: StockReconciliationItemDto[];

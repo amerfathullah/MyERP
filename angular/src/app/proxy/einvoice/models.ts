@@ -28,6 +28,33 @@ export interface CancelEInvoiceDto {
   reason: string;
 }
 
+export interface RejectEInvoiceDto {
+  submissionId: string;
+  reason: string;
+}
+
+export interface GetEInvoiceSubmissionListDto extends PagedAndSortedResultRequestDto {
+  companyId?: string | null;
+  status?: string | null;
+  sourceDocumentType?: string | null;
+  filter?: string | null;
+}
+
+export interface ValidateTaxpayerTinDto {
+  tin: string;
+  idType: string;
+  idValue: string;
+}
+
+export interface TaxpayerTinValidationResultDto {
+  isValid?: boolean;
+  statusCode?: number;
+  tin?: string | null;
+  idType?: string | null;
+  idValue?: string | null;
+  errorMessage?: string | null;
+}
+
 export interface ConsolidateInvoicesDto {
   companyId: string;
   invoiceIds: string[];
@@ -84,9 +111,11 @@ export interface EInvoiceSubmissionDto extends EntityDto<string> {
   longId?: string | null;
   sourceDocumentType?: string;
   sourceDocumentId?: string;
+  sourceDocumentNumber?: string | null;
   documentTypeCode?: string;
   status?: string;
   reason?: string | null;
+  rawResponse?: string | null;
   qrCodeUrl?: string | null;
   submittedAt?: string | null;
   validatedAt?: string | null;

@@ -12,10 +12,12 @@ public interface IEInvoiceAppService : IApplicationService
     Task<BatchSubmitResultDto> BatchSubmitAsync(BatchSubmitEInvoiceDto input);
     Task<EInvoiceSubmissionDto> GetStatusAsync(Guid submissionId);
     Task<EInvoiceSubmissionDto> CancelAsync(CancelEInvoiceDto input);
-    Task<PagedResultDto<EInvoiceSubmissionDto>> GetListAsync(PagedAndSortedResultRequestDto input);
+    Task<EInvoiceSubmissionDto> RejectAsync(RejectEInvoiceDto input);
+    Task<PagedResultDto<EInvoiceSubmissionDto>> GetListAsync(GetEInvoiceSubmissionListDto input);
     Task<EInvoiceSubmissionDto> SubmitConsolidatedAsync(SubmitEInvoiceDto input);
     Task<List<Guid>> ConsolidateInvoicesAsync(ConsolidateInvoicesDto input);
     Task<TaxpayerSearchResultDto> SearchTaxpayerAsync(SearchTaxpayerDto input);
+    Task<TaxpayerTinValidationResultDto> ValidateTaxpayerTinAsync(ValidateTaxpayerTinDto input);
     Task<List<LhdnStatusReportItemDto>> GetSalesStatusReportAsync(LhdnStatusReportRequestDto input);
     Task<List<LhdnStatusReportItemDto>> GetPurchaseStatusReportAsync(LhdnStatusReportRequestDto input);
     Task<LhdnVatReportDto> GetVatReportAsync(LhdnVatReportRequestDto input);

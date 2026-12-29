@@ -958,15 +958,128 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         return ObjectMapper.Map<EInvoiceSubmission, EInvoiceSubmissionDto>(submission);
     }
 
-    public async Task<PagedResultDto<EInvoiceSubmissionDto>> GetListAsync(PagedAndSortedResultRequestDto input)
+    [Authorize(MyERPPermissions.EInvoice.Cancel)]
+    public async Task<EInvoiceSubmissionDto> RejectAsync(RejectEInvoiceDto input)
     {
-        var totalCount = await _submissionRepository.GetCountAsync();
-        var submissions = await _submissionRepository.GetPagedListAsync(
-            input.SkipCount, input.MaxResultCount, input.Sorting ?? "CreationTime DESC");
+        if (string.IsNullOrWhiteSpace(input.Reason))
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
+                .WithData("reason", "Rejection reason is required by LHDN.");
+        }
 
-        return new PagedResultDto<EInvoiceSubmissionDto>(
-            totalCount,
-            submissions.Select(ObjectMapper.Map<EInvoiceSubmission, EInvoiceSubmissionDto>).ToList());
+        var normalizedReason = input.Reason.Trim();
+        var environment = TaxpayerValidationService.ParseEnvironment(await _settingProvider.GetOrNullAsync("EInvoice.Environment"));
+        var accessToken = await ResolveAccessTokenAsync(environment);
+
+        var existingSubmission = await _submissionRepository.FindAsync(input.SubmissionId);
+        var previousStatus = existingSubmission?.Status ?? "Valid";
+
+        var submission = await _eInvoiceService.RejectAsync(
+            input.SubmissionId,
+            normalizedReason,
+            accessToken,
+            environment,
+            refreshTokenAsync: () => ForceRefreshAccessTokenAsync(environment));
+
+        await PropagateStatusToSourceAsync(submission);
+
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "EInvoiceSubmission", submission.Id,
+                "Rejected", submission.CompanyId,
+                submission.DocumentUuid ?? submission.Id.ToString(), previousStatus, "Rejected", CurrentUser.Id,
+                $"LHDN e-Invoice {submission.DocumentUuid} rejected by buyer. Reason: {normalizedReason}", CurrentTenant.Id));
+        }
+
+        return ObjectMapper.Map<EInvoiceSubmission, EInvoiceSubmissionDto>(submission);
+    }
+
+    public async Task<PagedResultDto<EInvoiceSubmissionDto>> GetListAsync(GetEInvoiceSubmissionListDto input)
+    {
+        var query = await _submissionRepository.GetQueryableAsync();
+
+        if (input.CompanyId.HasValue)
+        {
+            query = query.Where(s => s.CompanyId == input.CompanyId.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(input.SourceDocumentType))
+        {
+            var docType = input.SourceDocumentType.Trim();
+            query = query.Where(s => s.SourceDocumentType == docType);
+        }
+
+        if (!string.IsNullOrWhiteSpace(input.Status))
+        {
+            var status = input.Status.Trim();
+            if (string.Equals(status, "AwaitingValidation", StringComparison.OrdinalIgnoreCase))
+            {
+                var awaiting = EInvoiceConsts.AwaitingValidationStatuses;
+                query = query.Where(s => awaiting.Contains(s.Status));
+            }
+            else
+            {
+                query = query.Where(s => s.Status == status);
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(input.Filter))
+        {
+            var term = input.Filter.Trim().ToLowerInvariant();
+            var matchingSiIds = (await _salesInvoiceRepository.GetQueryableAsync())
+                .Where(si => si.InvoiceNumber != null && si.InvoiceNumber.ToLower().Contains(term))
+                .Select(si => si.Id)
+                .ToHashSet();
+            var matchingPiIds = (await _purchaseInvoiceRepository.GetQueryableAsync())
+                .Where(pi => pi.InvoiceNumber != null && pi.InvoiceNumber.ToLower().Contains(term))
+                .Select(pi => pi.Id)
+                .ToHashSet();
+
+            query = query.Where(s =>
+                (s.DocumentUuid != null && s.DocumentUuid.ToLower().Contains(term))
+                || (s.SubmissionUid != null && s.SubmissionUid.ToLower().Contains(term))
+                || (s.LongId != null && s.LongId.ToLower().Contains(term))
+                || (s.SourceDocumentType != null && s.SourceDocumentType.ToLower().Contains(term))
+                || (s.Reason != null && s.Reason.ToLower().Contains(term))
+                || matchingSiIds.Contains(s.SourceDocumentId)
+                || matchingPiIds.Contains(s.SourceDocumentId));
+        }
+
+        var totalCount = query.Count();
+        var submissions = query
+            .OrderByDescending(s => s.SubmittedAt ?? s.CreationTime)
+            .Skip(input.SkipCount)
+            .Take(input.MaxResultCount)
+            .ToList();
+
+        var siIds = submissions.Where(s => s.SourceDocumentType == "SalesInvoice").Select(s => s.SourceDocumentId).Distinct().ToList();
+        var piIds = submissions.Where(s => s.SourceDocumentType == "PurchaseInvoice").Select(s => s.SourceDocumentId).Distinct().ToList();
+
+        var siNumbers = siIds.Count > 0
+            ? (await _salesInvoiceRepository.GetQueryableAsync())
+                .Where(si => siIds.Contains(si.Id))
+                .ToDictionary(si => si.Id, si => si.InvoiceNumber)
+            : new Dictionary<Guid, string>();
+
+        var piNumbers = piIds.Count > 0
+            ? (await _purchaseInvoiceRepository.GetQueryableAsync())
+                .Where(pi => piIds.Contains(pi.Id))
+                .ToDictionary(pi => pi.Id, pi => pi.InvoiceNumber)
+            : new Dictionary<Guid, string>();
+
+        var dtos = submissions.Select(s =>
+        {
+            var dto = ObjectMapper.Map<EInvoiceSubmission, EInvoiceSubmissionDto>(s);
+            if (s.SourceDocumentType == "SalesInvoice" && siNumbers.TryGetValue(s.SourceDocumentId, out var siNo))
+                dto.SourceDocumentNumber = siNo;
+            else if (s.SourceDocumentType == "PurchaseInvoice" && piNumbers.TryGetValue(s.SourceDocumentId, out var piNo))
+                dto.SourceDocumentNumber = piNo;
+            return dto;
+        }).ToList();
+
+        return new PagedResultDto<EInvoiceSubmissionDto>(totalCount, dtos);
     }
 
     /// <summary>
@@ -1420,6 +1533,36 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                 IdType = input.IdType,
                 IdValue = input.IdValue,
                 ErrorMessage = ex.Message
+            };
+        }
+    }
+
+    [Authorize(MyERPPermissions.EInvoice.Default)]
+    public async Task<TaxpayerTinValidationResultDto> ValidateTaxpayerTinAsync(ValidateTaxpayerTinDto input)
+    {
+        try
+        {
+            var response = await _taxpayerValidationService.ValidateTaxpayerTinAsync(input.Tin, input.IdType, input.IdValue);
+            return new TaxpayerTinValidationResultDto
+            {
+                IsValid = response.IsValid,
+                StatusCode = response.StatusCode,
+                Tin = response.Tin ?? input.Tin,
+                IdType = response.IdType ?? input.IdType,
+                IdValue = response.IdValue ?? input.IdValue,
+                ErrorMessage = response.ErrorMessage,
+            };
+        }
+        catch (Exception ex)
+        {
+            return new TaxpayerTinValidationResultDto
+            {
+                IsValid = false,
+                StatusCode = 400,
+                Tin = input.Tin,
+                IdType = input.IdType,
+                IdValue = input.IdValue,
+                ErrorMessage = ex.Message,
             };
         }
     }

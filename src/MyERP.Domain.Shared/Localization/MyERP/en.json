@@ -8358,6 +8358,25 @@
     "PostDepreciationHint": "Posts a journal entry for each pending row up to this date.",
     "UpToDate": "Up to Date",
     "AddFinanceBook": "Add Finance Book",
-    "FinanceBookReportHint": "Financial reports count the default finance book only. Other books are for separate figures, such as tax."
+    "FinanceBookReportHint": "Financial reports count the default finance book only. Other books are for separate figures, such as tax.",
+    "ReserveStock": "Reserve Stock",
+    "StockReservedSuccessfully": "Stock reserved successfully.",
+    "ValidateTin": "Validate TIN",
+    "ValidateTinHelp": "Verify that a taxpayer TIN matches the given ID Type and ID Value in LHDN MyInvois.",
+    "TinValid": "TIN and ID combination is valid in LHDN.",
+    "TinInvalid": "TIN and ID combination is not valid in LHDN.",
+    "SubmissionDetails": "Submission Details",
+    "RawResponse": "Raw LHDN Response",
+    "SubmissionUid": "Submission UID",
+    "LongId": "Long ID",
+    "ValidatedAt": "Validated At",
+    "CancelledAt": "Cancelled At",
+    "RejectEInvoice": "Reject e-Invoice",
+    "RejectEInvoiceWarning": "Buyer rejection tells LHDN MyInvois that this supplier e-Invoice is rejected. This is only allowed within 72 hours of submission and cannot be undone.",
+    "RejectReason": "Rejection Reason",
+    "ConfirmReject": "Confirm Rejection",
+    "LhdnRejectedSuccessfully": "e-Invoice rejected on LHDN.",
+    "ViewDetails": "View Details",
+    "SearchSubmissionsPlaceholder": "Search invoice #, UUID, or reason..."
   }
 }

@@ -37,11 +37,17 @@ describe('StockReservationFormComponent Reserved Qty Lookup', () => {
 
     const comp = runInInjectionContext(injector, () => new StockReservationFormComponent());
     comp.ngOnInit();
+    // Read computed signals BEFORE selecting an item (mirrors live Angular template init render!)
+    expect(comp.selectedSoItem()).toBeNull();
+    expect(comp.canSubmit()).toBe(false);
+
     comp.form.patchValue({ salesOrderId: 'so-1' });
     comp.onSalesOrderChange();
     comp.form.patchValue({ soItemId: 'soi-1' });
     comp.onSoItemChange();
 
+    expect(comp.selectedSoItem()?.id).toBe('soi-1');
+    expect(comp.canSubmit()).toBe(true);
     expect(reservationMock.getReservedQty).toHaveBeenCalledWith('item-1', 'wh-1');
     expect(comp.existingReservedQty()).toBe(14);
     expect(comp.form.get('reservedQty')?.value).toBe(18);

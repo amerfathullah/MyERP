@@ -13,9 +13,11 @@ public class EInvoiceSubmissionDto : EntityDto<Guid>
     public string? LongId { get; set; }
     public string SourceDocumentType { get; set; } = null!;
     public Guid SourceDocumentId { get; set; }
+    public string? SourceDocumentNumber { get; set; }
     public string DocumentTypeCode { get; set; } = null!;
     public string Status { get; set; } = null!;
     public string? Reason { get; set; }
+    public string? RawResponse { get; set; }
     public string? QrCodeUrl { get; set; }
     public DateTime? SubmittedAt { get; set; }
     public DateTime? ValidatedAt { get; set; }
@@ -40,6 +42,37 @@ public class CancelEInvoiceDto
 {
     [Required] public Guid SubmissionId { get; set; }
     [Required][StringLength(500)] public string Reason { get; set; } = null!;
+}
+
+public class RejectEInvoiceDto
+{
+    [Required] public Guid SubmissionId { get; set; }
+    [Required][StringLength(300)] public string Reason { get; set; } = null!;
+}
+
+public class GetEInvoiceSubmissionListDto : PagedAndSortedResultRequestDto
+{
+    public Guid? CompanyId { get; set; }
+    public string? Status { get; set; }
+    public string? SourceDocumentType { get; set; }
+    public string? Filter { get; set; }
+}
+
+public class ValidateTaxpayerTinDto
+{
+    [Required][StringLength(50)] public string Tin { get; set; } = null!;
+    [Required][StringLength(20)] public string IdType { get; set; } = "BRN";
+    [Required][StringLength(50)] public string IdValue { get; set; } = null!;
+}
+
+public class TaxpayerTinValidationResultDto
+{
+    public bool IsValid { get; set; }
+    public int StatusCode { get; set; }
+    public string? Tin { get; set; }
+    public string? IdType { get; set; }
+    public string? IdValue { get; set; }
+    public string? ErrorMessage { get; set; }
 }
 
 public class BatchSubmitEInvoiceDto

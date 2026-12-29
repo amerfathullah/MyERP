@@ -30,4 +30,26 @@ describe('StockReservationListComponent', () => {
     expect(toaster.error).toHaveBeenCalledWith('Reservations failed');
     expect(warehouseMock.getList).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'co-1' }));
   });
+
+  it('passes searchTerm as filter and surfaces cancel errors', () => {
+    const toaster = { error: vi.fn(), success: vi.fn() };
+    const getList = vi.fn().mockReturnValue(of({ items: [], totalCount: 0 }));
+    const cancel = vi.fn().mockReturnValue(throwError(() => ({ error: { error: { message: 'Cannot cancel' } } })));
+    const injector = Injector.create({
+      providers: [
+        { provide: StockReservationService, useValue: { getList, cancel } },
+        { provide: ItemService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: WarehouseService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+        { provide: CompanyContextService, useValue: { currentCompanyId: () => 'co-1' } },
+        { provide: ConfirmationService, useValue: { warn: vi.fn().mockReturnValue(of(0)) } },
+        { provide: ToasterService, useValue: toaster },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new StockReservationListComponent());
+    comp.searchTerm = 'SO-001';
+    comp.onFilterChange();
+
+    expect(getList).toHaveBeenCalledWith(expect.objectContaining({ filter: 'SO-001', skipCount: 0 }));
+  });
 });

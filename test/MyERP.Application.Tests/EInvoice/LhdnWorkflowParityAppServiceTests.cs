@@ -174,4 +174,62 @@ public abstract class LhdnWorkflowParityAppServiceTests<TStartupModule> : MyERPA
             bodies[0].ShouldContain("MYR 120.00");
         });
     }
+
+    [Fact]
+    public async Task EInvoiceAppService_GetListAsync_FiltersByCompanyStatusSearchAndPopulatesSourceNumber()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
+            var customerRepo = GetRequiredService<IRepository<Customer, Guid>>();
+            var siRepo = GetRequiredService<IRepository<SalesInvoice, Guid>>();
+            var subRepo = GetRequiredService<IRepository<EInvoiceSubmission, Guid>>();
+            var appService = GetRequiredService<IEInvoiceAppService>();
+
+            var coA = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "EInv List Co A"), autoSave: true);
+            var coB = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "EInv List Co B"), autoSave: true);
+            var custA = await customerRepo.InsertAsync(new Customer(Guid.NewGuid(), coA.Id, "Cust A"), autoSave: true);
+            var custB = await customerRepo.InsertAsync(new Customer(Guid.NewGuid(), coB.Id, "Cust B"), autoSave: true);
+
+            var siA1 = await siRepo.InsertAsync(new SalesInvoice(Guid.NewGuid(), coA.Id, custA.Id, "SI-LHDN-1001", DateTime.UtcNow.Date), autoSave: true);
+            var siA2 = await siRepo.InsertAsync(new SalesInvoice(Guid.NewGuid(), coA.Id, custA.Id, "SI-LHDN-1002", DateTime.UtcNow.Date), autoSave: true);
+            var siB1 = await siRepo.InsertAsync(new SalesInvoice(Guid.NewGuid(), coB.Id, custB.Id, "SI-LHDN-2001", DateTime.UtcNow.Date), autoSave: true);
+
+            var s1 = new EInvoiceSubmission(Guid.NewGuid(), coA.Id, "SalesInvoice", siA1.Id);
+            s1.MarkAccepted("SUB-A1", "UUID-A1", "LONG-A1", null, """{"ok":true}""");
+            s1.Status = EInvoiceConsts.ValidStatus;
+            await subRepo.InsertAsync(s1, autoSave: true);
+
+            var s2 = new EInvoiceSubmission(Guid.NewGuid(), coA.Id, "SalesInvoice", siA2.Id);
+            s2.MarkAccepted("SUB-A2", "UUID-A2", "LONG-A2", null, """{"pending":true}""");
+            await subRepo.InsertAsync(s2, autoSave: true);
+
+            var s3 = new EInvoiceSubmission(Guid.NewGuid(), coB.Id, "SalesInvoice", siB1.Id);
+            s3.MarkAccepted("SUB-B1", "UUID-B1", "LONG-B1", null, """{"other":true}""");
+            s3.Status = EInvoiceConsts.ValidStatus;
+            await subRepo.InsertAsync(s3, autoSave: true);
+
+            // Company + AwaitingValidation filter
+            var awaiting = await appService.GetListAsync(new GetEInvoiceSubmissionListDto
+            {
+                CompanyId = coA.Id,
+                Status = "AwaitingValidation",
+                MaxResultCount = 20,
+            });
+            awaiting.TotalCount.ShouldBe(1);
+            awaiting.Items[0].SourceDocumentNumber.ShouldBe("SI-LHDN-1002");
+            awaiting.Items[0].RawResponse.ShouldBe("""{"pending":true}""");
+
+            // Search by invoice number
+            var byNumber = await appService.GetListAsync(new GetEInvoiceSubmissionListDto
+            {
+                CompanyId = coA.Id,
+                Filter = "SI-LHDN-1001",
+                MaxResultCount = 20,
+            });
+            byNumber.TotalCount.ShouldBe(1);
+            byNumber.Items[0].DocumentUuid.ShouldBe("UUID-A1");
+            byNumber.Items[0].SourceDocumentNumber.ShouldBe("SI-LHDN-1001");
+        });
+    }
 }

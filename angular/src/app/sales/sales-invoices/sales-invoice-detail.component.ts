@@ -164,6 +164,7 @@ export class SalesInvoiceDetailComponent implements OnInit, OnDestroy {
           break;
         }
         actions.push({ name: 'post', label: '::Post', icon: 'fa fa-check-double', btnClass: 'btn-success' });
+        this.addLhdnActions(actions);
         if (canCancelSI) {
           actions.push({ name: 'cancel', label: '::Cancel', icon: 'fa fa-ban', btnClass: 'btn-outline-danger' });
         }

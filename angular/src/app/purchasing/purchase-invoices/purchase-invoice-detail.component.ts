@@ -121,6 +121,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit, OnDestroy {
     }
     if (this.invoice.status === 'Submitted') {
       actions.push({ name: 'post', label: '::Post', icon: 'check-double', color: 'success' });
+      this.addLhdnActions(actions);
       if (canCancelPI) {
         actions.push({ name: 'cancel', label: '::Cancel', icon: 'ban', color: 'danger' });
       }
@@ -167,31 +168,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit, OnDestroy {
       if ((this.invoice as any).updateStock && canCreateLCV) {
         actions.push({ name: 'createLCV', label: '::CreateLandedCostVoucher', icon: 'receipt', color: 'info' });
       }
-      const canSubmitEInvoice = this.permissionService.getGrantedPolicy('MyERP.EInvoice.Submit');
-      const canCancelEInvoice = this.permissionService.getGrantedPolicy('MyERP.EInvoice.Cancel');
-      const canSubmitLhdn = canSubmitEInvoice && (!this.invoice.eInvoiceStatus
-        || this.invoice.eInvoiceStatus === 'NotSubmitted'
-        || this.invoice.eInvoiceStatus === 'Invalid'
-        || this.invoice.eInvoiceStatus === 'Rejected'
-        || this.invoice.eInvoiceStatus === 'Failed'
-        || this.invoice.eInvoiceStatus === 'Cancelled');
-      if (canSubmitLhdn) {
-        const isResubmit = this.invoice.eInvoiceStatus === 'Invalid'
-          || this.invoice.eInvoiceStatus === 'Rejected'
-          || this.invoice.eInvoiceStatus === 'Failed'
-          || this.invoice.eInvoiceStatus === 'Cancelled';
-        actions.push({ name: 'submitLhdn', label: isResubmit ? '::ResubmitToLhdn' : '::SubmitToLhdn', icon: 'cloud-arrow-up', color: 'primary' });
-      }
-      // Per MyInvois public/js/puchase.js (custom_check_supplier_tin): allow on-demand LHDN Supplier TIN lookup
-      if (this.invoice.supplierId) {
-        actions.push({ name: 'checkSupplierTin', label: '::CheckSupplierTin', icon: 'id-card', color: 'info' });
-      }
-      if (this.invoice.eInvoiceStatus === 'Valid' || isAwaitingLhdnValidation(this.invoice.eInvoiceStatus)) {
-        actions.push({ name: 'refreshLhdn', label: '::RefreshStatus', icon: 'rotate', color: 'info' });
-      }
-      if (canCancelEInvoice && (this.invoice.eInvoiceStatus === 'Valid' || isAwaitingLhdnValidation(this.invoice.eInvoiceStatus)) && this.isWithin72HourWindow()) {
-        actions.push({ name: 'cancelLhdn', label: '::CancelEInvoice', icon: 'cloud-xmark', color: 'warning' });
-      }
+      this.addLhdnActions(actions);
       if (canCancelPI) {
         actions.push({ name: 'cancel', label: '::Cancel', icon: 'ban', color: 'danger' });
       }
@@ -202,6 +179,35 @@ export class PurchaseInvoiceDetailComponent implements OnInit, OnDestroy {
       }
     }
     return actions;
+  }
+
+  private addLhdnActions(actions: WorkflowAction[]): void {
+    if (!this.invoice) return;
+    const canSubmitEInvoice = this.permissionService.getGrantedPolicy('MyERP.EInvoice.Submit');
+    const canCancelEInvoice = this.permissionService.getGrantedPolicy('MyERP.EInvoice.Cancel');
+    const canSubmitLhdn = canSubmitEInvoice && (!this.invoice.eInvoiceStatus
+      || this.invoice.eInvoiceStatus === 'NotSubmitted'
+      || this.invoice.eInvoiceStatus === 'Invalid'
+      || this.invoice.eInvoiceStatus === 'Rejected'
+      || this.invoice.eInvoiceStatus === 'Failed'
+      || this.invoice.eInvoiceStatus === 'Cancelled');
+    if (canSubmitLhdn) {
+      const isResubmit = this.invoice.eInvoiceStatus === 'Invalid'
+        || this.invoice.eInvoiceStatus === 'Rejected'
+        || this.invoice.eInvoiceStatus === 'Failed'
+        || this.invoice.eInvoiceStatus === 'Cancelled';
+      actions.push({ name: 'submitLhdn', label: isResubmit ? '::ResubmitToLhdn' : '::SubmitToLhdn', icon: 'cloud-arrow-up', color: 'primary' });
+    }
+    // Per MyInvois public/js/puchase.js (custom_check_supplier_tin): allow on-demand LHDN Supplier TIN lookup
+    if (this.invoice.supplierId) {
+      actions.push({ name: 'checkSupplierTin', label: '::CheckSupplierTin', icon: 'id-card', color: 'info' });
+    }
+    if (this.invoice.eInvoiceStatus === 'Valid' || isAwaitingLhdnValidation(this.invoice.eInvoiceStatus)) {
+      actions.push({ name: 'refreshLhdn', label: '::RefreshStatus', icon: 'rotate', color: 'info' });
+    }
+    if (canCancelEInvoice && (this.invoice.eInvoiceStatus === 'Valid' || isAwaitingLhdnValidation(this.invoice.eInvoiceStatus)) && this.isWithin72HourWindow()) {
+      actions.push({ name: 'cancelLhdn', label: '::CancelEInvoice', icon: 'cloud-xmark', color: 'warning' });
+    }
   }
 
   ngOnInit(): void {

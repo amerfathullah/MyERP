@@ -361,4 +361,83 @@ public class EInvoiceService : DomainService
         await _submissionRepository.UpdateAsync(submission);
         return submission;
     }
+
+    /// <summary>
+    /// Buyer-side rejection of a received supplier e-Invoice within the 72-hour LHDN window.
+    /// Calls <c>PUT /api/v1.0/documents/state/{uuid}/state</c> with <c>status = "rejected"</c>.
+    /// </summary>
+    public async Task<EInvoiceSubmission> RejectAsync(
+        Guid submissionId,
+        string reason,
+        string accessToken,
+        LhdnEnvironment environment,
+        Func<Task<string?>>? refreshTokenAsync = null)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
+                .WithData("reason", "Rejection reason is required by LHDN MyInvois.");
+        }
+
+        var trimmedReason = reason.Trim();
+        if (trimmedReason.Length > 300)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
+                .WithData("reason", "LHDN rejection reason must be 300 characters or fewer.");
+        }
+
+        var submission = await _submissionRepository.GetAsync(submissionId);
+
+        if (string.IsNullOrEmpty(submission.DocumentUuid))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
+                .WithData("reason", "Missing LHDN document UUID. Cannot reject document.");
+        }
+
+        if (string.Equals(submission.Status, "Rejected", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(submission.Status, "Cancelled", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
+                .WithData("reason", $"Document is already {submission.Status}.");
+        }
+
+        if (!string.Equals(submission.Status, EInvoiceConsts.ValidStatus, StringComparison.OrdinalIgnoreCase)
+            && !EInvoiceConsts.AwaitingValidationStatuses.Contains(submission.Status, StringComparer.OrdinalIgnoreCase))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
+                .WithData("reason", $"Cannot reject e-Invoice with status '{submission.Status}'.");
+        }
+
+        if (submission.SubmittedAt.HasValue && (DateTime.UtcNow - submission.SubmittedAt.Value).TotalHours > 72)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.LhdnCancellationWindowExpired)
+                .WithData("reason", "As per LHDN Regulation, rejection is not allowed after 72 hours of submission.");
+        }
+
+        var response = await _lhdnApiClient.RejectDocumentAsync(
+            accessToken, submission.DocumentUuid, trimmedReason, environment);
+
+        if (!response.IsSuccess && (response.StatusCode == 401 || response.StatusCode == 500) && refreshTokenAsync != null)
+        {
+            var refreshedToken = await refreshTokenAsync();
+            if (!string.IsNullOrWhiteSpace(refreshedToken))
+            {
+                response = await _lhdnApiClient.RejectDocumentAsync(
+                    refreshedToken, submission.DocumentUuid, trimmedReason, environment);
+            }
+        }
+
+        if (response.IsSuccess)
+        {
+            submission.MarkBuyerRejected(trimmedReason, response.RawJson);
+        }
+        else
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
+                .WithData("reason", response.ErrorMessage ?? "Rejection failed");
+        }
+
+        await _submissionRepository.UpdateAsync(submission);
+        return submission;
+    }
 }

@@ -1,6 +1,6 @@
-import type { BatchSubmitEInvoiceDto, BatchSubmitResultDto, CancelEInvoiceDto, ConsolidateInvoicesDto, ConsolidationCandidateDto, EInvoiceConsolidationDto, EInvoiceSubmissionDto, GetConsolidationCandidatesInputDto, GetConsolidationsInputDto, GetLhdnSuccessLogsInputDto, LhdnDashboardStatsDto, LhdnMonthlyTrendDto, LhdnStatusReportItemDto, LhdnStatusReportRequestDto, LhdnSuccessLogDto, LhdnVatReportDto, LhdnVatReportRequestDto, SearchTaxpayerDto, SubmitEInvoiceDto, TaxpayerSearchResultDto } from './models';
+import type { BatchSubmitEInvoiceDto, BatchSubmitResultDto, CancelEInvoiceDto, ConsolidateInvoicesDto, ConsolidationCandidateDto, EInvoiceConsolidationDto, EInvoiceSubmissionDto, GetConsolidationCandidatesInputDto, GetConsolidationsInputDto, GetEInvoiceSubmissionListDto, GetLhdnSuccessLogsInputDto, LhdnDashboardStatsDto, LhdnMonthlyTrendDto, LhdnStatusReportItemDto, LhdnStatusReportRequestDto, LhdnSuccessLogDto, LhdnVatReportDto, LhdnVatReportRequestDto, RejectEInvoiceDto, SearchTaxpayerDto, SubmitEInvoiceDto, TaxpayerSearchResultDto, TaxpayerTinValidationResultDto, ValidateTaxpayerTinDto } from './models';
 import { RestService, Rest } from '@abp/ng.core';
-import type { PagedAndSortedResultRequestDto, PagedResultDto } from '@abp/ng.core';
+import type { PagedResultDto } from '@abp/ng.core';
 import { Injectable, inject } from '@angular/core';
 
 @Injectable({
@@ -77,12 +77,12 @@ export class EInvoiceService {
   
 
   
-  getList = (input: PagedAndSortedResultRequestDto, config?: Partial<Rest.Config>) =>
+  getList = (input: GetEInvoiceSubmissionListDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, PagedResultDto<EInvoiceSubmissionDto>>({
       method: 'GET',
       headers: { Accept: 'application/json' },
       url: '/api/app/e-invoice',
-      params: { sorting: input.sorting, skipCount: input.skipCount, maxResultCount: input.maxResultCount },
+      params: { companyId: input.companyId, status: input.status, sourceDocumentType: input.sourceDocumentType, filter: input.filter, sorting: input.sorting, skipCount: input.skipCount, maxResultCount: input.maxResultCount },
     },
       { apiName: this.apiName,...config });
   
@@ -159,6 +159,15 @@ export class EInvoiceService {
       url: `/api/app/e-invoice/refresh-status/${submissionId}`,
     },
       { apiName: this.apiName,...config });
+
+  reject = (input: RejectEInvoiceDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, EInvoiceSubmissionDto>({
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      url: '/api/app/e-invoice/reject',
+      body: input,
+    },
+      { apiName: this.apiName,...config });
   
 
   
@@ -189,6 +198,15 @@ export class EInvoiceService {
       method: 'POST',
       headers: { Accept: 'application/json' },
       url: '/api/app/e-invoice/submit-consolidated',
+      body: input,
+    },
+      { apiName: this.apiName,...config });
+
+  validateTaxpayerTin = (input: ValidateTaxpayerTinDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, TaxpayerTinValidationResultDto>({
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      url: '/api/app/e-invoice/validate-taxpayer-tin',
       body: input,
     },
       { apiName: this.apiName,...config });

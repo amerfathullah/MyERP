@@ -4,6 +4,8 @@ import { FormsModule } from '@angular/forms';
 import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { EInvoiceSettingsService } from '../../proxy/einvoice/einvoice-settings.service';
+import { EInvoiceService } from '../../proxy/einvoice/einvoice.service';
+import type { TaxpayerTinValidationResultDto } from '../../proxy/einvoice/models';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
@@ -120,7 +122,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
       </div>
 
       <!-- TIN Lookup -->
-      <div class="card">
+      <div class="card mb-3">
         <div class="card-header"><h6 class="mb-0"><i class="fa fa-search me-2"></i>{{ '::TINLookup' | abpLocalization }}</h6></div>
         <div class="card-body">
           <p class="text-muted small mb-3">{{ '::TinLookupSearchHelp' | abpLocalization }}</p>
@@ -158,11 +160,54 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
           </div>
         </div>
       </div>
+
+      <!-- Validate TIN -->
+      <div class="card">
+        <div class="card-header"><h6 class="mb-0"><i class="fa fa-check-circle me-2"></i>{{ '::ValidateTin' | abpLocalization }}</h6></div>
+        <div class="card-body">
+          <p class="text-muted small mb-3">{{ '::ValidateTinHelp' | abpLocalization }}</p>
+          <div class="row g-3">
+            <div class="col-md-3">
+              <label class="form-label">{{ '::Tin' | abpLocalization }}</label>
+              <input type="text" class="form-control" [(ngModel)]="validateTinValue" placeholder="C2584563200">
+            </div>
+            <div class="col-md-2">
+              <label class="form-label">{{ '::IdType' | abpLocalization }}</label>
+              <select class="form-select" [(ngModel)]="validateIdType">
+                <option value="BRN">{{ '::BusinessRegistrationBrn' | abpLocalization }}</option>
+                <option value="NRIC">{{ '::MyKadNric' | abpLocalization }}</option>
+                <option value="PASSPORT">{{ '::Passport' | abpLocalization }}</option>
+                <option value="ARMY">{{ '::ArmyId' | abpLocalization }}</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label">{{ '::IdValue' | abpLocalization }}</label>
+              <input type="text" class="form-control" [(ngModel)]="validateIdValue" [placeholder]="'::Placeholder:TinExample' | abpLocalization">
+            </div>
+            <div class="col-md-3 d-flex align-items-end">
+              <button class="btn btn-outline-success w-100" (click)="validateTaxpayerTin()" [disabled]="!validateTinValue.trim() || !validateIdValue.trim() || isValidatingTin()">
+                @if (isValidatingTin()) { <i class="fa fa-spinner fa-spin me-1"></i> } @else { <i class="fa fa-check me-1"></i> }
+                {{ '::ValidateTin' | abpLocalization }}
+              </button>
+            </div>
+          </div>
+          @if (tinValidationResult(); as vr) {
+            <div class="alert py-2 mt-3 mb-0 small" [class.alert-success]="vr.isValid" [class.alert-danger]="!vr.isValid">
+              @if (vr.isValid) {
+                <i class="fa fa-circle-check me-1"></i>{{ '::TinValid' | abpLocalization }} ({{ vr.tin }})
+              } @else {
+                <i class="fa fa-circle-xmark me-1"></i>{{ vr.errorMessage || ('::TinInvalid' | abpLocalization) }}
+              }
+            </div>
+          }
+        </div>
+      </div>
     </abp-page>
   `,
 })
 export class EInvoiceSettingsComponent implements OnInit {
   private einvoiceService = inject(EInvoiceSettingsService);
+  private eInvoiceApi = inject(EInvoiceService, { optional: true });
   private toaster = inject(ToasterService);
 
   status = signal<any>(null);
@@ -172,12 +217,17 @@ export class EInvoiceSettingsComponent implements OnInit {
   isUploading = signal(false);
   isSearching = signal(false);
   searchResult = signal<any>(null);
+  isValidatingTin = signal(false);
+  tinValidationResult = signal<TaxpayerTinValidationResultDto | null>(null);
 
   credentials = { clientId: '', clientSecret: '', environment: 'Sandbox', documentVersion: '1.0' };
   certBase64 = '';
   certPassword = '';
   searchIdType = 'BRN';
   searchIdValue = '';
+  validateTinValue = '';
+  validateIdType = 'BRN';
+  validateIdValue = '';
 
   ngOnInit() {
     this.loadStatus();
@@ -266,6 +316,20 @@ export class EInvoiceSettingsComponent implements OnInit {
     this.einvoiceService.searchTaxpayer(this.searchIdType, this.searchIdValue.trim()).subscribe({
       next: (res) => { this.searchResult.set(res); this.isSearching.set(false); },
       error: (err: any) => { this.isSearching.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
+    });
+  }
+
+  validateTaxpayerTin() {
+    if (!this.eInvoiceApi) return;
+    this.isValidatingTin.set(true);
+    this.tinValidationResult.set(null);
+    this.eInvoiceApi.validateTaxpayerTin({
+      tin: this.validateTinValue.trim(),
+      idType: this.validateIdType,
+      idValue: this.validateIdValue.trim(),
+    }).subscribe({
+      next: (res) => { this.tinValidationResult.set(res); this.isValidatingTin.set(false); },
+      error: (err: any) => { this.isValidatingTin.set(false); this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')); },
     });
   }
 }

@@ -915,4 +915,195 @@ public abstract class StockReconciliationValidationTests<TStartupModule> : MyERP
                 .ShouldBeTrue();
         });
     }
+
+    [Fact]
+    public async Task SubmitAsync_RefreshesStaleBookBalanceFromLiveSle_KeepsSleBinAndGlAligned()
+    {
+        var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
+        var whRepo = GetRequiredService<IRepository<MyERP.Inventory.Entities.Warehouse, Guid>>();
+        var itemRepo = GetRequiredService<IRepository<MyERP.Inventory.Entities.Item, Guid>>();
+        var accountRepo = GetRequiredService<IRepository<Account, Guid>>();
+        var fyRepo = GetRequiredService<IRepository<FiscalYear, Guid>>();
+        var seriesRepo = GetRequiredService<IRepository<DocumentSeries, Guid>>();
+        var sleRepo = GetRequiredService<IRepository<MyERP.Inventory.Entities.StockLedgerEntry, Guid>>();
+        var binRepo = GetRequiredService<IRepository<MyERP.Inventory.Entities.Bin, Guid>>();
+        var jeRepo = GetRequiredService<IRepository<JournalEntry, Guid>>();
+        var srAppService = GetRequiredService<IStockReconciliationAppService>();
+        var valuationService = GetRequiredService<MyERP.Inventory.DomainServices.StockValuationService>();
+        var binService = GetRequiredService<MyERP.Inventory.DomainServices.BinService>();
+
+        var today = DateTime.UtcNow.Date;
+        Guid companyId = Guid.Empty, whId = Guid.Empty, itemId = Guid.Empty, expAccountId = Guid.Empty;
+
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "SR Stale Book Co")
+            {
+                EnablePerpetualInventory = true
+            }, autoSave: true);
+            companyId = company.Id;
+
+            await fyRepo.InsertAsync(new FiscalYear(Guid.NewGuid(), companyId, "FY-SR-STALE", today.AddMonths(-6), today.AddMonths(6)), autoSave: true);
+            await seriesRepo.InsertAsync(new DocumentSeries(Guid.NewGuid(), companyId, "JE SR Stale", "JE", "JESRS-"), autoSave: true);
+
+            var stockAcct = await accountRepo.InsertAsync(new Account(Guid.NewGuid(), companyId, "1401-SRS", "Stock In Hand", AccountType.Asset)
+            {
+                AccountSubType = AccountSubType.Stock
+            }, autoSave: true);
+            var expAcct = await accountRepo.InsertAsync(new Account(Guid.NewGuid(), companyId, "5201-SRS", "Stock Adjustment", AccountType.Expense), autoSave: true);
+            expAccountId = expAcct.Id;
+
+            var wh = await whRepo.InsertAsync(new MyERP.Inventory.Entities.Warehouse(Guid.NewGuid(), companyId, "SR Stale WH")
+            {
+                DefaultAccountId = stockAcct.Id
+            }, autoSave: true);
+            whId = wh.Id;
+
+            var item = await itemRepo.InsertAsync(new MyERP.Inventory.Entities.Item(Guid.NewGuid(), companyId, "SR-STALE-1", "Stale Item", ItemType.Goods), autoSave: true);
+            itemId = item.Id;
+
+            // Initial stock: 10 units @ 50 = 500
+            await valuationService.CreateLedgerEntryAsync(companyId, itemId, whId, today.AddDays(-2), 10m, 50m, "StockEntry", Guid.NewGuid());
+            await binService.ApplyStockMovementAsync(itemId, whId, 10m, 500m);
+        });
+
+        // Draft SR recorded when book qty was 10 @ 50 -> counting 12 @ 50
+        var draft = await srAppService.CreateAsync(new CreateStockReconciliationDto
+        {
+            CompanyId = companyId,
+            PostingDate = today,
+            Purpose = "Stock Reconciliation",
+            ExpenseAccountId = expAccountId,
+            Items =
+            [
+                new CreateStockReconciliationItemDto
+                {
+                    ItemId = itemId,
+                    WarehouseId = whId,
+                    CurrentQuantity = 10m,
+                    CurrentValuationRate = 50m,
+                    NewQuantity = 12m,
+                    NewValuationRate = 50m,
+                }
+            ]
+        });
+
+        // Before SR is submitted, 4 units leave stock -> live book qty is now 6 @ 50 (value 300)
+        await WithUnitOfWorkAsync(async () =>
+        {
+            await valuationService.CreateLedgerEntryAsync(companyId, itemId, whId, today.AddDays(-1), -4m, 50m, "DeliveryNote", Guid.NewGuid());
+            await binService.ApplyStockMovementAsync(itemId, whId, -4m, -200m);
+        });
+
+        // Submit must recompute delta against live 6 -> 12 (+6 qty, +300 value), not stale 10 -> 12 (+2)
+        var submitted = await srAppService.SubmitAsync(draft.Id);
+        submitted.DifferenceAmount.ShouldBe(300m);
+        submitted.Items.Single().CurrentQuantity.ShouldBe(6m);
+        submitted.Items.Single().QuantityDifference.ShouldBe(6m);
+        submitted.Items.Single().DifferenceAmount.ShouldBe(300m);
+
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var latestSle = (await sleRepo.GetListAsync(e => e.ItemId == itemId && e.WarehouseId == whId && !e.IsCancelled))
+                .OrderBy(e => e.PostingDate).ThenBy(e => e.CreationTime).Last();
+            latestSle.BalanceQuantity.ShouldBe(12m);
+            latestSle.BalanceValue.ShouldBe(600m);
+
+            var bin = (await binRepo.GetListAsync(b => b.ItemId == itemId && b.WarehouseId == whId)).Single();
+            bin.ActualQty.ShouldBe(12m);
+            bin.StockValue.ShouldBe(600m);
+
+            var je = (await jeRepo.WithDetailsAsync(j => j.Lines))
+                .Single(j => j.ReferenceType == "StockReconciliation" && j.ReferenceId == draft.Id);
+            je.Lines.Where(l => l.IsDebit).Sum(l => l.Amount).ShouldBe(300m);
+            je.Lines.Where(l => !l.IsDebit).Sum(l => l.Amount).ShouldBe(300m);
+        });
+    }
+
+    [Fact]
+    public async Task SubmitAsync_ZeroValuationRateOnlyRevaluation_UpdatesSleBinAndGlToZero()
+    {
+        var companyRepo = GetRequiredService<IRepository<Company, Guid>>();
+        var whRepo = GetRequiredService<IRepository<MyERP.Inventory.Entities.Warehouse, Guid>>();
+        var itemRepo = GetRequiredService<IRepository<MyERP.Inventory.Entities.Item, Guid>>();
+        var accountRepo = GetRequiredService<IRepository<Account, Guid>>();
+        var fyRepo = GetRequiredService<IRepository<FiscalYear, Guid>>();
+        var seriesRepo = GetRequiredService<IRepository<DocumentSeries, Guid>>();
+        var sleRepo = GetRequiredService<IRepository<MyERP.Inventory.Entities.StockLedgerEntry, Guid>>();
+        var jeRepo = GetRequiredService<IRepository<JournalEntry, Guid>>();
+        var srAppService = GetRequiredService<IStockReconciliationAppService>();
+        var valuationService = GetRequiredService<MyERP.Inventory.DomainServices.StockValuationService>();
+        var binService = GetRequiredService<MyERP.Inventory.DomainServices.BinService>();
+
+        var today = DateTime.UtcNow.Date;
+        Guid companyId = Guid.Empty, whId = Guid.Empty, itemId = Guid.Empty, expAccountId = Guid.Empty;
+
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "SR Zero Rate Co")
+            {
+                EnablePerpetualInventory = true
+            }, autoSave: true);
+            companyId = company.Id;
+
+            await fyRepo.InsertAsync(new FiscalYear(Guid.NewGuid(), companyId, "FY-SR-ZERO", today.AddMonths(-6), today.AddMonths(6)), autoSave: true);
+            await seriesRepo.InsertAsync(new DocumentSeries(Guid.NewGuid(), companyId, "JE SR Zero", "JE", "JESRZ-"), autoSave: true);
+
+            var stockAcct = await accountRepo.InsertAsync(new Account(Guid.NewGuid(), companyId, "1401-SRZ", "Stock In Hand", AccountType.Asset)
+            {
+                AccountSubType = AccountSubType.Stock
+            }, autoSave: true);
+            var expAcct = await accountRepo.InsertAsync(new Account(Guid.NewGuid(), companyId, "5201-SRZ", "Stock Write-off", AccountType.Expense), autoSave: true);
+            expAccountId = expAcct.Id;
+
+            var wh = await whRepo.InsertAsync(new MyERP.Inventory.Entities.Warehouse(Guid.NewGuid(), companyId, "SR Zero WH")
+            {
+                DefaultAccountId = stockAcct.Id
+            }, autoSave: true);
+            whId = wh.Id;
+
+            var item = await itemRepo.InsertAsync(new MyERP.Inventory.Entities.Item(Guid.NewGuid(), companyId, "SR-ZERO-1", "Obsolete Item", ItemType.Goods), autoSave: true);
+            itemId = item.Id;
+
+            await valuationService.CreateLedgerEntryAsync(companyId, itemId, whId, today.AddDays(-1), 5m, 20m, "StockEntry", Guid.NewGuid());
+            await binService.ApplyStockMovementAsync(itemId, whId, 5m, 100m);
+        });
+
+        var sr = await srAppService.CreateAsync(new CreateStockReconciliationDto
+        {
+            CompanyId = companyId,
+            PostingDate = today,
+            Purpose = "Stock Reconciliation",
+            ExpenseAccountId = expAccountId,
+            Items =
+            [
+                new CreateStockReconciliationItemDto
+                {
+                    ItemId = itemId,
+                    WarehouseId = whId,
+                    CurrentQuantity = 5m,
+                    CurrentValuationRate = 20m,
+                    NewQuantity = 5m,
+                    NewValuationRate = 0m,
+                    AllowZeroValuationRate = true,
+                }
+            ]
+        });
+
+        var submitted = await srAppService.SubmitAsync(sr.Id);
+        submitted.DifferenceAmount.ShouldBe(-100m);
+
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var latestSle = (await sleRepo.GetListAsync(e => e.ItemId == itemId && e.WarehouseId == whId && !e.IsCancelled))
+                .OrderBy(e => e.PostingDate).ThenBy(e => e.CreationTime).Last();
+            latestSle.BalanceQuantity.ShouldBe(5m);
+            latestSle.ValuationRate.ShouldBe(0m);
+            latestSle.BalanceValue.ShouldBe(0m);
+
+            var je = (await jeRepo.WithDetailsAsync(j => j.Lines))
+                .Single(j => j.ReferenceType == "StockReconciliation" && j.ReferenceId == sr.Id);
+            je.Lines.Where(l => l.IsDebit).Sum(l => l.Amount).ShouldBe(100m);
+        });
+    }
 }
