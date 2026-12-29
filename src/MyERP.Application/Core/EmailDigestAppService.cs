@@ -8,6 +8,7 @@ using MyERP.Core.Entities;
 using MyERP.Inventory.Entities;
 using MyERP.Permissions;
 using MyERP.Sales.Entities;
+using Volo.Abp;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Domain.Repositories;
 
@@ -146,10 +147,16 @@ public class EmailDigestAppService : ApplicationService, IEmailDigestAppService
         if (recipients.Count > 0)
         {
             var body = BuildDigestHtml(result, includeSo, includeOverdue, includeLowStock);
+            var failed = new List<string>();
             foreach (var recipient in recipients)
             {
-                await _emailService.SendCustomEmailAsync(recipient, "MyERP — Email Digest", body);
+                if (!await _emailService.SendCustomEmailAsync(recipient, "MyERP — Email Digest", body))
+                    failed.Add(recipient);
             }
+
+            if (failed.Count > 0)
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"The email to {string.Join(", ", failed)} could not be sent. Check the email settings.");
         }
 
         if (settings != null)

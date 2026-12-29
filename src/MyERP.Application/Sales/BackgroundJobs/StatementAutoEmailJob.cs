@@ -87,8 +87,9 @@ public class StatementAutoEmailJob : AsyncBackgroundJob<StatementAutoEmailJobArg
                     }
                 };
 
-                await _emailService.SendSalesInvoiceEmailAsync(input);
-                sentCount++;
+                // The email service logs why a send failed
+                if (await _emailService.SendSalesInvoiceEmailAsync(input))
+                    sentCount++;
             }
             catch (Exception ex)
             {

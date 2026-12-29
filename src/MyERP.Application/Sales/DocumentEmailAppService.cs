@@ -105,7 +105,7 @@ public class DocumentEmailAppService : ApplicationService, IDocumentEmailAppServ
             };
         }
 
-        await _emailService.SendSalesInvoiceEmailAsync(new SendDocumentEmailInput
+        var sent = await _emailService.SendSalesInvoiceEmailAsync(new SendDocumentEmailInput
         {
             RecipientEmail = recipientEmail,
             CcEmails = input.CcEmails,
@@ -114,6 +114,7 @@ public class DocumentEmailAppService : ApplicationService, IDocumentEmailAppServ
             AttachPdf = input.AttachPdf,
             PdfData = pdfData,
         });
+        EnsureSent(sent, recipientEmail);
     }
 
     /// <summary>
@@ -166,7 +167,7 @@ public class DocumentEmailAppService : ApplicationService, IDocumentEmailAppServ
             };
         }
 
-        await _emailService.SendQuotationEmailAsync(new SendQuotationEmailInput
+        var sent = await _emailService.SendQuotationEmailAsync(new SendQuotationEmailInput
         {
             RecipientEmail = recipientEmail,
             CcEmails = input.CcEmails,
@@ -175,6 +176,7 @@ public class DocumentEmailAppService : ApplicationService, IDocumentEmailAppServ
             AttachPdf = input.AttachPdf,
             PdfData = pdfData,
         });
+        EnsureSent(sent, recipientEmail);
     }
 
     /// <summary>
@@ -245,14 +247,42 @@ public class DocumentEmailAppService : ApplicationService, IDocumentEmailAppServ
             ["delivery_date"] = order.DeliveryDate?.ToString("dd/MM/yyyy") ?? "",
         };
 
-        await _emailService.SendSalesOrderEmailAsync(new SendSalesOrderEmailInput
+        SalesOrderPdfData? pdfData = null;
+        if (input.AttachPdf)
+        {
+            pdfData = new SalesOrderPdfData
+            {
+                CompanyName = company.Name,
+                CompanyAddress = company.Address,
+                OrderNumber = order.OrderNumber,
+                OrderDate = order.OrderDate,
+                DeliveryDate = order.DeliveryDate,
+                CustomerName = customer.Name,
+                CustomerAddress = customer.Address,
+                Currency = order.CurrencyCode,
+                NetTotal = order.NetTotal,
+                TaxAmount = order.TaxAmount,
+                GrandTotal = order.GrandTotal,
+                Terms = order.Terms,
+                Items = order.Items.Select(i => new PdfLineItem
+                {
+                    Description = i.Description,
+                    Quantity = i.Quantity,
+                    Rate = i.UnitPrice,
+                }).ToList(),
+            };
+        }
+
+        var sent = await _emailService.SendSalesOrderEmailAsync(new SendSalesOrderEmailInput
         {
             RecipientEmail = recipientEmail,
             CcEmails = input.CcEmails,
             TemplateId = input.TemplateId,
             Variables = variables,
             AttachPdf = input.AttachPdf,
+            PdfData = pdfData,
         });
+        EnsureSent(sent, recipientEmail);
     }
 
     [Authorize(MyERPPermissions.PurchaseOrders.Default)]
@@ -279,14 +309,40 @@ public class DocumentEmailAppService : ApplicationService, IDocumentEmailAppServ
             ["grand_total"] = $"{order.CurrencyCode} {order.GrandTotal:N2}",
         };
 
-        await _emailService.SendPurchaseOrderEmailAsync(new SendPurchaseOrderEmailInput
+        PurchaseOrderPdfData? pdfData = null;
+        if (input.AttachPdf)
+        {
+            pdfData = new PurchaseOrderPdfData
+            {
+                CompanyName = company.Name,
+                CompanyAddress = company.Address,
+                OrderNumber = order.OrderNumber,
+                OrderDate = order.OrderDate,
+                ExpectedDeliveryDate = order.ExpectedDeliveryDate,
+                SupplierName = supplier.Name,
+                SupplierAddress = supplier.Address,
+                Currency = order.CurrencyCode,
+                GrandTotal = order.GrandTotal,
+                Terms = order.Terms,
+                Items = order.Items.Select(i => new PdfLineItem
+                {
+                    Description = i.Description,
+                    Quantity = i.Quantity,
+                    Rate = i.UnitPrice,
+                }).ToList(),
+            };
+        }
+
+        var sent = await _emailService.SendPurchaseOrderEmailAsync(new SendPurchaseOrderEmailInput
         {
             RecipientEmail = recipientEmail,
             CcEmails = input.CcEmails,
             TemplateId = input.TemplateId,
             Variables = variables,
             AttachPdf = input.AttachPdf,
+            PdfData = pdfData,
         });
+        EnsureSent(sent, recipientEmail);
     }
 
     /// <summary>
@@ -333,7 +389,7 @@ public class DocumentEmailAppService : ApplicationService, IDocumentEmailAppServ
             };
         }
 
-        await _emailService.SendDeliveryNoteEmailAsync(new SendDeliveryNoteEmailInput
+        var sent = await _emailService.SendDeliveryNoteEmailAsync(new SendDeliveryNoteEmailInput
         {
             RecipientEmail = recipientEmail,
             CcEmails = input.CcEmails,
@@ -342,6 +398,7 @@ public class DocumentEmailAppService : ApplicationService, IDocumentEmailAppServ
             AttachPdf = input.AttachPdf,
             PdfData = pdfData,
         });
+        EnsureSent(sent, recipientEmail);
     }
 
     [Authorize(MyERPPermissions.Accounts.Default)]
@@ -379,13 +436,20 @@ public class DocumentEmailAppService : ApplicationService, IDocumentEmailAppServ
             ["to_date"] = input.ToDate.ToString("dd/MM/yyyy"),
         };
 
-        await _emailService.SendSalesInvoiceEmailAsync(new SendDocumentEmailInput
+        var sent = await _emailService.SendSalesInvoiceEmailAsync(new SendDocumentEmailInput
         {
             RecipientEmail = recipientEmail,
             CcEmails = input.CcEmails,
             Variables = variables,
             AttachPdf = input.AttachPdf,
         });
+        EnsureSent(sent, recipientEmail);
+    }
+
+    private static void EnsureSent(bool sent, string recipientEmail)
+    {
+        if (!sent)
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"The email to {recipientEmail} could not be sent. Check the email settings.");
     }
 }
-

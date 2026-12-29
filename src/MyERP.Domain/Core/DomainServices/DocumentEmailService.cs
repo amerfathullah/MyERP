@@ -50,7 +50,8 @@ public class DocumentEmailService : DomainService
     /// <summary>
     /// Send a Sales Invoice email to the customer with PDF attachment.
     /// </summary>
-    public async Task SendSalesInvoiceEmailAsync(SendDocumentEmailInput input)
+    /// <returns>False when the mail server refused the message.</returns>
+    public async Task<bool> SendSalesInvoiceEmailAsync(SendDocumentEmailInput input)
     {
         var template = await ResolveTemplateAsync("SalesInvoice", input.TemplateId);
 
@@ -63,16 +64,17 @@ public class DocumentEmailService : DomainService
         if (input.AttachPdf && input.PdfData != null)
         {
             pdfBytes = await _pdfService.GenerateSalesInvoicePdfAsync(input.PdfData);
-            attachmentName = $"{input.Variables.GetValueOrDefault("invoice_number", "Invoice")}.html";
+            attachmentName = PdfFileName(input.PdfData.InvoiceNumber, "Invoice");
         }
 
-        await SendEmailAsync(input.RecipientEmail, subject, body, pdfBytes, attachmentName, input.CcEmails);
+        return await SendEmailAsync(input.RecipientEmail, subject, body, pdfBytes, attachmentName, input.CcEmails);
     }
 
     /// <summary>
     /// Send a Purchase Order email to the supplier.
     /// </summary>
-    public async Task SendPurchaseOrderEmailAsync(SendPurchaseOrderEmailInput input)
+    /// <returns>False when the mail server refused the message.</returns>
+    public async Task<bool> SendPurchaseOrderEmailAsync(SendPurchaseOrderEmailInput input)
     {
         var template = await ResolveTemplateAsync("PurchaseOrder", input.TemplateId);
 
@@ -84,16 +86,17 @@ public class DocumentEmailService : DomainService
         if (input.AttachPdf && input.PdfData != null)
         {
             pdfBytes = await _pdfService.GeneratePurchaseOrderPdfAsync(input.PdfData);
-            attachmentName = $"{input.Variables.GetValueOrDefault("order_number", "PurchaseOrder")}.html";
+            attachmentName = PdfFileName(input.PdfData.OrderNumber, "PurchaseOrder");
         }
 
-        await SendEmailAsync(input.RecipientEmail, subject, body, pdfBytes, attachmentName, input.CcEmails);
+        return await SendEmailAsync(input.RecipientEmail, subject, body, pdfBytes, attachmentName, input.CcEmails);
     }
 
     /// <summary>
     /// Send a Sales Order confirmation email to the customer.
     /// </summary>
-    public async Task SendSalesOrderEmailAsync(SendSalesOrderEmailInput input)
+    /// <returns>False when the mail server refused the message.</returns>
+    public async Task<bool> SendSalesOrderEmailAsync(SendSalesOrderEmailInput input)
     {
         var template = await ResolveTemplateAsync("SalesOrder", input.TemplateId);
 
@@ -105,16 +108,17 @@ public class DocumentEmailService : DomainService
         if (input.AttachPdf && input.PdfData != null)
         {
             pdfBytes = await _pdfService.GenerateSalesOrderPdfAsync(input.PdfData);
-            attachmentName = $"{input.Variables.GetValueOrDefault("order_number", "SalesOrder")}.html";
+            attachmentName = PdfFileName(input.PdfData.OrderNumber, "SalesOrder");
         }
 
-        await SendEmailAsync(input.RecipientEmail, subject, body, pdfBytes, attachmentName, input.CcEmails);
+        return await SendEmailAsync(input.RecipientEmail, subject, body, pdfBytes, attachmentName, input.CcEmails);
     }
 
     /// <summary>
     /// Send a Quotation email to the customer/prospect.
     /// </summary>
-    public async Task SendQuotationEmailAsync(SendQuotationEmailInput input)
+    /// <returns>False when the mail server refused the message.</returns>
+    public async Task<bool> SendQuotationEmailAsync(SendQuotationEmailInput input)
     {
         var template = await ResolveTemplateAsync("Quotation", input.TemplateId);
 
@@ -126,16 +130,17 @@ public class DocumentEmailService : DomainService
         if (input.AttachPdf && input.PdfData != null)
         {
             pdfBytes = await _pdfService.GenerateQuotationPdfAsync(input.PdfData);
-            attachmentName = $"{input.Variables.GetValueOrDefault("quotation_number", "Quotation")}.html";
+            attachmentName = PdfFileName(input.PdfData.QuotationNumber, "Quotation");
         }
 
-        await SendEmailAsync(input.RecipientEmail, subject, body, pdfBytes, attachmentName, input.CcEmails);
+        return await SendEmailAsync(input.RecipientEmail, subject, body, pdfBytes, attachmentName, input.CcEmails);
     }
 
     /// <summary>
     /// Send a Delivery Note email to the customer.
     /// </summary>
-    public async Task SendDeliveryNoteEmailAsync(SendDeliveryNoteEmailInput input)
+    /// <returns>False when the mail server refused the message.</returns>
+    public async Task<bool> SendDeliveryNoteEmailAsync(SendDeliveryNoteEmailInput input)
     {
         var template = await ResolveTemplateAsync("DeliveryNote", input.TemplateId);
 
@@ -147,23 +152,24 @@ public class DocumentEmailService : DomainService
         if (input.AttachPdf && input.PdfData != null)
         {
             pdfBytes = await _pdfService.GenerateDeliveryNotePdfAsync(input.PdfData);
-            attachmentName = $"{input.Variables.GetValueOrDefault("document_number", "DeliveryNote")}.html";
+            attachmentName = PdfFileName(input.PdfData.DeliveryNumber, "DeliveryNote");
         }
 
-        await SendEmailAsync(input.RecipientEmail, subject, body, pdfBytes, attachmentName, input.CcEmails);
+        return await SendEmailAsync(input.RecipientEmail, subject, body, pdfBytes, attachmentName, input.CcEmails);
     }
 
     /// <summary>
     /// Send a payment reminder email for overdue invoices.
     /// </summary>
-    public async Task SendPaymentReminderAsync(SendPaymentReminderInput input)
+    /// <returns>False when the mail server refused the message.</returns>
+    public async Task<bool> SendPaymentReminderAsync(SendPaymentReminderInput input)
     {
         var template = await ResolveTemplateAsync("PaymentReminder", input.TemplateId);
 
         var subject = SubstituteVariables(template.Subject, input.Variables);
         var body = SubstituteVariables(template.Body, input.Variables);
 
-        await SendEmailAsync(input.RecipientEmail, subject, body, ccEmails: input.CcEmails);
+        return await SendEmailAsync(input.RecipientEmail, subject, body, ccEmails: input.CcEmails);
     }
 
     /// <summary>
@@ -219,6 +225,9 @@ public class DocumentEmailService : DomainService
         return text;
     }
 
+    private static string PdfFileName(string documentNumber, string fallback)
+        => $"{(string.IsNullOrWhiteSpace(documentNumber) ? fallback : documentNumber)}.pdf";
+
     private async Task<bool> SendEmailAsync(string recipientEmail, string subject, string body,
         byte[]? attachment = null, string? attachmentName = null, string[]? ccEmails = null)
     {
@@ -228,25 +237,25 @@ public class DocumentEmailService : DomainService
 
         try
         {
-            // ABP's IEmailSender handles the actual SMTP/provider sending
+            var additionalArgs = new AdditionalEmailSendingArgs();
+            if (ccEmails is { Length: > 0 })
+                additionalArgs.CC = ccEmails.ToList();
+            if (attachment is { Length: > 0 })
+                additionalArgs.Attachments = [new EmailAttachment { Name = attachmentName ?? "Document.pdf", File = attachment }];
+
             await _emailSender.SendAsync(
                 to: recipientEmail,
                 subject: subject,
                 body: body,
                 isBodyHtml: true,
-                additionalEmailSendingArgs: ccEmails is { Length: > 0 }
-                    ? new AdditionalEmailSendingArgs { CC = ccEmails.ToList() }
-                    : null);
+                additionalEmailSendingArgs: additionalArgs);
 
-            // Note: ABP IEmailSender doesn't natively support attachments in the simple overload.
-            // For attachment support, use MailKit directly or ABP's MailMessage overload.
-            // In production: inject ISmtpEmailSender and build MailMessage with attachments.
             return true;
         }
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "Failed to send email to {Recipient}: {Subject}", recipientEmail, subject);
-            // Email failure should not block business operations — soft failure
+            // Soft failure: the caller decides whether to tell the user or carry on
             return false;
         }
     }
