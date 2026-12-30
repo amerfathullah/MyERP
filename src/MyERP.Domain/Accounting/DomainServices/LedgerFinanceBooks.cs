@@ -32,6 +32,16 @@ public static class LedgerFinanceBooks
         return books;
     }
 
+    /// <summary>
+    /// Books of a report for one finance book: lines without a book and those of the given one, which takes the
+    /// place of the default book. Covers the default book when none is given.
+    /// </summary>
+    public static async Task<HashSet<string>> GetAsync(
+        IRepository<FinanceBook, Guid>? financeBookRepository, Guid companyId, string? financeBook) =>
+        string.IsNullOrWhiteSpace(financeBook)
+            ? await GetDefaultAsync(financeBookRepository, companyId)
+            : new HashSet<string>(StringComparer.OrdinalIgnoreCase) { string.Empty, financeBook.Trim() };
+
     public static bool Includes(this HashSet<string> books, JournalEntryLine line) =>
         books.Contains(line.FinanceBook?.Trim() ?? string.Empty);
 }

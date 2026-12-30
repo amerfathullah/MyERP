@@ -272,6 +272,7 @@ export interface BalanceSheetReportDto {
 export interface BalanceSheetRequestDto {
   companyId: string;
   asOfDate: string;
+  financeBook?: string | null;
 }
 
 export interface BalanceSheetRowDto {
@@ -1822,6 +1823,7 @@ export interface GeneralLedgerFilterDto {
   convertAtReportingDateRate?: boolean;
   presentationCurrency?: string | null;
   showAmountInCompanyCurrency?: boolean;
+  financeBook?: string | null;
 }
 
 export interface GeneralLedgerLineDto {
@@ -3348,6 +3350,7 @@ export interface TrialBalanceRequestDto {
   asOfDate: string;
   fiscalYearId?: string | null;
   includeSubsidiaries?: boolean;
+  financeBook?: string | null;
 }
 
 export interface TrialBalanceRowDto {

@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { ReportingService } from '../../../proxy/accounting/reporting.service';
 import { CompanyService } from '../../../proxy/core/company.service';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
+import { FinanceBookFilterComponent } from '../../../shared/components/finance-book-filter/finance-book-filter.component';
 import type { BalanceSheetRowDto } from '../../../proxy/accounting/models';
 import type { CompanyDto } from '../../../proxy/core/models';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
@@ -16,7 +17,7 @@ import { todayLocalDate } from '../../../shared/utils/date-defaults.util';
   selector: 'app-balance-sheet',
   standalone: true,
   imports: [
-    CommonModule, ReactiveFormsModule, PageModule, LocalizationPipe],
+    CommonModule, ReactiveFormsModule, PageModule, LocalizationPipe, FinanceBookFilterComponent],
   templateUrl: './balance-sheet.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./balance-sheet.component.scss'],
@@ -31,6 +32,7 @@ export class BalanceSheetComponent implements OnInit {
   filters = this.fb.group({
     companyId: ['', Validators.required],
     asOfDate: [todayLocalDate(), Validators.required],
+    financeBook: [''],
   });
 
   companies = signal<CompanyDto[]>([]);
@@ -62,11 +64,12 @@ export class BalanceSheetComponent implements OnInit {
       return;
     }
     this.isLoading.set(true);
-    const { companyId, asOfDate } = this.filters.getRawValue();
+    const { companyId, asOfDate, financeBook } = this.filters.getRawValue();
 
     this.reportingService.getBalanceSheet({
       companyId: companyId!,
       asOfDate: asOfDate!,
+      financeBook: financeBook || undefined,
     }).subscribe({
       next: (report) => {
         this.assets.set(report.assetRows ?? []);

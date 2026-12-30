@@ -215,6 +215,42 @@ public abstract class AssetFinanceBookLedgerTests<TStartupModule> : MyERPApplica
     }
 
     [Fact]
+    public async Task Reports_ShowAChosenBookInPlaceOfTheDefaultOne()
+    {
+        var f = await ArrangeAsync("FE");
+        var assets = GetRequiredService<IAssetAppService>();
+        var id = (await assets.CreateAsync(Input(f))).Id;
+        await assets.SubmitAsync(id);
+        await assets.BookDepreciationAsync(id, new DateTime(2026, 3, 31));
+
+        var to = new DateTime(2026, 12, 31);
+        var reports = GetRequiredService<IReportingAppService>();
+        foreach (var (book, amount) in new (string?, decimal)[] { (null, 600m), ("Corporate", 600m), ("Tax", 300m) })
+        {
+            foreach (var consolidated in new[] { false, true })
+            {
+                var trial = await reports.GetTrialBalanceAsync(new TrialBalanceRequestDto
+                    { CompanyId = f.CompanyId, AsOfDate = to, FinanceBook = book, IncludeSubsidiaries = consolidated });
+                trial.Rows.Single(r => r.AccountId == f.Accumulated).ClosingCredit.ShouldBe(amount, book);
+                trial.TotalDebit.ShouldBe(trial.TotalCredit);
+            }
+
+            var sheet = await reports.GetBalanceSheetAsync(new BalanceSheetRequestDto
+                { CompanyId = f.CompanyId, AsOfDate = to, FinanceBook = book });
+            sheet.AssetRows.Single(r => r.AccountId == f.Accumulated).Amount.ShouldBe(-amount, book);
+            sheet.ProvisionalProfitLoss.ShouldBe(-amount, book);
+
+            // Opened from a trial balance row, the ledger adds up to the same figure.
+            var ledger = await GetRequiredService<IGeneralLedgerAppService>().GetReportAsync(new GeneralLedgerFilterDto
+            {
+                CompanyId = f.CompanyId, AccountId = f.Accumulated,
+                FromDate = new DateTime(2026, 3, 1), ToDate = to, FinanceBook = book,
+            });
+            (ledger.Balance, ledger.Entries.Count).ShouldBe((-amount, 1), book);
+        }
+    }
+
+    [Fact]
     public async Task Adjustment_Split_AndScrap_KeepTheBooksApart()
     {
         var f = await ArrangeAsync("FD");

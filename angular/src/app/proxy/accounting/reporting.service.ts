@@ -16,7 +16,7 @@ export class ReportingService {
       method: 'GET',
       headers: { Accept: 'application/json' },
       url: '/api/app/reporting/balance-sheet',
-      params: { companyId: input.companyId, asOfDate: input.asOfDate },
+      params: { companyId: input.companyId, asOfDate: input.asOfDate, financeBook: input.financeBook },
     },
       { apiName: this.apiName,...config });
   
@@ -148,7 +148,7 @@ export class ReportingService {
       method: 'GET',
       headers: { Accept: 'application/json' },
       url: '/api/app/reporting/trial-balance',
-      params: { companyId: input.companyId, asOfDate: input.asOfDate, fiscalYearId: input.fiscalYearId, includeSubsidiaries: input.includeSubsidiaries },
+      params: { companyId: input.companyId, asOfDate: input.asOfDate, fiscalYearId: input.fiscalYearId, includeSubsidiaries: input.includeSubsidiaries, financeBook: input.financeBook },
     },
       { apiName: this.apiName,...config });
   

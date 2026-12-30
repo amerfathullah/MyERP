@@ -8,6 +8,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { ReportingService } from '../../../proxy/accounting/reporting.service';
 import { CompanyService } from '../../../proxy/core/company.service';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
+import { FinanceBookFilterComponent } from '../../../shared/components/finance-book-filter/finance-book-filter.component';
 import { CompanyCurrencyPipe } from '../../../shared/pipes/company-currency.pipe';
 import { exportToCsv } from '../../../shared/utils/csv-export';
 import type { TrialBalanceRowDto } from '../../../proxy/accounting/models';
@@ -19,7 +20,7 @@ import { formatLocalDate, todayLocalDate } from '../../../shared/utils/date-defa
   selector: 'app-trial-balance',
   standalone: true,
   imports: [
-    CommonModule, ReactiveFormsModule, PageModule, LocalizationPipe, CompanyCurrencyPipe],
+    CommonModule, ReactiveFormsModule, PageModule, LocalizationPipe, CompanyCurrencyPipe, FinanceBookFilterComponent],
   templateUrl: './trial-balance.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./trial-balance.component.scss'],
@@ -37,6 +38,7 @@ export class TrialBalanceComponent implements OnInit {
     fromDate: ['', Validators.required],
     toDate: [todayLocalDate(), Validators.required],
     includeSubsidiaries: [false],
+    financeBook: [''],
   });
 
   companies = signal<CompanyDto[]>([]);
@@ -79,12 +81,13 @@ export class TrialBalanceComponent implements OnInit {
       return;
     }
     this.isLoading.set(true);
-    const { companyId, fromDate, toDate, includeSubsidiaries } = this.filters.getRawValue();
+    const { companyId, toDate, includeSubsidiaries, financeBook } = this.filters.getRawValue();
 
     this.reportingService.getTrialBalance({
       companyId: companyId!,
       asOfDate: toDate!,
       includeSubsidiaries: includeSubsidiaries ?? false,
+      financeBook: financeBook || undefined,
     }).subscribe({
       next: (report) => {
         this.data.set(report.rows ?? []);
@@ -106,13 +109,14 @@ export class TrialBalanceComponent implements OnInit {
     if (!row.accountId || row.accountId === '00000000-0000-0000-0000-000000000000') {
       return;
     }
-    const { companyId, fromDate, toDate } = this.filters.getRawValue();
+    const { companyId, fromDate, toDate, financeBook } = this.filters.getRawValue();
     this.router.navigate(['/accounting/reports/general-ledger'], {
       queryParams: {
         accountId: row.accountId,
         companyId,
         fromDate,
         toDate,
+        financeBook: financeBook || undefined,
       },
     });
   }

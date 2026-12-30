@@ -85,6 +85,6 @@
     "FinanceBooks": "Buku Kewangan",
     "AddFinanceBook": "Tambah Buku Kewangan",
     "Default": "Lalai",
-    "FinanceBookReportHint": "Laporan kewangan mengira buku kewangan lalai sahaja. Buku lain adalah untuk angka berasingan, seperti cukai."
+    "FinanceBookReportHint": "Laporan kewangan mengira buku kewangan lalai. Imbangan duga dan kunci kira-kira boleh memaparkan buku lain, seperti cukai."
   }
 }

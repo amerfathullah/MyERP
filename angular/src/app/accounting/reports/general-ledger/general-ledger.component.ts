@@ -38,6 +38,8 @@ export class GeneralLedgerComponent implements OnInit {
     fromDate: [firstDayOfMonthLocalDate()],
     toDate: [todayLocalDate()],
     voucherNumber: [''],
+    // Set when opened from a report of one finance book.
+    financeBook: [''],
     convertAtReportingDateRate: [false],
     showAmountInCompanyCurrency: [false],
   });
@@ -51,7 +53,7 @@ export class GeneralLedgerComponent implements OnInit {
     const qp = this.route.snapshot?.queryParamMap;
     if (qp) {
       const patch: Record<string, string> = {};
-      for (const key of ['companyId', 'accountId', 'fromDate', 'toDate', 'voucherNumber']) {
+      for (const key of ['companyId', 'accountId', 'fromDate', 'toDate', 'voucherNumber', 'financeBook']) {
         const val = qp.get(key);
         if (val) patch[key] = val;
       }
@@ -94,6 +96,11 @@ export class GeneralLedgerComponent implements OnInit {
     }
   }
 
+  clearFinanceBook(): void {
+    this.filters.patchValue({ financeBook: '' });
+    this.generate();
+  }
+
   onAccountChange(): void {
     // Both options only mean something for a foreign currency account.
     if (!this.isForeignAccountSelected()) {
@@ -121,11 +128,12 @@ export class GeneralLedgerComponent implements OnInit {
   generate(): void {
     if (this.filters.invalid) { this.filters.markAllAsTouched(); return; }
     this.isLoading.set(true);
-    const { companyId, accountId, fromDate, toDate, voucherNumber, convertAtReportingDateRate, showAmountInCompanyCurrency } =
+    const { companyId, accountId, fromDate, toDate, voucherNumber, financeBook, convertAtReportingDateRate, showAmountInCompanyCurrency } =
       this.filters.getRawValue();
     const params: GeneralLedgerFilterDto = { companyId: companyId ?? undefined, fromDate, toDate };
     if (accountId) params.accountId = accountId;
     if (voucherNumber) params.voucherNumber = voucherNumber;
+    if (financeBook) params.financeBook = financeBook;
     if (this.isForeignAccountSelected()) {
       if (showAmountInCompanyCurrency) {
         params.showAmountInCompanyCurrency = true;

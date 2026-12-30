@@ -52,6 +52,7 @@ describe('TrialBalanceComponent', () => {
       fromDate: '2026-01-01',
       toDate: '2026-06-30',
       includeSubsidiaries: true,
+      financeBook: 'Tax',
     });
 
     comp.generate();
@@ -60,6 +61,7 @@ describe('TrialBalanceComponent', () => {
       companyId: 'hold-1',
       asOfDate: '2026-06-30',
       includeSubsidiaries: true,
+      financeBook: 'Tax',
     });
     expect(comp.isConsolidated()).toBe(true);
     expect(comp.consolidatedCompanyCount()).toBe(2);
@@ -74,7 +76,7 @@ describe('TrialBalanceComponent', () => {
     comp.drillDown(comp.data()[0]);
     expect(routerMock.navigate).toHaveBeenCalledWith(
       ['/accounting/reports/general-ledger'],
-      expect.objectContaining({ queryParams: expect.objectContaining({ accountId: 'acc-cash' }) }),
+      expect.objectContaining({ queryParams: expect.objectContaining({ accountId: 'acc-cash', financeBook: 'Tax' }) }),
     );
   });
 });

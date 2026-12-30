@@ -70,13 +70,14 @@ public class ReportingAppService : ApplicationService, IReportingAppService
 
         if (input.IncludeSubsidiaries && rootCompany != null)
         {
-            return await BuildConsolidatedTrialBalanceAsync(rootCompany, reportingCurrency, input.AsOfDate);
+            return await BuildConsolidatedTrialBalanceAsync(rootCompany, reportingCurrency, input.AsOfDate, input.FinanceBook);
         }
 
         var accounts = await _accountRepository.GetListAsync(a => a.CompanyId == input.CompanyId && !a.IsGroup);
 
         // Use the optimized balance service (leverages closing balance cache + delta GL)
-        var balanceMap = await _balanceService.GetTrialBalanceAsync(input.CompanyId, input.AsOfDate);
+        var balanceMap = await _balanceService.GetTrialBalanceAsync(
+            input.CompanyId, input.AsOfDate, financeBook: input.FinanceBook);
 
         var rows = new List<TrialBalanceRowDto>();
         foreach (var account in accounts.OrderBy(a => a.AccountCode))
@@ -180,7 +181,8 @@ public class ReportingAppService : ApplicationService, IReportingAppService
     private async Task<TrialBalanceReportDto> BuildConsolidatedTrialBalanceAsync(
         Company rootCompany,
         string reportingCurrency,
-        DateTime asOfDate)
+        DateTime asOfDate,
+        string? financeBook)
     {
         var allCompanies = await _companyRepository.GetListAsync();
         var (companiesInScope, _) = ExpandCompanyHierarchy(rootCompany, allCompanies);
@@ -204,7 +206,7 @@ public class ReportingAppService : ApplicationService, IReportingAppService
         {
             var rate = ResolveConsolidationExchangeRate(company.CurrencyCode, reportingCurrency, asOfDate, exchanges);
             var companyAccounts = accountsByCompany.GetValueOrDefault(company.Id, new List<Account>());
-            var balanceMap = await _balanceService.GetTrialBalanceAsync(company.Id, asOfDate);
+            var balanceMap = await _balanceService.GetTrialBalanceAsync(company.Id, asOfDate, financeBook: financeBook);
 
             foreach (var account in companyAccounts)
             {
@@ -514,7 +516,7 @@ public class ReportingAppService : ApplicationService, IReportingAppService
                 && je.PostingDate < asOfExclusive);
 
         // Lines are already loaded via AutoInclude — no separate query needed
-        var financeBooks = await GetDefaultFinanceBooksAsync(input.CompanyId);
+        var financeBooks = await GetFinanceBooksAsync(input.CompanyId, input.FinanceBook);
         var allLines = journalEntries.SelectMany(je => je.Lines).Where(financeBooks.Includes).ToList();
 
         var linesByAccount = allLines.GroupBy(l => l.AccountId)
@@ -677,7 +679,7 @@ public class ReportingAppService : ApplicationService, IReportingAppService
                 && je.PostingDate < yearEndExclusive);
 
         // Flatten with posting date from parent JE
-        var financeBooks = await GetDefaultFinanceBooksAsync(input.CompanyId);
+        var financeBooks = await GetFinanceBooksAsync(input.CompanyId);
         var linesWithDate = journalEntries
             .SelectMany(je => je.Lines.Where(financeBooks.Includes).Select(l => new { Line = l, je.PostingDate }))
             .ToList();
@@ -1028,7 +1030,7 @@ public class ReportingAppService : ApplicationService, IReportingAppService
                 && je.Status == DocumentStatus.Posted
                 && je.PostingDate < toDateExclusive);
 
-        var financeBooks = await GetDefaultFinanceBooksAsync(companyId);
+        var financeBooks = await GetFinanceBooksAsync(companyId);
         var allLines = journalEntries.SelectMany(je => je.Lines).Where(financeBooks.Includes).ToList();
 
         // Lines grouped by account as of toDate
@@ -2562,7 +2564,7 @@ public class ReportingAppService : ApplicationService, IReportingAppService
             && je.PostingDate >= input.FromDate.Date
             && je.PostingDate < endExclusive
             && je.ReferenceType != "PeriodClosingVoucher");
-        var financeBooks = await GetDefaultFinanceBooksAsync(input.CompanyId);
+        var financeBooks = await GetFinanceBooksAsync(input.CompanyId);
 
         var leafAmounts = new Dictionary<Guid, decimal[]>();
         foreach (var acc in accounts.Where(a => !a.IsGroup))
@@ -2904,9 +2906,9 @@ public class ReportingAppService : ApplicationService, IReportingAppService
         return allowed;
     }
 
-    private Task<HashSet<string>> GetDefaultFinanceBooksAsync(Guid companyId) =>
-        LedgerFinanceBooks.GetDefaultAsync(
-            _financeBookRepository ?? LazyServiceProvider?.LazyGetService<IRepository<FinanceBook, Guid>>(), companyId);
+    private Task<HashSet<string>> GetFinanceBooksAsync(Guid companyId, string? financeBook = null) =>
+        LedgerFinanceBooks.GetAsync(
+            _financeBookRepository ?? LazyServiceProvider?.LazyGetService<IRepository<FinanceBook, Guid>>(), companyId, financeBook);
 
     private async Task<string?> GetDefaultFinanceBookNameAsync(Guid companyId)
     {

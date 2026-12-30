@@ -14,6 +14,8 @@ public class TrialBalanceRequestDto
     [Required] public DateTime AsOfDate { get; set; }
     public Guid? FiscalYearId { get; set; }
     public bool IncludeSubsidiaries { get; set; } = false;
+    /// <summary>Finance book to show together with entries without a book. Empty covers the company's default book.</summary>
+    public string? FinanceBook { get; set; }
 }
 
 public class TrialBalanceRowDto
@@ -103,6 +105,8 @@ public class BalanceSheetRequestDto
 {
     [Required] public Guid CompanyId { get; set; }
     [Required] public DateTime AsOfDate { get; set; }
+    /// <summary>Finance book to show together with entries without a book. Empty covers the company's default book.</summary>
+    public string? FinanceBook { get; set; }
 }
 
 public class BalanceSheetRowDto

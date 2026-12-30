@@ -142,10 +142,10 @@ public class GeneralLedgerAppService : ApplicationService, IGeneralLedgerAppServ
                       && je.Status == Core.DocumentStatus.Posted)
             .ToList();
 
-        // Looking up one voucher shows it whichever finance book it is in.
-        var financeBooks = string.IsNullOrWhiteSpace(input.VoucherNumber)
-            ? await LedgerFinanceBooks.GetDefaultAsync(
-                LazyServiceProvider?.LazyGetService<IRepository<FinanceBook, Guid>>(), input.CompanyId)
+        // Looking up one voucher shows it whichever finance book it is in, unless a book is given.
+        var financeBooks = string.IsNullOrWhiteSpace(input.VoucherNumber) || !string.IsNullOrWhiteSpace(input.FinanceBook)
+            ? await LedgerFinanceBooks.GetAsync(
+                LazyServiceProvider?.LazyGetService<IRepository<FinanceBook, Guid>>(), input.CompanyId, input.FinanceBook)
             : null;
 
         decimal openingBalance = 0m;

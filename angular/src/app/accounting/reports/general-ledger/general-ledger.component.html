@@ -4,7 +4,7 @@
       <form [formGroup]="filters" (ngSubmit)="generate()" class="row g-3 align-items-end">
         <div class="col-md-2">
           <label class="form-label">{{ '::Company' | abpLocalization }}</label>
-          <select class="form-select" formControlName="companyId" (change)="onCompanyChange()">
+          <select class="form-select" formControlName="companyId" (change)="filters.patchValue({ financeBook: '' }); onCompanyChange()">
             <option value="" disabled>{{ '::SelectCompany' | abpLocalization }}</option>
             @for (c of companies(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }
           </select>
@@ -33,6 +33,12 @@
             <i class="fa fa-search me-1"></i>{{ '::Generate' | abpLocalization }}
           </button>
         </div>
+        @if (filters.controls.financeBook.value; as book) {
+          <div class="col-12 mt-2">
+            <span class="badge bg-info">{{ '::FinanceBook' | abpLocalization }}: {{ book }}</span>
+            <button type="button" class="btn btn-link btn-sm" (click)="clearFinanceBook()">{{ '::Remove' | abpLocalization }}</button>
+          </div>
+        }
         @if (isForeignAccountSelected()) {
           <div class="col-12 mt-1 d-flex flex-wrap gap-4">
             <div class="form-check">

@@ -8358,7 +8358,7 @@
     "PostDepreciationHint": "Posts a journal entry for each pending row up to this date.",
     "UpToDate": "Up to Date",
     "AddFinanceBook": "Add Finance Book",
-    "FinanceBookReportHint": "Financial reports count the default finance book only. Other books are for separate figures, such as tax.",
+    "FinanceBookReportHint": "Financial reports count the default finance book. Trial balance and balance sheet can show another book, such as tax.",
     "ReserveStock": "Reserve Stock",
     "StockReservedSuccessfully": "Stock reserved successfully.",
     "ValidateTin": "Validate TIN",

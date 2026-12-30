@@ -63,6 +63,8 @@ public class GeneralLedgerFilterDto
     /// (ERPNext general ledger filter show_amount_in_company_currency).
     /// </summary>
     public bool ShowAmountInCompanyCurrency { get; set; }
+    /// <summary>Finance book to show together with entries without a book. Empty covers the company's default book.</summary>
+    public string? FinanceBook { get; set; }
 }
 
 public class VoucherLedgerEntryDto

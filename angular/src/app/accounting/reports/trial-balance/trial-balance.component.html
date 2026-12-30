@@ -67,6 +67,8 @@
           <label class="form-label small">{{ '::To' | abpLocalization }}</label>
           <input type="date" class="form-control form-control-sm" formControlName="toDate" />
         </div>
+        <app-finance-book-filter class="col-md-2" [companyId]="filters.controls.companyId.value"
+          [control]="filters.controls.financeBook" [small]="true" />
         <div class="col-md-2 align-self-end">
           <div class="form-check">
             <input class="form-check-input" type="checkbox" id="includeSubsidiaries" formControlName="includeSubsidiaries">
