@@ -240,6 +240,14 @@ public abstract class AssetFinanceBookLedgerTests<TStartupModule> : MyERPApplica
             sheet.AssetRows.Single(r => r.AccountId == f.Accumulated).Amount.ShouldBe(-amount, book);
             sheet.ProvisionalProfitLoss.ShouldBe(-amount, book);
 
+            // The same choice on the profit and loss page gives the balance sheet's profit.
+            var profit = await reports.GetProfitLossAsync(new ProfitLossRequestDto
+            {
+                CompanyId = f.CompanyId, FromDate = new DateTime(2026, 1, 1), ToDate = to,
+                FinanceBook = book, IncludeDefaultBookEntries = book == null,
+            });
+            profit.NetProfitOrLoss.ShouldBe(sheet.ProvisionalProfitLoss, book);
+
             // Opened from a trial balance row, the ledger adds up to the same figure.
             var ledger = await GetRequiredService<IGeneralLedgerAppService>().GetReportAsync(new GeneralLedgerFilterDto
             {

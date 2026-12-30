@@ -8,6 +8,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { ReportingService } from '../../../proxy/accounting/reporting.service';
 import { CompanyService } from '../../../proxy/core/company.service';
 import { CompanyContextService } from '../../../shared/services/company-context.service';
+import { FinanceBookFilterComponent } from '../../../shared/components/finance-book-filter/finance-book-filter.component';
 import type { ProfitLossRowDto } from '../../../proxy/accounting/models';
 import type { CompanyDto } from '../../../proxy/core/models';
 import { extractAbpErrorMessage } from '../../../shared/utils/abp-error.util';
@@ -17,7 +18,7 @@ import { firstDayOfYearLocalDate, todayLocalDate } from '../../../shared/utils/d
   selector: 'app-profit-loss',
   standalone: true,
   imports: [CompanyCurrencyPipe, 
-    CommonModule, ReactiveFormsModule, PageModule, LocalizationPipe],
+    CommonModule, ReactiveFormsModule, PageModule, LocalizationPipe, FinanceBookFilterComponent],
   templateUrl: './profit-loss.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./profit-loss.component.scss'],
@@ -34,6 +35,7 @@ export class ProfitLossComponent implements OnInit {
     fromDate: [firstDayOfYearLocalDate(), Validators.required],
     toDate: [todayLocalDate(), Validators.required],
     includeComparison: [false],
+    financeBook: [''],
   });
 
   companies = signal<CompanyDto[]>([]);
@@ -74,14 +76,16 @@ export class ProfitLossComponent implements OnInit {
       return;
     }
     this.isLoading.set(true);
-    const { companyId, fromDate, toDate, includeComparison } = this.filters.getRawValue();
+    const { companyId, fromDate, toDate, includeComparison, financeBook } = this.filters.getRawValue();
 
     this.reportingService.getProfitLoss({
       companyId: companyId!,
       fromDate: fromDate!,
       toDate: toDate!,
       includeComparison: includeComparison ?? false,
-      includeDefaultBookEntries: true,
+      // A chosen book takes the place of the default one.
+      financeBook: financeBook || undefined,
+      includeDefaultBookEntries: !financeBook,
     } as any).subscribe({
       next: (report: any) => {
         this.revenue.set(report.revenueRows ?? []);

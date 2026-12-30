@@ -5,6 +5,7 @@
       <form [formGroup]="filters" class="d-flex align-items-end gap-2 flex-wrap">
         <div><label class="form-label">{{ '::From' | abpLocalization }}</label><input type="date" class="form-control" formControlName="fromDate" /></div>
         <div><label class="form-label">{{ '::To' | abpLocalization }}</label><input type="date" class="form-control" formControlName="toDate" /></div>
+        <app-finance-book-filter [companyId]="filters.controls.companyId.value" [control]="filters.controls.financeBook" />
         <div class="form-check mt-4">
           <input type="checkbox" class="form-check-input" id="includeComparison" formControlName="includeComparison" />
           <label class="form-check-label" for="includeComparison">{{ '::ComparePreviousPeriod' | abpLocalization }}</label>
