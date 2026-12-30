@@ -37,12 +37,12 @@ public class PartyDashboardAndCreditLimitFallbackTests
             Substitute.For<IRepository<LoyaltyPointEntry, Guid>>()
         );
 
-        var postedInvoice = new SalesInvoice(Guid.NewGuid(), _companyId1, _customerId, "SINV-POSTED", DateTime.Today);
+        var postedInvoice = new SalesInvoice(Guid.NewGuid(), _companyId1, _customerId, "SINV-POSTED", MalaysiaTime.Today);
         postedInvoice.AddItem(Guid.NewGuid(), "Item 1", 1m, 1000m, 0m);
         postedInvoice.Submit();
         postedInvoice.Post();
 
-        var submittedInvoice = new SalesInvoice(Guid.NewGuid(), _companyId1, _customerId, "SINV-SUBMITTED", DateTime.Today);
+        var submittedInvoice = new SalesInvoice(Guid.NewGuid(), _companyId1, _customerId, "SINV-SUBMITTED", MalaysiaTime.Today);
         submittedInvoice.AddItem(Guid.NewGuid(), "Item 2", 1m, 500m, 0m);
         submittedInvoice.Submit();
 

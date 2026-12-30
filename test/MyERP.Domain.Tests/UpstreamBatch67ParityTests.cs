@@ -92,7 +92,7 @@ public class UpstreamBatch67ParityTests
         var customerId = Guid.NewGuid();
         var supplierId = Guid.NewGuid();
         var itemId = Guid.NewGuid();
-        var today = DateTime.Today;
+        var today = MalaysiaTime.Today;
 
         var company = new Company(companyId, "MY Corp") { CurrencyCode = "MYR" };
         var customer = new Customer(customerId, companyId, "US Buyer");
