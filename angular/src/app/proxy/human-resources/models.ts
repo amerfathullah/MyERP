@@ -1,6 +1,7 @@
 import type { AuditedEntityDto, EntityDto, FullAuditedEntityDto, PagedAndSortedResultRequestDto } from '@abp/ng.core';
 import type { AttendanceStatus } from './attendance-status.enum';
 import type { EmploymentStatus } from './employment-status.enum';
+import type { SalaryComponentType } from './salary-component-type.enum';
 import type { LeaveApplicationStatus } from './leave-application-status.enum';
 import type { ShiftAssignmentStatus } from './shift-assignment-status.enum';
 
@@ -152,7 +153,7 @@ export interface CreateSalaryStructureDetailDto {
   componentName?: string;
   amount?: number;
   formula?: string | null;
-  componentType?: number | null;
+  componentType?: SalaryComponentType | null;
   isFormulaBasedAmount?: boolean;
   isStatisticalComponent?: boolean;
   condition?: string | null;
@@ -587,7 +588,7 @@ export interface SalaryStructureDetailDto {
   componentName?: string;
   amount?: number;
   formula?: string | null;
-  componentType?: number;
+  componentType?: SalaryComponentType;
   isFormulaBasedAmount?: boolean;
   isStatisticalComponent?: boolean;
   condition?: string | null;

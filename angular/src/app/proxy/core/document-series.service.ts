@@ -1,8 +1,8 @@
 import type { CreateDocumentSeriesDto, DocumentSeriesDto } from './models';
-import type { CompanyFilteredPagedRequestDto } from '../shared/models';
 import { RestService, Rest } from '@abp/ng.core';
 import type { PagedResultDto } from '@abp/ng.core';
 import { Injectable, inject } from '@angular/core';
+import type { CompanyFilteredPagedRequestDto } from '../shared/models';
 
 @Injectable({
   providedIn: 'root',
@@ -29,16 +29,7 @@ export class DocumentSeriesService {
       method: 'GET',
       headers: { Accept: 'application/json' },
       url: '/api/app/document-series',
-      params: {
-        companyId: input.companyId,
-        filter: input.filter,
-        status: input.status,
-        fromDate: input.fromDate,
-        toDate: input.toDate,
-        sorting: input.sorting,
-        skipCount: input.skipCount,
-        maxResultCount: input.maxResultCount,
-      },
+      params: { companyId: input.companyId, filter: input.filter, status: input.status, fromDate: input.fromDate, toDate: input.toDate, sorting: input.sorting, skipCount: input.skipCount, maxResultCount: input.maxResultCount },
     },
       { apiName: this.apiName,...config });
 }

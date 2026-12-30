@@ -14,6 +14,7 @@ export * from './leave.service';
 export * from './loan.service';
 export * from './models';
 export * from './payroll.service';
+export * from './salary-component-type.enum';
 export * from './salary-component.service';
 export * from './salary-slip.service';
 export * from './salary-structure.service';

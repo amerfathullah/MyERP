@@ -77,6 +77,28 @@ export class EInvoiceService {
   
 
   
+  getDocumentDetails = (documentUuid: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, LhdnDocumentDetailsDto>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: '/api/app/e-invoice/document-details',
+      params: { documentUuid },
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  getDocumentRaw = (documentUuid: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, LhdnDocumentRawDto>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: '/api/app/e-invoice/document-raw',
+      params: { documentUuid },
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
   getList = (input: GetEInvoiceSubmissionListDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, PagedResultDto<EInvoiceSubmissionDto>>({
       method: 'GET',
@@ -98,12 +120,34 @@ export class EInvoiceService {
   
 
   
+  getNotifications = (input: GetLhdnNotificationsDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, LhdnNotificationsResultDto>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: '/api/app/e-invoice/notifications',
+      params: { dateFrom: input.dateFrom, dateTo: input.dateTo, type: input.type, language: input.language, status: input.status, channel: input.channel, pageNo: input.pageNo, pageSize: input.pageSize },
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
   getPurchaseStatusReport = (input: LhdnStatusReportRequestDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, LhdnStatusReportItemDto[]>({
       method: 'GET',
       headers: { Accept: 'application/json' },
       url: '/api/app/e-invoice/purchase-status-report',
       params: { companyId: input.companyId, fromDate: input.fromDate, toDate: input.toDate, status: input.status },
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
+  getRecentDocuments = (input: GetRecentLhdnDocumentsDto, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, LhdnRecentDocumentsResultDto>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: '/api/app/e-invoice/recent-documents',
+      params: { pageNo: input.pageNo, pageSize: input.pageSize, direction: input.direction, status: input.status },
     },
       { apiName: this.apiName,...config });
   
@@ -159,52 +203,9 @@ export class EInvoiceService {
       url: `/api/app/e-invoice/refresh-status/${submissionId}`,
     },
       { apiName: this.apiName,...config });
+  
 
-  getRecentDocuments = (input: GetRecentLhdnDocumentsDto, config?: Partial<Rest.Config>) =>
-    this.restService.request<any, LhdnRecentDocumentsResultDto>({
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      url: '/api/app/e-invoice/recent-documents',
-      params: { pageNo: input.pageNo, pageSize: input.pageSize, direction: input.direction, status: input.status },
-    },
-      { apiName: this.apiName,...config });
-
-  getDocumentRaw = (documentUuid: string, config?: Partial<Rest.Config>) =>
-    this.restService.request<any, LhdnDocumentRawDto>({
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      url: '/api/app/e-invoice/document-raw',
-      params: { documentUuid },
-    },
-      { apiName: this.apiName,...config });
-
-  getDocumentDetails = (documentUuid: string, config?: Partial<Rest.Config>) =>
-    this.restService.request<any, LhdnDocumentDetailsDto>({
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      url: '/api/app/e-invoice/document-details',
-      params: { documentUuid },
-    },
-      { apiName: this.apiName,...config });
-
-  getNotifications = (input: GetLhdnNotificationsDto, config?: Partial<Rest.Config>) =>
-    this.restService.request<any, LhdnNotificationsResultDto>({
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-      url: '/api/app/e-invoice/notifications',
-      params: {
-        dateFrom: input.dateFrom,
-        dateTo: input.dateTo,
-        type: input.type,
-        language: input.language,
-        status: input.status,
-        channel: input.channel,
-        pageNo: input.pageNo,
-        pageSize: input.pageSize,
-      },
-    },
-      { apiName: this.apiName,...config });
-
+  
   reject = (input: RejectEInvoiceDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, EInvoiceSubmissionDto>({
       method: 'POST',
@@ -213,7 +214,9 @@ export class EInvoiceService {
       body: input,
     },
       { apiName: this.apiName,...config });
+  
 
+  
   rejectDocumentByUuid = (input: RejectLhdnDocumentByUuidDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, LhdnRecentDocumentDto>({
       method: 'POST',
@@ -233,7 +236,9 @@ export class EInvoiceService {
       body: input,
     },
       { apiName: this.apiName,...config });
+  
 
+  
   searchTaxpayer = (input: SearchTaxpayerDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, TaxpayerSearchResultDto>({
       method: 'POST',
@@ -264,7 +269,9 @@ export class EInvoiceService {
       body: input,
     },
       { apiName: this.apiName,...config });
+  
 
+  
   validateTaxpayerTin = (input: ValidateTaxpayerTinDto, config?: Partial<Rest.Config>) =>
     this.restService.request<any, TaxpayerTinValidationResultDto>({
       method: 'POST',
