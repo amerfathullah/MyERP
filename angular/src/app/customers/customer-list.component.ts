@@ -8,6 +8,7 @@ import { Confirmation, ConfirmationService } from '@abp/ng.theme.shared';
 import { CustomerStore } from './store/customer.store';
 
 import { PaginationComponent, type PageEvent } from '../shared/components/pagination/pagination.component';
+import { todayLocalDate } from '../shared/utils/date-defaults.util';
 
 /**
  * Evaluates whether a Customer's On Hold indicator is active per ERPNext PR #63162
@@ -16,7 +17,7 @@ import { PaginationComponent, type PageEvent } from '../shared/components/pagina
  */
 export function isCustomerHoldActive(
   customer: { isActive?: boolean; onHold?: boolean; releaseDate?: string | null },
-  todayIso: string = new Date().toISOString().slice(0, 10),
+  todayIso: string = todayLocalDate(),
 ): boolean {
   if (customer.isActive === false || !customer.onHold) {
     return false;

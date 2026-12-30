@@ -230,8 +230,8 @@ export class CustomerAcquisitionAndLoyaltyComponent implements OnInit {
     this.service
       .getCustomerAcquisitionAndLoyaltyReport({
         companyId,
-        fromDate: this.fromDate ? new Date(this.fromDate).toISOString() : new Date().toISOString(),
-        toDate: this.toDate ? new Date(this.toDate).toISOString() : new Date().toISOString(),
+        fromDate: this.fromDate ? new Date(this.fromDate).toISOString() : todayLocalDate(),
+        toDate: this.toDate ? new Date(this.toDate).toISOString() : todayLocalDate(),
         treeView: this.viewType === 'Territory',
       })
       .subscribe({

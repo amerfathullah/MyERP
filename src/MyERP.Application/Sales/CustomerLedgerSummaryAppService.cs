@@ -47,7 +47,7 @@ public class CustomerLedgerSummaryAppService : ApplicationService, ICustomerLedg
         var company = await _companyRepo.FindAsync(input.CompanyId);
         var companyCurrency = company?.CurrencyCode ?? "MYR";
 
-        var today = DateTime.Today;
+        var today = MalaysiaTime.Today;
         var fromDate = input.FromDate?.Date ?? new DateTime(today.Year, today.Month, 1).AddMonths(-1);
         var toDate = input.ToDate?.Date.AddDays(1).AddTicks(-1) ?? today.AddDays(1).AddTicks(-1);
 

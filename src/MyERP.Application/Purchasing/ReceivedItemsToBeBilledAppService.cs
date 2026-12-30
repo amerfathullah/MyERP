@@ -49,7 +49,7 @@ public class ReceivedItemsToBeBilledAppService : ApplicationService, IReceivedIt
     {
         var company = await _companyRepo.FindAsync(input.CompanyId);
         var companyCurrency = company?.CurrencyCode ?? "MYR";
-        var cutoffDate = input.PostingDate ?? DateTime.UtcNow.Date;
+        var cutoffDate = input.PostingDate ?? MalaysiaTime.Today;
 
         var prQuery = await _receiptRepo.WithDetailsAsync(r => r.Items);
         var receipts = prQuery

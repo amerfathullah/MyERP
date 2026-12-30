@@ -505,7 +505,7 @@ public class SalesAnalyticsAppService : ApplicationService, ISalesAnalyticsAppSe
                 .ToDictionary(g => g.Key, g => g.Sum(b => b.ActualQty));
         }
 
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         var ipQuery = await itemPriceRepo.GetQueryableAsync();
         var itemPrices = ipQuery
             .Where(ip => itemIds.Contains(ip.ItemId)

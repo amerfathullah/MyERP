@@ -56,8 +56,8 @@ public class SalesOrderAnalysisAppService : ApplicationService, ISalesOrderAnaly
                 .WithData("detail", "From Date cannot be greater than To Date.");
         }
 
-        var fromDate = input.FromDate ?? DateTime.UtcNow.Date.AddDays(-30);
-        var toDate = input.ToDate ?? DateTime.UtcNow.Date;
+        var fromDate = input.FromDate ?? MalaysiaTime.Today.AddDays(-30);
+        var toDate = input.ToDate ?? MalaysiaTime.Today;
         var toDateExclusive = toDate.Date.AddDays(1);
 
         var soQuery = await _salesOrderRepository.WithDetailsAsync(so => so.Items);
@@ -118,9 +118,9 @@ public class SalesOrderAnalysisAppService : ApplicationService, ISalesOrderAnaly
 
                 var deliveryDate = item.DeliveryDate ?? order.DeliveryDate;
                 var delayDays = 0;
-                if (deliveryDate.HasValue && deliveryDate.Value.Date < DateTime.UtcNow.Date && pendingQty > 0)
+                if (deliveryDate.HasValue && deliveryDate.Value.Date < MalaysiaTime.Today && pendingQty > 0)
                 {
-                    delayDays = (int)(DateTime.UtcNow.Date - deliveryDate.Value.Date).TotalDays;
+                    delayDays = (int)(MalaysiaTime.Today - deliveryDate.Value.Date).TotalDays;
                 }
 
                 detailedRows.Add(new SalesOrderAnalysisRowDto

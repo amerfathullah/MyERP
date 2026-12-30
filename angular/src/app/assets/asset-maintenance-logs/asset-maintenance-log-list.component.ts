@@ -11,6 +11,7 @@ import { PaginationComponent, type PageEvent } from '../../shared/components/pag
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import type { AssetMaintenanceLogDto } from '../../proxy/assets/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-asset-maintenance-log-list',
@@ -164,7 +165,7 @@ export class AssetMaintenanceLogListComponent implements OnInit {
   completeLog(id: string) {
     this.service
       .complete(id, {
-        completionDate: new Date().toISOString(),
+        completionDate: todayLocalDate(),
         actionsPerformed: 'Maintenance task completed',
       })
       .subscribe({

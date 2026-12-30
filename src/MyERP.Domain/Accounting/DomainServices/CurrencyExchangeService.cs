@@ -130,7 +130,7 @@ public class CurrencyExchangeService : DomainService
         if (latestRate == null)
             return (true, null, int.MaxValue); // No rate at all = stale
 
-        int daysSince = (DateTime.UtcNow.Date - latestRate.Date).Days;
+        int daysSince = (MalaysiaTime.Today - latestRate.Date).Days;
         bool isStale = daysSince > maxStaleDays;
 
         return (isStale, latestRate.Date, daysSince);
@@ -184,7 +184,7 @@ public class CurrencyExchangeService : DomainService
     public async Task<List<StaleCurrencyPairInfo>> GetStalePairsAsync(int maxStaleDays = 1, DateTime? asOfDate = null)
     {
         var query = await _repository.GetQueryableAsync();
-        var today = (asOfDate ?? DateTime.UtcNow).Date;
+        var today = (asOfDate ?? MalaysiaTime.Now).Date;
 
         // Get the latest rate per unique currency pair
         var allRates = query

@@ -637,7 +637,7 @@ public class SubcontractingAppService : ApplicationService, ISubcontractingAppSe
         var seRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<StockEntry, Guid>>();
         var number = await _numberGenerator.GenerateAsync("SE", sco.CompanyId);
         var se = new StockEntry(GuidGenerator.Create(), sco.CompanyId,
-            Inventory.StockEntryType.SendToSubcontractor, DateTime.UtcNow.Date, CurrentTenant.Id)
+            Inventory.StockEntryType.SendToSubcontractor, MalaysiaTime.Today, CurrentTenant.Id)
         { EntryNumber = number, SubcontractingOrderId = sco.Id };
 
         var supplierWarehouseId = sco.SupplierWarehouseId

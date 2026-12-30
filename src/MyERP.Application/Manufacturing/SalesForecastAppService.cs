@@ -251,7 +251,7 @@ public class SalesForecastAppService : ApplicationService, ISalesForecastAppServ
 
         var number = await _numberGenerator.GenerateAsync("MPS", forecast.CompanyId);
         var mps = new MasterProductionSchedule(GuidGenerator.Create(), forecast.CompanyId, number,
-            Clock.Now, forecast.FromDate, CurrentTenant.Id)
+            MalaysiaTime.Now, forecast.FromDate, CurrentTenant.Id)
         {
             ParentWarehouseId = forecast.ParentWarehouseId,
             SalesForecastId = forecast.Id,

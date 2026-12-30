@@ -150,7 +150,7 @@ public class PaymentTermsStatusForSalesOrderAppService : ApplicationService, IPa
             }
         }
 
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         var allRows = new List<PaymentTermsStatusForSalesOrderRowDto>();
 
         foreach (var so in orders)

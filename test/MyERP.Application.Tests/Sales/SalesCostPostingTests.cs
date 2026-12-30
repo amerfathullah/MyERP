@@ -30,7 +30,7 @@ public abstract class SalesCostPostingTests<TStartupModule> : MyERPApplicationTe
     where TStartupModule : IAbpModule
 {
     private const decimal SellingPrice = 100m;
-    private static readonly DateTime Day = DateTime.Today;
+    private static readonly DateTime Day = MalaysiaTime.Today;
 
     private sealed record Fixture(Company Company, Supplier Supplier, Customer Customer, Item Item, Warehouse Warehouse)
     {
@@ -52,10 +52,15 @@ public abstract class SalesCostPostingTests<TStartupModule> : MyERPApplicationTe
             await companies.UpdateAsync(company, autoSave: true);
 
             var years = GetRequiredService<IRepository<FiscalYear, Guid>>();
-            if (!await years.AnyAsync(y => y.CompanyId == company.Id))
+            // Backdated receipts are dated the day before, which on 1 January is last year
+            foreach (var year in new[] { Day.Year, Day.AddDays(-1).Year }.Distinct())
             {
-                await years.InsertAsync(new FiscalYear(Guid.NewGuid(), company.Id, $"FY {code}",
-                    new DateTime(Day.Year, 1, 1), new DateTime(Day.Year, 12, 31)), autoSave: true);
+                var start = new DateTime(year, 1, 1);
+                if (!await years.AnyAsync(y => y.CompanyId == company.Id && y.StartDate == start))
+                {
+                    await years.InsertAsync(new FiscalYear(Guid.NewGuid(), company.Id, $"FY {year} {code}",
+                        start, new DateTime(year, 12, 31)), autoSave: true);
+                }
             }
 
             var supplier = await GetRequiredService<IRepository<Supplier, Guid>>()

@@ -25,7 +25,7 @@ public class CreateEmailCampaignDto
     public EmailCampaignFor EmailCampaignFor { get; set; }
     [Required] public Guid RecipientId { get; set; }
     public Guid? SenderId { get; set; }
-    public DateTime StartDate { get; set; } = DateTime.UtcNow.Date;
+    public DateTime StartDate { get; set; } = MalaysiaTime.Today;
 }
 
 public class GetEmailCampaignListDto : PagedAndSortedResultRequestDto

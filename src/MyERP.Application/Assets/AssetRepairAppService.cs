@@ -274,7 +274,7 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
                     .Select(i => (i.PurchaseInvoiceId, i.ExpenseAccountId!.Value, i.RepairCost)));
         }
 
-        var repairNumber = $"AS-REP-{DateTime.UtcNow:yyyyMMdd}-{GuidGenerator.Create().ToShortCode()}";
+        var repairNumber = $"AS-REP-{MalaysiaTime.Now:yyyyMMdd}-{GuidGenerator.Create().ToShortCode()}";
         var repair = new AssetRepair(
             GuidGenerator.Create(),
             repairNumber,
@@ -336,7 +336,7 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
             asset.Id,
             AssetActivityType.Repaired,
             $"Asset out of order due to Asset Repair {repair.RepairNumber}",
-            repair.FailureDate ?? DateTime.UtcNow,
+            repair.FailureDate ?? MalaysiaTime.Now,
             repair.RepairDescription,
             "AssetRepair",
             repair.Id.ToString(),
@@ -593,7 +593,7 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
         {
             var valuationService = LazyServiceProvider?.LazyGetService<StockValuationService>();
             var binService = LazyServiceProvider?.LazyGetService<BinService>();
-            var postingDate = repair.CompletionDate ?? DateTime.UtcNow;
+            var postingDate = repair.CompletionDate ?? MalaysiaTime.Now;
 
             foreach (var stockItem in repair.StockItems)
             {
@@ -678,7 +678,7 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
             repair.AssetId,
             AssetActivityType.Repaired,
             $"Asset Repair {repair.RepairNumber} marked as Completed",
-            repair.CompletionDate ?? DateTime.UtcNow,
+            repair.CompletionDate ?? MalaysiaTime.Now,
             capitalizedCost > 0
                 ? $"Capitalized amount: {capitalizedCost:N2}, Life extension: {(repair.CapitalizeRepairCost ? repair.IncreaseInAssetLife : 0)} months"
                 : repair.ActionsPerformed,
@@ -725,7 +725,7 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
                             repair.CompanyId,
                             stockItem.ItemId,
                             stockItem.WarehouseId.Value,
-                            DateTime.UtcNow,
+                            MalaysiaTime.Now,
                             stockItem.Qty,
                             incomingRate: stockItem.ValuationRate,
                             voucherType: "AssetRepair",
@@ -827,7 +827,7 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
         var categoryAccounts = category?.GetAccountForCompany(repair.CompanyId);
         if (categoryAccounts == null) return;
 
-        var postingDate = repair.CompletionDate ?? DateTime.UtcNow;
+        var postingDate = repair.CompletionDate ?? MalaysiaTime.Now;
         var postingDay = postingDate.Date;
         var fiscalYear = (await fiscalYearRepo.GetQueryableAsync())
             .Where(fy => fy.CompanyId == repair.CompanyId && !fy.IsClosed)
@@ -930,7 +930,7 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
             input.ItemId,
             input.WarehouseId,
             input.Qty > 0m ? input.Qty : 1m,
-            input.PostingDate ?? DateTime.UtcNow,
+            input.PostingDate ?? MalaysiaTime.Now,
             serialAndBatchBundleId: input.SerialAndBatchBundleId);
     }
 

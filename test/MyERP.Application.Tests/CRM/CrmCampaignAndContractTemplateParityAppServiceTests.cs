@@ -45,7 +45,7 @@ public abstract class CrmCampaignAndContractTemplateParityAppServiceTests<TStart
         var tpl1 = Guid.NewGuid();
         var tpl2 = Guid.NewGuid();
         var tpl3 = Guid.NewGuid();
-        var startDate = DateTime.UtcNow.Date.AddDays(2);
+        var startDate = MalaysiaTime.Today.AddDays(2);
 
         CampaignDto created = null!;
         EmailCampaignDto ec = null!;
@@ -139,7 +139,7 @@ public abstract class CrmCampaignAndContractTemplateParityAppServiceTests<TStart
                 CampaignId = emptyCampaign.Id,
                 EmailCampaignFor = EmailCampaignFor.Lead,
                 RecipientId = lead.Id,
-                StartDate = DateTime.UtcNow.Date,
+                StartDate = MalaysiaTime.Today,
             }));
             emptyEx.Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
 
@@ -161,7 +161,7 @@ public abstract class CrmCampaignAndContractTemplateParityAppServiceTests<TStart
                 },
             });
 
-            var today = DateTime.UtcNow.Date;
+            var today = MalaysiaTime.Today;
             var ecA = await emailCampaignService.CreateAsync(new CreateEmailCampaignDto
             {
                 CampaignId = campA.Id,
@@ -219,7 +219,7 @@ public abstract class CrmCampaignAndContractTemplateParityAppServiceTests<TStart
         var emailCampaignService = GetRequiredService<IEmailCampaignAppService>();
         var job = GetRequiredService<EmailCampaignStatusUpdaterJob>();
 
-        var startDate = DateTime.UtcNow.Date.AddDays(1);
+        var startDate = MalaysiaTime.Today.AddDays(1);
         Guid ecId = Guid.Empty;
 
         await WithUnitOfWorkAsync(async () =>

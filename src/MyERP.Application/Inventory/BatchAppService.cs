@@ -111,7 +111,7 @@ public class BatchAppService : ApplicationService, IBatchAppService
         // so a batch saved with only a past ExpiryDate is rejected against the default manufacturing date.
         if (!batch.ManufacturingDate.HasValue)
         {
-            batch.ManufacturingDate = DateTime.UtcNow.Date;
+            batch.ManufacturingDate = MalaysiaTime.Today;
         }
 
         if (batch.ManufacturingDate.HasValue && batch.ShelfLifeInDays.HasValue && !batch.ExpiryDate.HasValue)
@@ -489,7 +489,7 @@ public class BatchAppService : ApplicationService, IBatchAppService
         {
             CompanyId = warehouse.CompanyId,
             EntryType = StockEntryType.Repack,
-            PostingDate = DateTime.UtcNow,
+            PostingDate = MalaysiaTime.Now,
             Notes = $"Split batch {sourceBatch.BatchNo} into {newBatch.BatchNo}",
             Items = new List<CreateStockEntryItemDto>
             {
@@ -591,7 +591,7 @@ public class BatchAppService : ApplicationService, IBatchAppService
         {
             CompanyId = sourceWarehouse.CompanyId,
             EntryType = StockEntryType.MaterialTransfer,
-            PostingDate = DateTime.UtcNow,
+            PostingDate = MalaysiaTime.Now,
             Notes = input.Description ?? $"Move batch {batch.BatchNo} from {sourceWarehouse.Name} to {targetWarehouse.Name}",
             Items = new List<CreateStockEntryItemDto>
             {
@@ -669,7 +669,7 @@ public class BatchAppService : ApplicationService, IBatchAppService
 
         if (!batchBalances.Any()) return new List<AvailableBatchItemDto>();
 
-        var today = (input.ToDate ?? DateTime.UtcNow).Date;
+        var today = (input.ToDate ?? MalaysiaTime.Now).Date;
         var batchIds = batchBalances.Select(b => b.BatchId!.Value).Distinct().ToList();
         var batches = batchQuery.Where(b => batchIds.Contains(b.Id))
             .Select(b => new { b.Id, b.BatchNo, b.ExpiryDate, b.IsDisabled, b.IsCancelled })

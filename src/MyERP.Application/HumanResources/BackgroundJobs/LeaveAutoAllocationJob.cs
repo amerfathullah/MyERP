@@ -39,7 +39,7 @@ public class LeaveAutoAllocationJob : AsyncBackgroundJob<LeaveAutoAllocationJobA
 
     public override async Task ExecuteAsync(LeaveAutoAllocationJobArgs args)
     {
-        var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
+        var asOfDate = args.AsOfDate ?? MalaysiaTime.Today;
         var startOfYear = new DateTime(asOfDate.Year, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         var endOfYear = new DateTime(asOfDate.Year, 12, 31, 23, 59, 59, DateTimeKind.Utc);
 

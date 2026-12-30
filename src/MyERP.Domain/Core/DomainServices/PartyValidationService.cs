@@ -82,7 +82,7 @@ public class PartyValidationService : DomainService
     {
         if (!onHold) return;
 
-        var asOf = (transactionDate ?? DateTime.UtcNow).Date;
+        var asOf = (transactionDate ?? MalaysiaTime.Now).Date;
         var isBlocked = !releaseDate.HasValue || asOf <= releaseDate.Value.Date;
         if (isBlocked)
         {

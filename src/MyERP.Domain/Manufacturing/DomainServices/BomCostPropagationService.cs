@@ -176,7 +176,7 @@ public class BomCostPropagationService : DomainService
         var priceQuery = await priceRepo.GetQueryableAsync();
         if (priceQuery == null) return 0m;
 
-        var checkDate = (asOfDate ?? DateTime.UtcNow).Date;
+        var checkDate = (asOfDate ?? MalaysiaTime.Now).Date;
         var validPrices = priceQuery
             .Where(p => p.ItemId == itemId && p.PriceListId == priceListId)
             .ToList()

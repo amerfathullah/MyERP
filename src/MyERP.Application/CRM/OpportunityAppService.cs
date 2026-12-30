@@ -194,7 +194,7 @@ public class OpportunityAppService : ApplicationService, IOpportunityAppService
             itemIds: itemIds,
             customerIds: input.CustomerId.HasValue ? new[] { input.CustomerId.Value } : null);
 
-        var oppNumber = $"OPP-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString()[..6].ToUpper()}";
+        var oppNumber = $"OPP-{MalaysiaTime.Now:yyyyMMdd}-{Guid.NewGuid().ToString()[..6].ToUpper()}";
         var opp = new Opportunity(
             GuidGenerator.Create(),
             input.CompanyId,

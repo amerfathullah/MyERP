@@ -26,7 +26,7 @@ public class UpcomingPaymentsDueAppService : ApplicationService, IUpcomingPaymen
 
     public async Task<UpcomingPaymentsDueReportDto> GetReportAsync(GetUpcomingPaymentsDueInput input)
     {
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         var endDateExclusive = DateRangeHelper.ExclusiveNextDay(today.AddDays(input.DaysAhead));
 
         // Get posted invoices with outstanding balance, due within window (or overdue)

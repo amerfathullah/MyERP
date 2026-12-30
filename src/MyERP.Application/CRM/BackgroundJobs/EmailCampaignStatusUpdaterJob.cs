@@ -40,7 +40,7 @@ public class EmailCampaignStatusUpdaterJob : AsyncBackgroundJob<EmailCampaignSta
 
     public override async Task ExecuteAsync(EmailCampaignStatusUpdaterArgs args)
     {
-        var asOfDate = (args.AsOfDate ?? DateTime.UtcNow).Date;
+        var asOfDate = (args.AsOfDate ?? MalaysiaTime.Now).Date;
 
         var query = await _repository.GetQueryableAsync();
         var campaigns = query

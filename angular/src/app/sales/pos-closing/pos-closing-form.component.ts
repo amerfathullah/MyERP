@@ -14,6 +14,7 @@ import { ModeOfPaymentService } from '../../proxy/accounting/mode-of-payment.ser
 import type { PosClosingInvoiceDto, PosOpeningDto } from '../../proxy/sales/models';
 import type { ModeOfPaymentDto } from '../../proxy/accounting/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { nowLocalDateTimeInput } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-pos-closing-form',
@@ -168,7 +169,7 @@ export class PosClosingFormComponent implements OnInit {
   form = this.fb.group({
     companyId: ['', Validators.required],
     posOpeningEntryId: ['', Validators.required],
-    postingDate: [new Date().toISOString().slice(0, 16)],
+    postingDate: [nowLocalDateTimeInput()],
     payments: this.fb.array([]),
   });
 

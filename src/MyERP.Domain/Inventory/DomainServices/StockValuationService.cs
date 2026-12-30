@@ -596,7 +596,7 @@ public class StockValuationService : DomainService
             return Math.Round(item.StandardBuyingPrice ?? 0m, 4);
         }
 
-        var asOf = postingDate ?? DateTime.UtcNow;
+        var asOf = postingDate ?? MalaysiaTime.Now;
 
         if (serialAndBatchBundleId.HasValue || batchId.HasValue)
         {

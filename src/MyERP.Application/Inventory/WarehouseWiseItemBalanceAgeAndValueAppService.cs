@@ -42,7 +42,7 @@ public class WarehouseWiseItemBalanceAgeAndValueAppService : ApplicationService,
             throw new UserFriendlyException("Company is required.");
         }
 
-        var toDate = input.ToDate?.Date ?? DateTime.UtcNow.Date;
+        var toDate = input.ToDate?.Date ?? MalaysiaTime.Today;
 
         // 1. Fetch active warehouses for company, expanding parent warehouse trees before selecting leaves
         var whQuery = await _warehouseRepository.GetQueryableAsync();

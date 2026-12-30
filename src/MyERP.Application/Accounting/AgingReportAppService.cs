@@ -90,8 +90,8 @@ public class AgingReportAppService : ApplicationService, IAgingReportAppService
             ? "Today Date"
             : "Report Date";
         var asOfDate = calculateAgeingWith == "Today Date"
-            ? DateTime.UtcNow.Date
-            : (input.AsOfDate ?? DateTime.UtcNow.Date);
+            ? MalaysiaTime.Today
+            : (input.AsOfDate ?? MalaysiaTime.Today);
         var ageingBasedOn = string.Equals(input.AgeingBasedOn, "Posting Date", StringComparison.OrdinalIgnoreCase)
             ? "Posting Date"
             : "Due Date";
@@ -117,8 +117,8 @@ public class AgingReportAppService : ApplicationService, IAgingReportAppService
             ? "Today Date"
             : "Report Date";
         var asOfDate = calculateAgeingWith == "Today Date"
-            ? DateTime.UtcNow.Date
-            : (input.AsOfDate ?? DateTime.UtcNow.Date);
+            ? MalaysiaTime.Today
+            : (input.AsOfDate ?? MalaysiaTime.Today);
         var ageingBasedOn = string.Equals(input.AgeingBasedOn, "Posting Date", StringComparison.OrdinalIgnoreCase)
             ? "Posting Date"
             : "Due Date";

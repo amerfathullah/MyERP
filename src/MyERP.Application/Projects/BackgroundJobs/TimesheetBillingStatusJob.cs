@@ -40,7 +40,7 @@ public class TimesheetBillingStatusJob : AsyncBackgroundJob<TimesheetBillingStat
 
     public override async Task ExecuteAsync(TimesheetBillingStatusJobArgs args)
     {
-        var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
+        var asOfDate = args.AsOfDate ?? MalaysiaTime.Today;
         var unbilledThreshold = asOfDate.AddDays(-14);
 
         _logger.LogInformation("TimesheetBillingStatusJob: Checking unbilled timesheets for company {CompanyId} up to {Date}",

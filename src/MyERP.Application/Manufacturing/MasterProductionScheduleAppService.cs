@@ -575,7 +575,7 @@ public class MasterProductionScheduleAppService : ApplicationService, IMasterPro
         }
 
         var planNumber = await _numberGenerator.GenerateAsync("PP", schedule.CompanyId);
-        var plan = new ProductionPlan(Guid.NewGuid(), schedule.CompanyId, planNumber, DateTime.UtcNow, schedule.TenantId)
+        var plan = new ProductionPlan(Guid.NewGuid(), schedule.CompanyId, planNumber, MalaysiaTime.Now, schedule.TenantId)
         {
             ForWarehouseId = input?.ForWarehouseId ?? schedule.ParentWarehouseId,
             CombineItems = input?.CombineItems ?? false

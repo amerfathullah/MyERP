@@ -149,7 +149,7 @@ public class AutoRepeat : FullAuditedAggregateRoot<Guid>, IMultiTenant
     /// </summary>
     public void Enable()
     {
-        if (EndDate.HasValue && DateTime.UtcNow.Date > EndDate.Value)
+        if (EndDate.HasValue && MalaysiaTime.Today > EndDate.Value)
         {
             throw new BusinessException("MyERP:01012")
                 .WithData("endDate", EndDate);

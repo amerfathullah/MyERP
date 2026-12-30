@@ -286,7 +286,7 @@ public class ContractAppService : ApplicationService, IContractAppService
         entity.RenewalReminderDays = input.RenewalReminderDays;
         entity.FulfilmentDeadline = input.FulfilmentDeadline;
         entity.Notes = input.Notes;
-        entity.RecalculateFulfilmentStatus(DateTime.UtcNow);
+        entity.RecalculateFulfilmentStatus(MalaysiaTime.Now);
 
         await _repository.InsertAsync(entity);
         return MapToDto(entity);
@@ -324,7 +324,7 @@ public class ContractAppService : ApplicationService, IContractAppService
     public async Task<ContractDto> SignAsync(Guid id)
     {
         var entity = await _repository.GetAsync(id);
-        entity.Sign(DateTime.UtcNow);
+        entity.Sign(MalaysiaTime.Now);
         await _repository.UpdateAsync(entity);
         return MapToDto(entity);
     }
@@ -382,7 +382,7 @@ public class ContractAppService : ApplicationService, IContractAppService
         entity.IsAutoRenewal = input.IsAutoRenewal;
         entity.FulfilmentDeadline = input.FulfilmentDeadline;
         entity.Notes = input.Notes;
-        entity.RecalculateFulfilmentStatus(DateTime.UtcNow);
+        entity.RecalculateFulfilmentStatus(MalaysiaTime.Now);
         await _repository.UpdateAsync(entity);
         return MapToDto(entity);
     }

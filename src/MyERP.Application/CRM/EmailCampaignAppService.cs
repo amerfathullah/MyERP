@@ -114,7 +114,7 @@ public class EmailCampaignAppService : ApplicationService, IEmailCampaignAppServ
                 .WithData("detail", $"Please set up at least one Email Schedule in Campaign '{campaign.CampaignName}' first.");
         }
 
-        entity.UpdateSchedule(input.StartDate, input.SenderId, campaign.MaxSendAfterDays(), DateTime.UtcNow.Date);
+        entity.UpdateSchedule(input.StartDate, input.SenderId, campaign.MaxSendAfterDays(), MalaysiaTime.Today);
         await _repository.UpdateAsync(entity, autoSave: true);
 
         return (await MapManyToDtosAsync(new[] { entity }))[0];
@@ -127,11 +127,11 @@ public class EmailCampaignAppService : ApplicationService, IEmailCampaignAppServ
         var campaign = (await _campaignRepository.WithDetailsAsync()).FirstOrDefault(c => c.Id == entity.CampaignId);
         if (campaign != null && campaign.EmailSchedules.Count > 0)
         {
-            entity.RefreshEndDate(campaign.MaxSendAfterDays(), DateTime.UtcNow.Date);
+            entity.RefreshEndDate(campaign.MaxSendAfterDays(), MalaysiaTime.Today);
         }
         else
         {
-            entity.UpdateStatus(DateTime.UtcNow.Date);
+            entity.UpdateStatus(MalaysiaTime.Today);
         }
 
         await _repository.UpdateAsync(entity, autoSave: true);

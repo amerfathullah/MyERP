@@ -36,7 +36,7 @@ public class ContractExpiryJob : AsyncBackgroundJob<ContractExpiryJobArgs>, ITra
 
     public override async Task ExecuteAsync(ContractExpiryJobArgs args)
     {
-        var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
+        var asOfDate = args.AsOfDate ?? MalaysiaTime.Today;
         _logger.LogInformation("ContractExpiryJob: Checking contracts for company {CompanyId} as of {Date}",
             args.CompanyId, asOfDate);
 

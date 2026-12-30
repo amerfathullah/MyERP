@@ -51,7 +51,7 @@ public class PartyPerformanceAppService : ApplicationService, IPartyPerformanceA
     [Authorize(MyERPPermissions.Customers.Default)]
     public async Task<CustomerPerformanceDto> GetCustomerPerformanceAsync(Guid customerId, Guid? companyId = null)
     {
-        var now = DateTime.UtcNow;
+        var now = MalaysiaTime.Now;
         var thisMonthStart = new DateTime(now.Year, now.Month, 1);
         var lastMonthStart = thisMonthStart.AddMonths(-1);
         var sixMonthsAgo = thisMonthStart.AddMonths(-6);
@@ -185,7 +185,7 @@ public class PartyPerformanceAppService : ApplicationService, IPartyPerformanceA
     [Authorize(MyERPPermissions.Suppliers.Default)]
     public async Task<SupplierPerformanceDto> GetSupplierPerformanceAsync(Guid supplierId, Guid? companyId = null)
     {
-        var now = DateTime.UtcNow;
+        var now = MalaysiaTime.Now;
         var thisMonthStart = new DateTime(now.Year, now.Month, 1);
         var lastMonthStart = thisMonthStart.AddMonths(-1);
 
@@ -361,7 +361,7 @@ public class PartyPerformanceAppService : ApplicationService, IPartyPerformanceA
     [Authorize(MyERPPermissions.PurchaseOrders.Default)]
     public async Task<PoFulfillmentReportDto> GetPoFulfillmentReportAsync(Guid companyId, Guid? supplierId = null)
     {
-        var now = DateTime.UtcNow;
+        var now = MalaysiaTime.Now;
 
         var poQuery = await _poRepo.GetQueryableAsync();
         var activePos = poQuery

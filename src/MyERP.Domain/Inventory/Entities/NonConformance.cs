@@ -43,7 +43,7 @@ public class NonConformance : FullAuditedAggregateRoot<Guid>, IMultiTenant
         CorrectiveAction = correctiveAction ?? CorrectiveAction;
         PreventiveAction = preventiveAction ?? PreventiveAction;
         Status = NonConformanceStatus.Resolved;
-        ResolutionDate = DateTime.UtcNow;
+        ResolutionDate = MalaysiaTime.Now;
     }
 
     public void Cancel()

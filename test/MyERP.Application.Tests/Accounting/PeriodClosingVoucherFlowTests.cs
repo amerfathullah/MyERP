@@ -31,9 +31,11 @@ public abstract class PeriodClosingVoucherFlowTests<TStartupModule> : MyERPAppli
         var jeRepo = GetRequiredService<IRepository<JournalEntry, Guid>>();
         var pcvAppService = GetRequiredService<IPeriodClosingVoucherAppService>();
 
+        // Cancelling posts today, so today must be in the closed year
+        var year = MalaysiaTime.Today.Year;
         var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "PCV Flow Co"), autoSave: true);
         var fy = await fyRepo.InsertAsync(
-            new FiscalYear(Guid.NewGuid(), company.Id, "FY2026-Flow", new DateTime(2026, 1, 1), new DateTime(2026, 12, 31)),
+            new FiscalYear(Guid.NewGuid(), company.Id, $"FY{year}-Flow", new DateTime(year, 1, 1), new DateTime(year, 12, 31)),
             autoSave: true);
 
         var cashAccount = await accountRepo.InsertAsync(
@@ -46,13 +48,13 @@ public abstract class PeriodClosingVoucherFlowTests<TStartupModule> : MyERPAppli
             new Account(Guid.NewGuid(), company.Id, "3100-PCV", "Retained Earnings", AccountType.Equity), autoSave: true);
 
         // Post P&L activity: Revenue 1000, Expense 400 (net profit = 600)
-        var revJe = new JournalEntry(Guid.NewGuid(), company.Id, fy.Id, new DateTime(2026, 6, 15));
+        var revJe = new JournalEntry(Guid.NewGuid(), company.Id, fy.Id, new DateTime(year, 6, 15));
         revJe.AddLine(cashAccount.Id, 1000m, isDebit: true);
         revJe.AddLine(revenueAccount.Id, 1000m, isDebit: false);
         revJe.Post();
         await jeRepo.InsertAsync(revJe, autoSave: true);
 
-        var expJe = new JournalEntry(Guid.NewGuid(), company.Id, fy.Id, new DateTime(2026, 7, 20));
+        var expJe = new JournalEntry(Guid.NewGuid(), company.Id, fy.Id, new DateTime(year, 7, 20));
         expJe.AddLine(expenseAccount.Id, 400m, isDebit: true);
         expJe.AddLine(cashAccount.Id, 400m, isDebit: false);
         expJe.Post();
@@ -63,14 +65,14 @@ public abstract class PeriodClosingVoucherFlowTests<TStartupModule> : MyERPAppli
         {
             CompanyId = company.Id,
             FiscalYearId = fy.Id,
-            PostingDate = new DateTime(2026, 12, 31),
+            PostingDate = new DateTime(year, 12, 31),
             ClosingAccountId = retainedEarnings.Id,
-            Remarks = "FY2026 Close",
+            Remarks = $"FY{year} Close",
         });
 
         created.VoucherNumber.ShouldNotBeNullOrWhiteSpace();
-        created.VoucherNumber!.ShouldStartWith("PCV-20261231-");
-        created.TransactionDate.Date.ShouldBe(new DateTime(2026, 12, 31));
+        created.VoucherNumber!.ShouldStartWith($"PCV-{year}1231-");
+        created.TransactionDate.Date.ShouldBe(new DateTime(year, 12, 31));
         created.ClosingAccountName.ShouldBe("3100-PCV - Retained Earnings");
 
         // Cancelling a Draft PCV must fail with InvalidStatusTransition

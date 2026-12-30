@@ -139,7 +139,7 @@ public class LoanAppService : ApplicationService, ILoanAppService
         var loan = (await _repository.WithDetailsAsync()).First(l => l.Id == id);
 
         var disbursementDate = input.DisbursementDate == default
-            ? DateTime.UtcNow.Date
+            ? MalaysiaTime.Today
             : input.DisbursementDate.Date;
         var repaymentStartDate = input.RepaymentStartDate == default
             ? disbursementDate.AddMonths(1)
@@ -200,7 +200,7 @@ public class LoanAppService : ApplicationService, ILoanAppService
 
         var paymentDate = input.PaymentDate.HasValue && input.PaymentDate.Value != default
             ? input.PaymentDate.Value.Date
-            : DateTime.UtcNow.Date;
+            : MalaysiaTime.Today;
 
         var postingOrchestrator = LazyServiceProvider?.LazyGetService<DocumentPostingOrchestrator>();
         if (postingOrchestrator != null)

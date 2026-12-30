@@ -9,6 +9,7 @@ import type { DeliveryNoteDto } from '../../proxy/sales/models';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { nowLocalDateTimeInput } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-delivery-trip-form',
@@ -203,7 +204,7 @@ export class DeliveryTripFormComponent implements OnInit {
     tripNumber: ['', Validators.required],
     driver: ['', Validators.required],
     vehicle: ['', Validators.required],
-    departureTime: [new Date().toISOString().substring(0, 16), Validators.required],
+    departureTime: [nowLocalDateTimeInput(), Validators.required],
     driverName: [''],
     driverEmail: [''],
     driverAddress: [''],

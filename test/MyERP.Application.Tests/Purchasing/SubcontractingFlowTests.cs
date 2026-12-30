@@ -26,7 +26,7 @@ namespace MyERP.Purchasing;
 public abstract class SubcontractingFlowTests<TStartupModule> : MyERPApplicationTestBase<TStartupModule>
     where TStartupModule : IAbpModule
 {
-    private static readonly DateTime Today = DateTime.UtcNow.Date;
+    private static readonly DateTime Today = MalaysiaTime.Today;
 
     private sealed record Setup(
         Guid CompanyId, Guid SupplierId, Guid FinishedItemId, Guid MaterialId, Guid BomId,

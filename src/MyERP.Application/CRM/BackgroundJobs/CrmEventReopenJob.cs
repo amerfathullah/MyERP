@@ -34,7 +34,7 @@ public class CrmEventReopenJob : AsyncBackgroundJob<CrmEventReopenJobArgs>, ITra
 
     public override async Task ExecuteAsync(CrmEventReopenJobArgs args)
     {
-        var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
+        var asOfDate = args.AsOfDate ?? MalaysiaTime.Today;
         var startOfDay = asOfDate.Date;
         var endOfDay = startOfDay.AddDays(1);
 

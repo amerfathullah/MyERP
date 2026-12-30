@@ -56,7 +56,7 @@ public class SalesOrderAmendmentAppService : ApplicationService, ISalesOrderAmen
             original.CompanyId,
             original.CustomerId,
             amendedNumber,
-            DateTime.UtcNow, // New order date
+            MalaysiaTime.Now, // New order date
             original.TenantId);
 
         amended.AmendedFromId = original.Id;

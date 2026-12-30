@@ -363,7 +363,7 @@ public class MaintenanceVisitAppService : ApplicationService, IMaintenanceVisitA
             CompanyId = claim.CompanyId,
             CustomerId = claim.CustomerId,
             AddressId = claim.ServiceAddressId,
-            VisitDate = DateTime.UtcNow.Date,
+            VisitDate = MalaysiaTime.Today,
             MaintenanceType = 2, // Breakdown
             WarrantyClaimId = claim.Id,
             Purposes = new List<CreateMaintenanceVisitPurposeDto>

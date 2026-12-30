@@ -35,8 +35,8 @@ public class SalesPaymentSummaryAppService : ApplicationService, ISalesPaymentSu
 
     public async Task<SalesPaymentSummaryReportDto> GetReportAsync(SalesPaymentSummaryFilterDto input)
     {
-        var from = input.FromDate ?? DateTime.UtcNow.AddMonths(-1).Date;
-        var to = input.ToDate ?? DateTime.UtcNow.Date;
+        var from = input.FromDate ?? MalaysiaTime.Now.AddMonths(-1).Date;
+        var to = input.ToDate ?? MalaysiaTime.Today;
         if (from.Date > to.Date)
         {
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);

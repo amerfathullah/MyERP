@@ -255,7 +255,7 @@ public class SupplierAppService :
         var companyRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Company, Guid>>();
         var company = await companyRepo.GetAsync(input.CompanyId);
 
-        var asOfDate = DateTime.UtcNow.Date;
+        var asOfDate = MalaysiaTime.Today;
         var (fromDate, toDate) = await ResolvePeriodAsync(input.Period, input.CompanyId, asOfDate);
         var asOfExclusive = asOfDate.AddDays(1);
         var toDateExclusive = toDate.Date.AddDays(1);

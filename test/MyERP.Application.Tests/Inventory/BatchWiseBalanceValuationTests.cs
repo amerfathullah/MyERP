@@ -281,11 +281,11 @@ public class BatchWiseBalanceValuationTests
 
         var activeBatch = new Batch(activeBatchId, itemId, "BATCH-ACTIVE")
         {
-            ExpiryDate = DateTime.UtcNow.Date.AddDays(10)
+            ExpiryDate = MalaysiaTime.Today.AddDays(10)
         };
         var expiredBatch = new Batch(expiredBatchId, itemId, "BATCH-EXPIRED")
         {
-            ExpiryDate = DateTime.UtcNow.Date.AddDays(-5)
+            ExpiryDate = MalaysiaTime.Today.AddDays(-5)
         };
         var noExpiryBatch = new Batch(noExpiryBatchId, itemId, "BATCH-NOEXP");
 

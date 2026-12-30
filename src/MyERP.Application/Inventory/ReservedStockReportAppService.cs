@@ -46,8 +46,8 @@ public class ReservedStockReportAppService : ApplicationService, IReservedStockR
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
         }
 
-        var fromDate = input.FromDate?.Date ?? DateTime.UtcNow.Date.AddMonths(-1);
-        var toDate = input.ToDate?.Date ?? DateTime.UtcNow.Date;
+        var fromDate = input.FromDate?.Date ?? MalaysiaTime.Today.AddMonths(-1);
+        var toDate = input.ToDate?.Date ?? MalaysiaTime.Today;
         var toDateCutoff = toDate.AddDays(1).AddTicks(-1);
 
         var query = await _reservationRepository.GetQueryableAsync();

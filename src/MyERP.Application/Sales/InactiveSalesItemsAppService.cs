@@ -63,7 +63,7 @@ public class InactiveSalesItemsAppService : ApplicationService, IInactiveSalesIt
                 .WithData("detail", $"Invalid value '{input.DocType}' for 'DocType'.");
         }
 
-        var asOfDate = (input.AsOfDate ?? Clock.Now).Date;
+        var asOfDate = (input.AsOfDate ?? MalaysiaTime.Now).Date;
         var asOfDateEnd = asOfDate.AddDays(1);
 
         // 1. Fetch Items: stock items, active, NOT templates (HasVariants == false, per PR #63466 / commit 119201aecc)

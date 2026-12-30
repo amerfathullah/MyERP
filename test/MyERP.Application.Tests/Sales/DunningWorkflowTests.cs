@@ -24,7 +24,7 @@ namespace MyERP.Sales;
 public abstract class DunningWorkflowTests<TStartupModule> : MyERPApplicationTestBase<TStartupModule>
     where TStartupModule : IAbpModule
 {
-    private static readonly DateTime Today = DateTime.UtcNow.Date;
+    private static readonly DateTime Today = MalaysiaTime.Today;
 
     private sealed record Setup(
         Guid CompanyId, Guid CustomerId, Guid ItemId, Guid ReceivableId, Guid BankId, Guid IncomeId, Guid FeeIncomeId, Guid TypeId);

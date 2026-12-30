@@ -75,8 +75,8 @@ public abstract class CrmReportAppServiceTests<TStartupModule> : MyERPApplicatio
             CompanyId = company.Id,
             Status = LeadStatus.Qualified,
             Country = "Malaysia",
-            FromDate = DateTime.UtcNow.Date.AddDays(-1),
-            ToDate = DateTime.UtcNow.Date.AddDays(1),
+            FromDate = MalaysiaTime.Today.AddDays(-1),
+            ToDate = MalaysiaTime.Today.AddDays(1),
         });
         details.TotalCount.ShouldBe(1);
         details.Rows.Single().LeadName.ShouldBe("Alice Wong");
@@ -117,7 +117,7 @@ public abstract class CrmReportAppServiceTests<TStartupModule> : MyERPApplicatio
         await _crmNoteRepository.InsertAsync(
             lead.AddNote(Guid.NewGuid(), "Demo completed", Guid.NewGuid()), autoSave: true);
 
-        var invoiceDate = DateTime.UtcNow.Date.AddDays(5);
+        var invoiceDate = MalaysiaTime.Today.AddDays(5);
         var si = new SalesInvoice(Guid.NewGuid(), company.Id, customer.Id, "SINV-CRM-1", invoiceDate);
         si.AddItem(Guid.NewGuid(), "License", 1m, 1000m, 0m);
         si.Submit();
@@ -131,7 +131,7 @@ public abstract class CrmReportAppServiceTests<TStartupModule> : MyERPApplicatio
         var conv = await _crmReportAppService.GetLeadConversionTimeAsync(new CrmReportDateFilterDto
         {
             CompanyId = company.Id,
-            FromDate = DateTime.UtcNow.Date.AddDays(-1),
+            FromDate = MalaysiaTime.Today.AddDays(-1),
             ToDate = invoiceDate.AddDays(1),
         });
         conv.TotalConverted.ShouldBe(1);

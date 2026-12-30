@@ -379,7 +379,7 @@ public class CompanyAppService :
         var hasFy = (await fyRepo.GetQueryableAsync()).Any(f => f.CompanyId == companyId);
         if (!hasFy)
         {
-            var year = DateTime.UtcNow.Year;
+            var year = MalaysiaTime.Now.Year;
             var startMonth = company.FiscalYearStartMonth > 0 ? company.FiscalYearStartMonth : 1;
             var fyStart = new DateTime(year, startMonth, 1);
             var fyEnd = fyStart.AddYears(1).AddDays(-1);

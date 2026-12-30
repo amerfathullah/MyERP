@@ -38,7 +38,7 @@ public class CreateUpdateBankGuaranteeDto
     public decimal Amount { get; set; }
 
     [Required]
-    public DateTime StartDate { get; set; } = DateTime.UtcNow.Date;
+    public DateTime StartDate { get; set; } = MalaysiaTime.Today;
 
     [Range(0, 3650)]
     public int ValidityDays { get; set; }

@@ -339,7 +339,7 @@ public class CreateUpdateAssetMovementDto
 {
     public Guid CompanyId { get; set; }
     public AssetMovementPurpose Purpose { get; set; } = AssetMovementPurpose.Transfer;
-    public DateTime TransactionDate { get; set; } = DateTime.UtcNow;
+    public DateTime TransactionDate { get; set; } = MalaysiaTime.Now;
     public string? ReferenceType { get; set; }
     public string? ReferenceId { get; set; }
     public Guid? AssetId { get; set; }
@@ -522,7 +522,7 @@ public class AssetCapitalizationDto : FullAuditedEntityDto<Guid>
 public class CreateUpdateAssetCapitalizationDto
 {
     public Guid CompanyId { get; set; }
-    public DateTime PostingDate { get; set; } = DateTime.UtcNow;
+    public DateTime PostingDate { get; set; } = MalaysiaTime.Now;
     public Guid TargetAssetId { get; set; }
     public string? TargetAssetName { get; set; }
     public List<CreateUpdateAssetCapitalizationStockItemDto> StockItems { get; set; } = new();
@@ -565,7 +565,7 @@ public class CreateUpdateAssetValueAdjustmentDto
     public Guid CompanyId { get; set; }
     public Guid AssetId { get; set; }
     public Guid? FinanceBookId { get; set; }
-    public DateTime Date { get; set; } = DateTime.UtcNow;
+    public DateTime Date { get; set; } = MalaysiaTime.Now;
     [Range(0, double.MaxValue)]
     public decimal NewAssetValue { get; set; }
     public Guid DifferenceAccountId { get; set; }
@@ -595,7 +595,7 @@ public class CreateAssetActivityDto
     [StringLength(AssetConsts.MaxSubjectLength)]
     public string Subject { get; set; } = null!;
     public string? Details { get; set; }
-    public DateTime TransactionDate { get; set; } = DateTime.UtcNow;
+    public DateTime TransactionDate { get; set; } = MalaysiaTime.Now;
     public string? ReferenceType { get; set; }
     public string? ReferenceId { get; set; }
 }

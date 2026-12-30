@@ -180,7 +180,7 @@ public class Contract : FullAuditedAggregateRoot<Guid>, IMultiTenant
             throw new BusinessException(MyERPDomainErrorCodes.FulfilmentTermsCannotBeModifiedAfterSigning);
 
         _fulfilmentChecklist.Add(item);
-        RecalculateFulfilmentStatus(DateTime.UtcNow);
+        RecalculateFulfilmentStatus(MalaysiaTime.Now);
     }
 
     /// <summary>Removes a fulfilment checklist item. Per PR #59893 commit d5591d9792: cannot remove terms after contract is signed.</summary>
@@ -190,7 +190,7 @@ public class Contract : FullAuditedAggregateRoot<Guid>, IMultiTenant
             throw new BusinessException(MyERPDomainErrorCodes.FulfilmentTermsCannotBeModifiedAfterSigning);
 
         _fulfilmentChecklist.RemoveAll(x => x.Id == itemId);
-        RecalculateFulfilmentStatus(DateTime.UtcNow);
+        RecalculateFulfilmentStatus(MalaysiaTime.Now);
     }
 
     /// <summary>Toggles a checklist item's fulfilled flag and optional notes, then recalculates FulfilmentStatus.</summary>
@@ -202,7 +202,7 @@ public class Contract : FullAuditedAggregateRoot<Guid>, IMultiTenant
                 .WithData("id", itemId);
         item.Fulfilled = fulfilled;
         item.Notes = notes;
-        RecalculateFulfilmentStatus(DateTime.UtcNow);
+        RecalculateFulfilmentStatus(MalaysiaTime.Now);
     }
 
     /// <summary>
@@ -267,7 +267,7 @@ public class Contract : FullAuditedAggregateRoot<Guid>, IMultiTenant
             ContractTerms = renderedTemplateTerms;
         }
 
-        RecalculateFulfilmentStatus(DateTime.UtcNow);
+        RecalculateFulfilmentStatus(MalaysiaTime.Now);
     }
 }
 

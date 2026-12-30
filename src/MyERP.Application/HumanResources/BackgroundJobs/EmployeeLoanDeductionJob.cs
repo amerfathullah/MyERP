@@ -32,7 +32,7 @@ public class EmployeeLoanDeductionJob : AsyncBackgroundJob<EmployeeLoanDeduction
     [UnitOfWork]
     public override async Task ExecuteAsync(EmployeeLoanDeductionJobArgs args)
     {
-        var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
+        var asOfDate = args.AsOfDate ?? MalaysiaTime.Today;
         _logger.LogInformation("EmployeeLoanDeductionJob: Processing loan schedules for company {CompanyId} as of {Date}",
             args.CompanyId, asOfDate);
 

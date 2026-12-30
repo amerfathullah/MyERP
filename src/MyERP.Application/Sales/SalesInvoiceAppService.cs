@@ -464,7 +464,7 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
         }
 
         // Calculate overdue indicators per invoice
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         foreach (var dto in dtos)
         {
             if (dto.DueDate.HasValue && dto.OutstandingAmount > 0.01m
@@ -491,7 +491,7 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
         if (companyId.HasValue)
             posted = posted.Where(i => i.CompanyId == companyId.Value);
 
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         var monthStart = new DateTime(today.Year, today.Month, 1);
 
         var postedRows = posted
@@ -572,7 +572,7 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
         Check.NotDefaultOrNull<Guid>(input.CompanyId, nameof(input.CompanyId));
         Check.NotDefaultOrNull<Guid>(input.CustomerId, nameof(input.CustomerId));
         if (input.IssueDate == default)
-            input.IssueDate = DateTime.UtcNow.Date;
+            input.IssueDate = MalaysiaTime.Today;
         if (input.Items == null || input.Items.Count == 0)
             throw new Volo.Abp.BusinessException("MyERP:01007")
                 .WithData("documentType", "Sales Invoice");
@@ -917,15 +917,15 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
                         .WithData("openingStart", openingStart.ToString("yyyy-MM-dd HH:mm:ss"));
                 }
 
-                if (invoicePostingDateTime.Date < DateTime.UtcNow.Date)
+                if (invoicePostingDateTime.Date < MalaysiaTime.Today)
                 {
                     // Backdated session allowed
                 }
-                else if (openingEntry.OpeningDate.Date != DateTime.UtcNow.Date)
+                else if (openingEntry.OpeningDate.Date != MalaysiaTime.Today)
                 {
                     throw new BusinessException(MyERPDomainErrorCodes.PosOutdatedOpeningSession)
                         .WithData("openingDate", openingEntry.OpeningDate.ToString("yyyy-MM-dd"))
-                        .WithData("currentDate", DateTime.UtcNow.ToString("yyyy-MM-dd"));
+                        .WithData("currentDate", MalaysiaTime.Now.ToString("yyyy-MM-dd"));
                 }
             }
             else
@@ -2708,7 +2708,7 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
 
         var fyRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Accounting.Entities.FiscalYear, Guid>>();
         var fyQuery = await fyRepo.GetQueryableAsync();
-        var today = DateTime.UtcNow;
+        var today = MalaysiaTime.Now;
         var todayDate = today.Date;
         var fy = fyQuery
             .Where(f => f.CompanyId == invoice.CompanyId && !f.IsClosed)
@@ -2782,7 +2782,7 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
             original.CompanyId,
             original.CustomerId,
             newNumber,
-            DateTime.UtcNow.Date,
+            MalaysiaTime.Today,
             original.TenantId);
 
         amended.AmendedFromId = original.Id;
@@ -2881,7 +2881,7 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
             original.CompanyId,
             original.CustomerId,
             newNumber,
-            DateTime.UtcNow.Date,
+            MalaysiaTime.Today,
             original.TenantId);
 
         debitNote.IsDebitNote = true;
@@ -3230,7 +3230,7 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
             CustomerId = input.CustomerId,
             ContactPersonId = primaryDn.ContactPersonId,
             ShippingContactPersonId = primaryDn.ShippingContactPersonId,
-            IssueDate = input.IssueDate ?? DateTime.UtcNow.Date,
+            IssueDate = input.IssueDate ?? MalaysiaTime.Today,
             CurrencyCode = resolvedCurrency,
             CustomerPoNumber = soCustomerPo,
             PriceListId = soPriceListId,

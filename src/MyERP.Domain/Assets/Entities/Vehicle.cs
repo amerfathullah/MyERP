@@ -83,7 +83,7 @@ public class Vehicle : FullAuditedAggregateRoot<Guid>, IMultiTenant
                 .WithData("detail", "Insurance Start date should be less than Insurance End date.");
         }
 
-        var referenceToday = (today ?? DateTime.UtcNow).Date;
+        var referenceToday = (today ?? MalaysiaTime.Now).Date;
         if (carbonCheckDate.HasValue && carbonCheckDate.Value.Date > referenceToday)
         {
             throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)

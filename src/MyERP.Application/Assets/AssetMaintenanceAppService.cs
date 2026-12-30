@@ -162,10 +162,10 @@ public class AssetMaintenanceAppService :
                 Description = task.Description,
                 CertificateNo = task.CertificateNo,
             };
-            initialLog.CheckOverdue(DateTime.UtcNow.Date);
+            initialLog.CheckOverdue(MalaysiaTime.Today);
             await _logRepository.InsertAsync(initialLog, autoSave: false);
 
-            if (initialLog.DueDate.Date <= DateTime.UtcNow.Date &&
+            if (initialLog.DueDate.Date <= MalaysiaTime.Today &&
                 (initialLog.Status == AssetMaintenanceStatus.Planned || initialLog.Status == AssetMaintenanceStatus.Overdue))
             {
                 asset.SetInMaintenance();
@@ -289,7 +289,7 @@ public class AssetMaintenanceAppService :
                             if (task.NextDueDate.HasValue)
                             {
                                 openLog.DueDate = task.NextDueDate.Value;
-                                openLog.CheckOverdue(DateTime.UtcNow.Date);
+                                openLog.CheckOverdue(MalaysiaTime.Today);
                                 await _logRepository.UpdateAsync(openLog, autoSave: false);
                             }
                         }
@@ -337,7 +337,7 @@ public class AssetMaintenanceAppService :
                         Description = newTask.Description,
                         CertificateNo = newTask.CertificateNo,
                     };
-                    initialLog.CheckOverdue(DateTime.UtcNow.Date);
+                    initialLog.CheckOverdue(MalaysiaTime.Today);
                     await _logRepository.InsertAsync(initialLog, autoSave: false);
                 }
             }
@@ -349,7 +349,7 @@ public class AssetMaintenanceAppService :
         var hasDueLogs = await _logRepository.AnyAsync(l =>
             l.AssetId == asset.Id &&
             (l.Status == AssetMaintenanceStatus.Planned || l.Status == AssetMaintenanceStatus.Overdue) &&
-            l.DueDate.Date <= DateTime.UtcNow.Date);
+            l.DueDate.Date <= MalaysiaTime.Today);
         if (hasDueLogs)
         {
             asset.SetInMaintenance();
@@ -393,7 +393,7 @@ public class AssetMaintenanceAppService :
         var hasDueLogs = await _logRepository.AnyAsync(l =>
             l.AssetId == assetId &&
             (l.Status == AssetMaintenanceStatus.Planned || l.Status == AssetMaintenanceStatus.Overdue) &&
-            l.DueDate.Date <= DateTime.UtcNow.Date);
+            l.DueDate.Date <= MalaysiaTime.Today);
         if (!hasDueLogs)
         {
             var asset = await _assetRepository.FindAsync(assetId);

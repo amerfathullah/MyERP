@@ -28,7 +28,7 @@ namespace MyERP.Accounting;
 public abstract class ExchangeRateRevaluationWorkflowTests<TStartupModule> : MyERPApplicationTestBase<TStartupModule>
     where TStartupModule : IAbpModule
 {
-    private static readonly DateTime Today = DateTime.UtcNow.Date;
+    private static readonly DateTime Today = MalaysiaTime.Today;
     private static readonly DateTime InvoiceDay = Today.AddDays(-10);
 
     private sealed record Setup(

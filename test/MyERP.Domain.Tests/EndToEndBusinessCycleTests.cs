@@ -91,7 +91,7 @@ public class EndToEndBusinessCycleTests
     public void PosClosing_PostingDateAlwaysToday()
     {
         var closing = new PosClosingEntry(Guid.NewGuid(), _companyId, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), _tenantId);
-        Assert.Equal(DateTime.UtcNow.Date, closing.PostingDate.Date);
+        Assert.Equal(MalaysiaTime.Today, closing.PostingDate.Date);
     }
 
     #endregion
@@ -400,7 +400,7 @@ public class EndToEndBusinessCycleTests
     [Fact]
     public void MonthEndReadiness_AllPassed_IsReady()
     {
-        var report = new MonthEndReadinessReport(_companyId, DateTime.Today);
+        var report = new MonthEndReadinessReport(_companyId, MalaysiaTime.Today);
         report.AddCheck("TB Balanced", true, "DR=CR");
         report.AddCheck("No Draft JEs", true, "0 drafts");
         report.AddCheck("FY Open", true, "FY 2026 open");
@@ -410,7 +410,7 @@ public class EndToEndBusinessCycleTests
     [Fact]
     public void MonthEndReadiness_AnyFailed_NotReady()
     {
-        var report = new MonthEndReadinessReport(_companyId, DateTime.Today);
+        var report = new MonthEndReadinessReport(_companyId, MalaysiaTime.Today);
         report.AddCheck("TB Balanced", true, "OK");
         report.AddCheck("No Draft JEs", false, "3 found");
         Assert.False(report.IsReady);

@@ -5,6 +5,7 @@ import {
   formatLocalDate,
   formatLocalDateTime,
   nowLocalDateTime,
+  nowLocalDateTimeInput,
   parseLocalDateRange,
   parseLocalIsoDate,
   todayLocalDate,
@@ -28,6 +29,7 @@ describe('date-defaults.util (ERPNext PR #72077 system-time defaults)', () => {
     const dt = new Date(2026, 11, 21, 9, 5, 7);
     expect(formatLocalDateTime(dt)).toBe('2026-12-21 09:05:07');
     expect(nowLocalDateTime(dt)).toBe('2026-12-21 09:05:07');
+    expect(nowLocalDateTimeInput(dt)).toBe('2026-12-21T09:05');
   });
 
   it('parses ISO calendar date strings into local midnight Date without UTC day shift (ERPNext PR #71530)', () => {

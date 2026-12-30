@@ -114,7 +114,7 @@ public class MaterialRequirementsPlanningAppService : ApplicationService, IMater
 
     public async Task<MaterialRequirementsPlanningReportDto> GetReportAsync(MaterialRequirementsPlanningFilterDto input)
     {
-        var from = input.FromDate != default ? input.FromDate.Date : DateTime.UtcNow.Date;
+        var from = input.FromDate != default ? input.FromDate.Date : MalaysiaTime.Today;
         var to = input.ToDate != default ? input.ToDate.Date : from.AddMonths(3);
 
         if (to < from)
@@ -344,7 +344,7 @@ public class MaterialRequirementsPlanningAppService : ApplicationService, IMater
             var openQty = wo.Quantity - wo.ProducedQuantity - wo.ProcessLossQty;
             if (openQty > 0)
             {
-                var receiptDate = (wo.PlannedEndDate ?? wo.PlannedStartDate ?? DateTime.UtcNow).Date;
+                var receiptDate = (wo.PlannedEndDate ?? wo.PlannedStartDate ?? MalaysiaTime.Now).Date;
                 if (receiptDate >= minDate && receiptDate <= maxDate)
                 {
                     receiptList.Add((wo.ItemId, receiptDate, openQty));

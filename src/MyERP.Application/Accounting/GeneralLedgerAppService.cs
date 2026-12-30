@@ -40,8 +40,8 @@ public class GeneralLedgerAppService : ApplicationService, IGeneralLedgerAppServ
 
     public async Task<GeneralLedgerReportDto> GetReportAsync(GeneralLedgerFilterDto input)
     {
-        var from = input.FromDate ?? DateTime.UtcNow.AddMonths(-1).Date;
-        var to = input.ToDate ?? DateTime.UtcNow.Date;
+        var from = input.FromDate ?? MalaysiaTime.Now.AddMonths(-1).Date;
+        var to = input.ToDate ?? MalaysiaTime.Today;
         // Per ERPNext PR #63602: validate report date range before querying.
         if (from.Date > to.Date)
         {

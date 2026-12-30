@@ -93,7 +93,7 @@ public class AssetLifecycleManager : DomainService
         var accumulatedDepreciationAccountId = accounts.AccumulatedDepreciationAccountId;
         var costCenterId = accounts.CostCenterId;
 
-        var disposalDate = asset.DisposalDate ?? DateTime.UtcNow;
+        var disposalDate = asset.DisposalDate ?? MalaysiaTime.Now;
         var disposalDay = disposalDate.Date;
         var disposalNextDay = disposalDay == DateTime.MaxValue.Date ? DateTime.MaxValue : disposalDay.AddDays(1);
         var fiscalYear = (await _fiscalYearRepository.GetQueryableAsync())

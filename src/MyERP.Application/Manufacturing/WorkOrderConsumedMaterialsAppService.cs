@@ -40,8 +40,8 @@ public class WorkOrderConsumedMaterialsAppService : ApplicationService, IWorkOrd
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
         }
 
-        var fromDate = input.FromDate?.Date ?? DateTime.UtcNow.AddMonths(-1).Date;
-        var toDate = input.ToDate?.Date.AddDays(1).AddTicks(-1) ?? DateTime.UtcNow.Date.AddDays(1).AddTicks(-1);
+        var fromDate = input.FromDate?.Date ?? MalaysiaTime.Now.AddMonths(-1).Date;
+        var toDate = input.ToDate?.Date.AddDays(1).AddTicks(-1) ?? MalaysiaTime.Today.AddDays(1).AddTicks(-1);
 
         var woQuery = await _workOrderRepository.WithDetailsAsync(wo => wo.RequiredItems);
         var query = woQuery

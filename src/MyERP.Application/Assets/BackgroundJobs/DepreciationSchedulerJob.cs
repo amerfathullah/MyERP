@@ -42,7 +42,7 @@ public class DepreciationSchedulerJob : AsyncBackgroundJob<DepreciationScheduler
 
     public override async Task ExecuteAsync(DepreciationSchedulerArgs args)
     {
-        var asOfDate = (args.AsOfDate ?? DateTime.UtcNow).Date;
+        var asOfDate = (args.AsOfDate ?? MalaysiaTime.Now).Date;
         var assetIds = await GetAssetsWithDueDepreciationAsync(args.CompanyId, asOfDate);
 
         var posted = 0;

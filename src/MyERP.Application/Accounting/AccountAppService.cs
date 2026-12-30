@@ -638,7 +638,7 @@ public class AccountAppService :
                 var targetAcc = allAccounts.FirstOrDefault(a => a.Id == id);
                 if (targetAcc != null && !targetAcc.IsGroup)
                 {
-                    var bal = await BalanceService.GetBalanceOnAsync(targetAcc.CompanyId, id, DateTime.UtcNow);
+                    var bal = await BalanceService.GetBalanceOnAsync(targetAcc.CompanyId, id, MalaysiaTime.Now);
                     total += bal.Balance;
                 }
             }

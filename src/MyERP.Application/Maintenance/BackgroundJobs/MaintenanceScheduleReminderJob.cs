@@ -54,7 +54,7 @@ public class MaintenanceScheduleReminderJob : AsyncBackgroundJob<MaintenanceSche
 
     public override async Task ExecuteAsync(MaintenanceScheduleReminderJobArgs args)
     {
-        var asOfDate = (args.AsOfDate ?? DateTime.UtcNow).Date;
+        var asOfDate = (args.AsOfDate ?? MalaysiaTime.Now).Date;
         var windowEnd = asOfDate.AddDays(8); // exclusive: a visit at any time on the seventh day counts
 
         var query = await _scheduleRepository.WithDetailsAsync(s => s.Details);

@@ -37,7 +37,7 @@ public class BlanketOrderExpiryJob : AsyncBackgroundJob<BlanketOrderExpiryJobArg
 
     public override async Task ExecuteAsync(BlanketOrderExpiryJobArgs args)
     {
-        var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
+        var asOfDate = args.AsOfDate ?? MalaysiaTime.Today;
         var upcomingExpiry = asOfDate.AddDays(14);
 
         _logger.LogInformation("BlanketOrderExpiryJob: Checking blanket order validity for company {CompanyId} up to {Date}",

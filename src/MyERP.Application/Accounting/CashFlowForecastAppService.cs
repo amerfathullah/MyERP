@@ -48,7 +48,7 @@ public class CashFlowForecastAppService : ApplicationService, ICashFlowForecastA
 
     public async Task<CashFlowForecastDto> GetForecastAsync(CashFlowForecastRequestDto input)
     {
-        var asOfDate = input.AsOfDate ?? DateTime.UtcNow.Date;
+        var asOfDate = input.AsOfDate ?? MalaysiaTime.Today;
         var forecastEnd = asOfDate.AddDays(input.ForecastDays);
 
         // 1. Calculate current cash/bank balance from GL as of AsOfDate

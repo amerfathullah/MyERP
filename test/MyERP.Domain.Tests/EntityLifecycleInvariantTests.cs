@@ -121,7 +121,7 @@ public class EntityLifecycleInvariantTests
     public void PosClosing_PostingDate_SetToToday()
     {
         var pce = new PosClosingEntry(Guid.NewGuid(), Co, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
-        Assert.Equal(DateTime.UtcNow.Date, pce.PostingDate);
+        Assert.Equal(MalaysiaTime.Today, pce.PostingDate);
     }
 
     // ──── SerialAndBatchBundle ────

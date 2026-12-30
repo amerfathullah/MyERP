@@ -37,7 +37,7 @@ public class MonthlySalesCacheJob : AsyncBackgroundJob<MonthlySalesCacheJobArgs>
     [UnitOfWork]
     public override async Task ExecuteAsync(MonthlySalesCacheJobArgs args)
     {
-        var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
+        var asOfDate = args.AsOfDate ?? MalaysiaTime.Today;
         var startOfYear = new DateTime(asOfDate.Year, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
         _logger.LogInformation("MonthlySalesCacheJob: Caching monthly sales history for company {CompanyId} as of {Date}",

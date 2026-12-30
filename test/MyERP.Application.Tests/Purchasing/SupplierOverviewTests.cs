@@ -52,7 +52,7 @@ public abstract class SupplierOverviewTests<TStartupModule> : MyERPApplicationTe
             var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "Supplier Overview Test Co") { CurrencyCode = "MYR" }, autoSave: true);
             var supplier = await supplierRepo.InsertAsync(new Supplier(Guid.NewGuid(), company.Id, "Supplier Overview Test Supp"), autoSave: true);
 
-            var today = DateTime.UtcNow.Date;
+            var today = MalaysiaTime.Today;
 
             // 1. Purchase Invoice: 1000 grand total, 200 paid, 800 outstanding, overdue by 5 days
             var pi1 = new PurchaseInvoice(Guid.NewGuid(), company.Id, supplier.Id, "PINV-OV-001", today.AddDays(-15));
@@ -143,7 +143,7 @@ public abstract class SupplierOverviewTests<TStartupModule> : MyERPApplicationTe
             var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "Trans Test Co"), autoSave: true);
             var supplier = await supplierRepo.InsertAsync(new Supplier(Guid.NewGuid(), company.Id, "Trans Test Supp"), autoSave: true);
 
-            var today = DateTime.UtcNow.Date;
+            var today = MalaysiaTime.Today;
 
             var po = new PurchaseOrder(Guid.NewGuid(), company.Id, supplier.Id, "PO-TR-001", today.AddDays(-5));
             po.AddItem(Guid.NewGuid(), "Item", 1, 500m, 0m);
@@ -207,7 +207,7 @@ public abstract class SupplierOverviewTests<TStartupModule> : MyERPApplicationTe
 
             var supplier = await supplierRepo.InsertAsync(new Supplier(Guid.NewGuid(), c1.Id, "Co 1 Supp"), autoSave: true);
 
-            var po = new PurchaseOrder(Guid.NewGuid(), c1.Id, supplier.Id, "PO-MCO-001", DateTime.UtcNow);
+            var po = new PurchaseOrder(Guid.NewGuid(), c1.Id, supplier.Id, "PO-MCO-001", MalaysiaTime.Today);
             po.AddItem(Guid.NewGuid(), "Item", 1, 100m, 0m);
             po.Submit();
             await poRepo.InsertAsync(po, autoSave: true);
@@ -234,7 +234,7 @@ public abstract class SupplierOverviewTests<TStartupModule> : MyERPApplicationTe
             var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "JE Trend Test Co") { CurrencyCode = "MYR" }, autoSave: true);
             var supplier = await supplierRepo.InsertAsync(new Supplier(Guid.NewGuid(), company.Id, "JE Trend Test Supp"), autoSave: true);
 
-            var today = DateTime.UtcNow.Date;
+            var today = MalaysiaTime.Today;
 
             // 1. Purchase invoice: 1000 grand total (not paid)
             var pi = new PurchaseInvoice(Guid.NewGuid(), company.Id, supplier.Id, "PINV-JE-001", today);

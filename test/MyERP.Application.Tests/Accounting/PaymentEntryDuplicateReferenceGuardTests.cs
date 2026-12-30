@@ -96,7 +96,7 @@ public abstract class PaymentEntryDuplicateReferenceGuardTests<TStartupModule> :
         {
             var (dto, _) = await BuildBankReceiptAsync("B");
             dto.ReferenceNumber = "CHQ-001";
-            dto.ReferenceDate = DateTime.UtcNow.Date;
+            dto.ReferenceDate = MalaysiaTime.Today;
             var created = await GetRequiredService<IPaymentEntryAppService>().CreateAsync(dto);
             created.ReferenceDate.ShouldBe(dto.ReferenceDate);
         });
@@ -242,7 +242,7 @@ public abstract class PaymentEntryDuplicateReferenceGuardTests<TStartupModule> :
             var payableAccount = await accountRepo.InsertAsync(
                 new Account(Guid.NewGuid(), company.Id, "2110-HOLD", "Hold Test Payable", AccountType.Liability), autoSave: true);
 
-            var today = DateTime.UtcNow.Date;
+            var today = MalaysiaTime.Today;
             var itemId = Guid.NewGuid();
 
             Purchasing.Entities.PurchaseInvoice MakePi(string number, bool onHold, DateTime? releaseDate)

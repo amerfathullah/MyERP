@@ -126,7 +126,7 @@ public class AssetMaintenance : FullAuditedAggregateRoot<Guid>, IMultiTenant
                     .WithData("task", task.MaintenanceTask);
             }
 
-            task.SetStatus(DateTime.UtcNow.Date);
+            task.SetStatus(MalaysiaTime.Today);
 
             // Assignee validation: skip cancelled tasks
             if (task.MaintenanceStatus != AssetMaintenanceStatus.Cancelled)

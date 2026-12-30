@@ -41,7 +41,7 @@ public class ProjectUpdate : FullAuditedAggregateRoot<Guid>, IMultiTenant
         SetPercentComplete(percentComplete);
         Summary = summary;
         Notes = notes;
-        Time = time ?? DateTime.Now.TimeOfDay;
+        Time = time ?? MalaysiaTime.Now.TimeOfDay;
         TenantId = tenantId;
     }
 

@@ -70,7 +70,7 @@ public class TaxCategoryAppService : ApplicationService, ITaxCategoryAppService
     /// </summary>
     public async Task<List<DefaultTaxLineDto>> GetDefaultTaxLinesAsync(string transactionType)
     {
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
 
         // Query active tax rules effective today
         var ruleRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<TaxRule, Guid>>();

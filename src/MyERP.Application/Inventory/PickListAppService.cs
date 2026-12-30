@@ -868,7 +868,7 @@ public class PickListAppService : ApplicationService, IPickListAppService
             customerId.Value,
             warehouseId.Value,
             dnNumber,
-            Clock.Now.Date,
+            MalaysiaTime.Today,
             pl.TenantId);
 
         dn.SalesOrderId = targetSalesOrderId;

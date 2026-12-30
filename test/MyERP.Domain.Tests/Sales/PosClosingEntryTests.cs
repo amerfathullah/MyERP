@@ -21,7 +21,7 @@ public class PosClosingEntryTests
     public void Create_SetsPostingDateToNow()
     {
         var entry = CreateEntry();
-        entry.PostingDate.ShouldBe(DateTime.UtcNow.Date);
+        entry.PostingDate.ShouldBe(MalaysiaTime.Today);
     }
 
     [Fact]

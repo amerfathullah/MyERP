@@ -33,7 +33,7 @@ public class CreateBulkTransactionLogDto
     [StringLength(BulkTransactionConsts.MaxTitleLength)]
     public string Title { get; set; } = null!;
 
-    public DateTime BatchDate { get; set; } = DateTime.UtcNow;
+    public DateTime BatchDate { get; set; } = MalaysiaTime.Now;
 
     public List<CreateBulkTransactionLogDetailDto> Details { get; set; } = new();
 }

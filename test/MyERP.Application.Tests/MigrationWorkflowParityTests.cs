@@ -112,7 +112,7 @@ public abstract class MigrationWorkflowParityTests<TStartupModule> : MyERPApplic
         var submittedAt = new DateTime(2026, 5, 1, 10, 0, 0, DateTimeKind.Utc);
         var validatedAt = new DateTime(2026, 5, 1, 10, 2, 0, DateTimeKind.Utc);
 
-        var pi = new PurchaseInvoice(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "PINV-MAP-1", DateTime.UtcNow.Date)
+        var pi = new PurchaseInvoice(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "PINV-MAP-1", MalaysiaTime.Today)
         {
             LhdnSubmissionId = subId,
             LhdnSubmittedAt = submittedAt,
@@ -123,7 +123,7 @@ public abstract class MigrationWorkflowParityTests<TStartupModule> : MyERPApplic
         piDto.LhdnSubmissionId.ShouldBe(subId);
         piDto.LhdnSubmittedAt.ShouldBe(submittedAt);
 
-        var si = new SalesInvoice(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "SINV-MAP-1", DateTime.UtcNow.Date)
+        var si = new SalesInvoice(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "SINV-MAP-1", MalaysiaTime.Today)
         {
             LhdnValidationDate = validatedAt,
             QrCodeUrl = "https://myinvois.hasil.gov.my/SI-UUID-1/share/SI-LONG-1",
@@ -148,13 +148,13 @@ public abstract class MigrationWorkflowParityTests<TStartupModule> : MyERPApplic
             var customer = await customerRepo.InsertAsync(new Customer(Guid.NewGuid(), company.Id, "Maint Customer"), autoSave: true);
             var item = await itemRepo.InsertAsync(new Item(Guid.NewGuid(), company.Id, "EQ-1", "Chiller Unit", ItemType.Goods), autoSave: true);
 
-            var draftSo = new SalesOrder(Guid.NewGuid(), company.Id, customer.Id, "SO-MAINT-DRAFT", DateTime.UtcNow.Date);
+            var draftSo = new SalesOrder(Guid.NewGuid(), company.Id, customer.Id, "SO-MAINT-DRAFT", MalaysiaTime.Today);
             draftSo.AddItem(item.Id, "Chiller Unit", 1m, 5000m, 0m);
             await soRepo.InsertAsync(draftSo, autoSave: true);
 
             await Should.ThrowAsync<BusinessException>(() => scheduleService.CreateFromSalesOrderAsync(draftSo.Id));
 
-            var submittedSo = new SalesOrder(Guid.NewGuid(), company.Id, customer.Id, "SO-MAINT-SUB", DateTime.UtcNow.Date);
+            var submittedSo = new SalesOrder(Guid.NewGuid(), company.Id, customer.Id, "SO-MAINT-SUB", MalaysiaTime.Today);
             submittedSo.AddItem(item.Id, "Chiller Unit", 2m, 5000m, 0m);
             submittedSo.Submit(); // transitions to ToDeliverAndBill (never DocumentStatus.Submitted)
             submittedSo.Status.ShouldBe(DocumentStatus.ToDeliverAndBill);
@@ -290,7 +290,7 @@ public abstract class MigrationWorkflowParityTests<TStartupModule> : MyERPApplic
             var item = await itemRepo.InsertAsync(new Item(Guid.NewGuid(), company.Id, "MAT-1", "Steel Bar", ItemType.Goods) { StandardBuyingPrice = 25m }, autoSave: true);
             var projectId = Guid.NewGuid();
 
-            var mr = new MaterialRequest(Guid.NewGuid(), company.Id, "MR-PO-001", MaterialRequestType.Purchase, DateTime.UtcNow.Date)
+            var mr = new MaterialRequest(Guid.NewGuid(), company.Id, "MR-PO-001", MaterialRequestType.Purchase, MalaysiaTime.Today)
             {
                 TargetWarehouseId = targetWh.Id,
                 ProjectId = projectId,
@@ -310,7 +310,7 @@ public abstract class MigrationWorkflowParityTests<TStartupModule> : MyERPApplic
             po.Items[1].ProjectId.ShouldBe(projectId);
 
             // Also verify supplier-selection MR -> PO path preserves warehouse & project
-            var mr2 = new MaterialRequest(Guid.NewGuid(), company.Id, "MR-PO-002", MaterialRequestType.Purchase, DateTime.UtcNow.Date)
+            var mr2 = new MaterialRequest(Guid.NewGuid(), company.Id, "MR-PO-002", MaterialRequestType.Purchase, MalaysiaTime.Today)
             {
                 TargetWarehouseId = targetWh.Id,
                 ProjectId = projectId,
@@ -539,7 +539,7 @@ public abstract class MigrationWorkflowParityTests<TStartupModule> : MyERPApplic
             var termsId = Guid.NewGuid();
 
             // 1. PO -> PI carries WarehouseId & DiscountAmount
-            var po = new PurchaseOrder(Guid.NewGuid(), company.Id, supplier.Id, "PO-CONV-1", DateTime.UtcNow.Date)
+            var po = new PurchaseOrder(Guid.NewGuid(), company.Id, supplier.Id, "PO-CONV-1", MalaysiaTime.Today)
             {
                 CostCenterId = ccId,
                 ProjectId = projId,
@@ -560,7 +560,7 @@ public abstract class MigrationWorkflowParityTests<TStartupModule> : MyERPApplic
             piFromPo.DiscountAmount.ShouldBe(100m);
 
             // 2. PR -> PI carries BranchId, IsSubcontracted, WarehouseId, and linked PO defaults
-            var pr = new PurchaseReceipt(Guid.NewGuid(), company.Id, supplier.Id, wh.Id, "PR-CONV-1", DateTime.UtcNow.Date)
+            var pr = new PurchaseReceipt(Guid.NewGuid(), company.Id, supplier.Id, wh.Id, "PR-CONV-1", MalaysiaTime.Today)
             {
                 BranchId = branchId,
                 IsSubcontracted = true,
@@ -580,7 +580,7 @@ public abstract class MigrationWorkflowParityTests<TStartupModule> : MyERPApplic
             piFromPr.TermsAndConditionsId.ShouldBe(termsId);
 
             // 3. Partial PI Return scales DiscountAmount & preserves WarehouseId/BranchId/BillingAddressId
-            var origPi = new PurchaseInvoice(Guid.NewGuid(), company.Id, supplier.Id, "PINV-ORIG-1", DateTime.UtcNow.Date)
+            var origPi = new PurchaseInvoice(Guid.NewGuid(), company.Id, supplier.Id, "PINV-ORIG-1", MalaysiaTime.Today)
             {
                 BranchId = branchId,
                 BillingAddressId = billAddrId,
@@ -597,7 +597,7 @@ public abstract class MigrationWorkflowParityTests<TStartupModule> : MyERPApplic
             await piRepo.InsertAsync(origPi, autoSave: true);
 
             // Record prior return of 4 units so only 6/10 remain (discount should scale to -60.00)
-            var priorPiRet = new PurchaseInvoice(Guid.NewGuid(), company.Id, supplier.Id, "PINV-RET-PRIOR", DateTime.UtcNow.Date)
+            var priorPiRet = new PurchaseInvoice(Guid.NewGuid(), company.Id, supplier.Id, "PINV-RET-PRIOR", MalaysiaTime.Today)
             {
                 IsReturn = true,
                 ReturnAgainstId = origPi.Id,
@@ -617,7 +617,7 @@ public abstract class MigrationWorkflowParityTests<TStartupModule> : MyERPApplic
             // 4. SI Return preserves BranchId, addresses, contacts, commission, SerialNoId, and scales discount
             var serialId = Guid.NewGuid();
             var partnerId = Guid.NewGuid();
-            var origSi = new SalesInvoice(Guid.NewGuid(), company.Id, customer.Id, "SINV-ORIG-1", DateTime.UtcNow.Date)
+            var origSi = new SalesInvoice(Guid.NewGuid(), company.Id, customer.Id, "SINV-ORIG-1", MalaysiaTime.Today)
             {
                 BranchId = branchId,
                 BillingAddressId = billAddrId,
@@ -647,7 +647,7 @@ public abstract class MigrationWorkflowParityTests<TStartupModule> : MyERPApplic
             siRet.Items.First().SerialNoId.ShouldBe(serialId);
 
             // 5. PO & SO Amend preserve line ProjectId / SO links / CouponCode / ShippingCharge
-            var cancelledPo = new PurchaseOrder(Guid.NewGuid(), company.Id, supplier.Id, "PO-AMEND-1", DateTime.UtcNow.Date);
+            var cancelledPo = new PurchaseOrder(Guid.NewGuid(), company.Id, supplier.Id, "PO-AMEND-1", MalaysiaTime.Today);
             cancelledPo.AddItem(item.Id, "Part A", 2m, 50m, 0m, "Nos");
             var linkedSoId = Guid.NewGuid();
             var linkedSoItemId = Guid.NewGuid();
@@ -664,7 +664,7 @@ public abstract class MigrationWorkflowParityTests<TStartupModule> : MyERPApplic
             amendedPo.Items[0].SalesOrderId.ShouldBe(linkedSoId);
             amendedPo.Items[0].SalesOrderItemId.ShouldBe(linkedSoItemId);
 
-            var cancelledSo = new SalesOrder(Guid.NewGuid(), company.Id, customer.Id, "SO-AMEND-1", DateTime.UtcNow.Date)
+            var cancelledSo = new SalesOrder(Guid.NewGuid(), company.Id, customer.Id, "SO-AMEND-1", MalaysiaTime.Today)
             {
                 CouponCode = "SAVE10",
                 ShippingCharge = 25m,
@@ -810,13 +810,13 @@ public abstract class MigrationWorkflowParityTests<TStartupModule> : MyERPApplic
             var customer = await customerRepo.InsertAsync(new Customer(Guid.NewGuid(), company.Id, "Walk-In"), autoSave: true);
             var supplier = await supplierRepo.InsertAsync(new Supplier(Guid.NewGuid(), company.Id, "Vendor"), autoSave: true);
 
-            var childSi1 = new SalesInvoice(Guid.NewGuid(), company.Id, customer.Id, "SINV-CHILD-1", DateTime.UtcNow.Date);
+            var childSi1 = new SalesInvoice(Guid.NewGuid(), company.Id, customer.Id, "SINV-CHILD-1", MalaysiaTime.Today);
             childSi1.AddItem(Guid.NewGuid(), "Item 1", 1m, 100m, 0m);
             childSi1.Submit();
             childSi1.Post();
             await siRepo.InsertAsync(childSi1, autoSave: true);
 
-            var childSi2 = new SalesInvoice(Guid.NewGuid(), company.Id, customer.Id, "SINV-CHILD-2", DateTime.UtcNow.Date);
+            var childSi2 = new SalesInvoice(Guid.NewGuid(), company.Id, customer.Id, "SINV-CHILD-2", MalaysiaTime.Today);
             childSi2.AddItem(Guid.NewGuid(), "Item 2", 1m, 150m, 0m);
             childSi2.Submit();
             childSi2.Post();
@@ -838,7 +838,7 @@ public abstract class MigrationWorkflowParityTests<TStartupModule> : MyERPApplic
             cancelled.AmountPaid.ShouldBe(0m);
 
             // Monthly trend must include Purchase Invoices too
-            var pi = new PurchaseInvoice(Guid.NewGuid(), company.Id, supplier.Id, "PINV-TREND-1", DateTime.UtcNow.Date)
+            var pi = new PurchaseInvoice(Guid.NewGuid(), company.Id, supplier.Id, "PINV-TREND-1", MalaysiaTime.Today)
             {
                 EInvoiceStatus = EInvoiceStatus.Valid,
             };
@@ -907,7 +907,7 @@ public abstract class MigrationWorkflowParityTests<TStartupModule> : MyERPApplic
             var fgItem = await itemRepo.InsertAsync(new Item(Guid.NewGuid(), company.Id, "FG-B4", "Finished Good", ItemType.Goods), autoSave: true);
 
             // 1. LCV accepts Posted Manufacture StockEntry and returns ONLY finished-good rows (not consumed RM)
-            var se = new StockEntry(Guid.NewGuid(), company.Id, StockEntryType.Manufacture, DateTime.UtcNow.Date)
+            var se = new StockEntry(Guid.NewGuid(), company.Id, StockEntryType.Manufacture, MalaysiaTime.Today)
             {
                 EntryNumber = "STE-B4-1",
             };
@@ -935,17 +935,17 @@ public abstract class MigrationWorkflowParityTests<TStartupModule> : MyERPApplic
             var readiness = await mfgService.GetBatchMaterialReadinessAsync(company.Id);
             readiness.Any(r => r.WorkOrderId == wo.Id).ShouldBeTrue();
 
-            var analytics = await analyticsService.GetAnalyticsAsync(company.Id, DateTime.UtcNow.Date.AddDays(-1), DateTime.UtcNow.Date.AddDays(1));
+            var analytics = await analyticsService.GetAnalyticsAsync(company.Id, MalaysiaTime.Today.AddDays(-1), MalaysiaTime.Today.AddDays(1));
             analytics.StatusBreakdown.Single(s => s.Status == "NotStarted").Count.ShouldBeGreaterThanOrEqualTo(1);
 
             // 3. AssetMovement last-movement cancel guard applies to PartiallyDepreciated active assets
-            var asset = new MyERP.Assets.Entities.Asset(Guid.NewGuid(), company.Id, "AST-B4-1", "CNC Machine", DateTime.UtcNow.Date, 10000m);
+            var asset = new MyERP.Assets.Entities.Asset(Guid.NewGuid(), company.Id, "AST-B4-1", "CNC Machine", MalaysiaTime.Today, 10000m);
             asset.Submit();
             asset.MarkPartiallyDepreciated();
             asset.Status.ShouldBe(MyERP.Assets.AssetStatus.PartiallyDepreciated);
             await assetRepo.InsertAsync(asset, autoSave: true);
 
-            var am = new MyERP.Assets.Entities.AssetMovement(Guid.NewGuid(), "AM-B4-1", company.Id, MyERP.Assets.AssetMovementPurpose.Transfer, DateTime.UtcNow.Date)
+            var am = new MyERP.Assets.Entities.AssetMovement(Guid.NewGuid(), "AM-B4-1", company.Id, MyERP.Assets.AssetMovementPurpose.Transfer, MalaysiaTime.Today)
             {
                 AssetId = asset.Id,
             };
@@ -961,9 +961,9 @@ public abstract class MigrationWorkflowParityTests<TStartupModule> : MyERPApplic
                 CustomerId = customer.Id,
             }, autoSave: true);
 
-            var ts = new MyERP.Projects.Entities.Timesheet(Guid.NewGuid(), company.Id, Guid.NewGuid(), DateTime.UtcNow.Date, DateTime.UtcNow.Date);
+            var ts = new MyERP.Projects.Entities.Timesheet(Guid.NewGuid(), company.Id, Guid.NewGuid(), MalaysiaTime.Today, MalaysiaTime.Today);
             ts.AddDetail(new MyERP.Projects.Entities.TimesheetDetail(
-                Guid.NewGuid(), ts.Id, "Implementation", DateTime.UtcNow.Date.AddHours(9), DateTime.UtcNow.Date.AddHours(13), 4m)
+                Guid.NewGuid(), ts.Id, "Implementation", MalaysiaTime.Today.AddHours(9), MalaysiaTime.Today.AddHours(13), 4m)
             {
                 ProjectId = project.Id,
                 IsBillable = true,
@@ -973,7 +973,7 @@ public abstract class MigrationWorkflowParityTests<TStartupModule> : MyERPApplic
             await tsRepo.InsertAsync(ts, autoSave: true);
 
             await GetRequiredService<IRepository<MyERP.Accounting.Entities.CurrencyExchange, Guid>>().InsertAsync(
-                new MyERP.Accounting.Entities.CurrencyExchange(Guid.NewGuid(), "USD", "SGD", 1.35m, DateTime.UtcNow.Date.AddDays(-1)), autoSave: true);
+                new MyERP.Accounting.Entities.CurrencyExchange(Guid.NewGuid(), "USD", "SGD", 1.35m, MalaysiaTime.Today.AddDays(-1)), autoSave: true);
             var billResult = await tsService.CreateInvoiceFromTimesheetsAsync(new MyERP.Projects.CreateTimesheetInvoiceDto
             {
                 CompanyId = company.Id,
@@ -1074,7 +1074,7 @@ public abstract class MigrationWorkflowParityTests<TStartupModule> : MyERPApplic
                 MyERP.HumanResources.InterestCalculationMethod.DiminishingBalance,
                 loanAmount: 10000m, annualInterestRate: 12m, tenureMonths: 12);
             loan.Sanction();
-            loan.Disburse(DateTime.UtcNow.Date, DateTime.UtcNow.Date.AddMonths(1));
+            loan.Disburse(MalaysiaTime.Today, MalaysiaTime.Today.AddMonths(1));
 
             var (submitPrincipal, submitInterest) = loanManager.SplitRepayment(loan, 1000m);
             submitInterest.ShouldBe(100m);

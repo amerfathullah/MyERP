@@ -627,7 +627,7 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
         {
             CompanyId = pr.CompanyId,
             PaymentType = isReceive ? PaymentType.Receive : PaymentType.Pay,
-            PostingDate = DateTime.UtcNow.Date,
+            PostingDate = MalaysiaTime.Today,
             PaidAmount = pr.OutstandingAmount,
             PaidFromAccountId = isReceive ? partyAccountId : bankGlAccountId.Value,
             PaidToAccountId = isReceive ? bankGlAccountId.Value : partyAccountId,
@@ -635,7 +635,7 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
             PartyId = pr.PartyId,
             // Bank payments require a reference no + date (ERPNext validate_transaction_reference).
             ReferenceNumber = pr.ReferenceNumber ?? $"PR-{pr.Id.ToShortCode()}",
-            ReferenceDate = DateTime.UtcNow.Date,
+            ReferenceDate = MalaysiaTime.Today,
             PaymentCurrency = pr.Currency,
             ExchangeRate = exchangeRate,
             PaymentRequestId = pr.Id,

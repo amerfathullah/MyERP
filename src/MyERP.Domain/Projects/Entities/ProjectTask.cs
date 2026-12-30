@@ -113,7 +113,7 @@ public class ProjectTask : FullAuditedEntity<Guid>
         if (Status is not (ProjectTaskStatus.Open or ProjectTaskStatus.Overdue or ProjectTaskStatus.PendingReview))
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
         Status = ProjectTaskStatus.Working;
-        ActualStartDate ??= DateTime.UtcNow;
+        ActualStartDate ??= MalaysiaTime.Now;
     }
 
     public void SendForReview()
@@ -121,7 +121,7 @@ public class ProjectTask : FullAuditedEntity<Guid>
         if (Status is ProjectTaskStatus.Completed or ProjectTaskStatus.Cancelled)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
         Status = ProjectTaskStatus.PendingReview;
-        ActualStartDate ??= DateTime.UtcNow;
+        ActualStartDate ??= MalaysiaTime.Now;
     }
 
     public void Complete()
@@ -130,7 +130,7 @@ public class ProjectTask : FullAuditedEntity<Guid>
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
         Status = ProjectTaskStatus.Completed;
         Progress = 100;
-        ActualEndDate = DateTime.UtcNow;
+        ActualEndDate = MalaysiaTime.Now;
     }
 
     /// <summary>
@@ -139,12 +139,12 @@ public class ProjectTask : FullAuditedEntity<Guid>
     /// is recorded yet, sets <see cref="ActualEndDate"/> to the earlier of the last completed time
     /// log's date and today (rather than the later timesheet submission date).
     /// </summary>
-    public void CompleteFromTimesheet(DateTime? lastCompletedLogTime, DateTime? todayUtc = null)
+    public void CompleteFromTimesheet(DateTime? lastCompletedLogTime, DateTime? asOfDate = null)
     {
         if (Status is ProjectTaskStatus.Completed or ProjectTaskStatus.Cancelled)
             return;
 
-        var today = (todayUtc ?? DateTime.UtcNow).Date;
+        var today = (asOfDate ?? MalaysiaTime.Now).Date;
         if (!ActualEndDate.HasValue)
         {
             ActualEndDate = lastCompletedLogTime.HasValue && lastCompletedLogTime.Value.Date < today

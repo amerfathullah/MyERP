@@ -295,7 +295,7 @@ public class MaintenanceScheduleAppService : ApplicationService, IMaintenanceSch
 
         var visitDate = input?.VisitDate
             ?? targetDetail?.ScheduledDate
-            ?? DateTime.UtcNow;
+            ?? MalaysiaTime.Now;
 
         var result = new CreateMaintenanceVisitDto
         {
@@ -348,7 +348,7 @@ public class MaintenanceScheduleAppService : ApplicationService, IMaintenanceSch
 
         await MaintenanceParityHelper.ValidateNoDuplicateSubmittedScheduleForSalesOrderAsync(_repository, salesOrderId);
 
-        var startDate = DateTime.UtcNow.Date;
+        var startDate = MalaysiaTime.Today;
         var endDate = startDate.AddYears(1);
 
         var result = new CreateMaintenanceScheduleDto
@@ -380,7 +380,7 @@ public class MaintenanceScheduleAppService : ApplicationService, IMaintenanceSch
         var pending = total - completed;
         var percent = total > 0 ? Math.Round((decimal)completed / total * 100m, 2) : 0m;
         var nextDate = entity.Details
-            .Where(d => !d.IsCompleted && d.ScheduledDate >= DateTime.UtcNow.Date)
+            .Where(d => !d.IsCompleted && d.ScheduledDate >= MalaysiaTime.Today)
             .OrderBy(d => d.ScheduledDate)
             .Select(d => (DateTime?)d.ScheduledDate)
             .FirstOrDefault();

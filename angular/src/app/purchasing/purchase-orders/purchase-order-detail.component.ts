@@ -23,6 +23,7 @@ import { PurchaseOrderService } from '../../proxy/purchasing/purchase-order.serv
 import { PurchaseConversionService } from '../../proxy/purchasing/purchase-conversion.service';
 import type { PurchaseOrderDto } from '../../proxy/purchasing/models';
 import { extractAbpErrorMessage, extractAbpErrorOrNull } from '../../shared/utils/abp-error.util';
+import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
 @Component({
   selector: 'app-purchase-order-detail',
@@ -330,7 +331,7 @@ export class PurchaseOrderDetailComponent implements OnInit, OnDestroy {
     this.isRecordingConfirmation.set(true);
     this.service.recordSupplierConfirmation(this.order.id, {
       confirmationNumber: this.confirmationNumber || undefined,
-      confirmationDate: new Date().toISOString(),
+      confirmationDate: todayLocalDate(),
       promisedDeliveryDate: this.promisedDate || undefined,
     }).subscribe({
       next: (updated) => {

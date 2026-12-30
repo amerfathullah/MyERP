@@ -139,7 +139,7 @@ public class WorkOrderOperationSyncJob : AsyncBackgroundJob<WorkOrderOperationSy
             wo.Start();
         }
 
-        await _postingOrchestrator.ValidatePostingPeriodAsync(wo.CompanyId, DateTime.UtcNow, "WorkOrder");
+        await _postingOrchestrator.ValidatePostingPeriodAsync(wo.CompanyId, MalaysiaTime.Now, "WorkOrder");
 
         var settingsQ = await _settingsRepository.GetQueryableAsync();
         var settings = settingsQ.FirstOrDefault(s => s.CompanyId == wo.CompanyId);
@@ -159,7 +159,7 @@ public class WorkOrderOperationSyncJob : AsyncBackgroundJob<WorkOrderOperationSy
 
         var entry = new Inventory.Entities.StockEntry(
             _guidGenerator.Create(), wo.CompanyId, StockEntryType.Manufacture,
-            DateTime.UtcNow.Date, tenantId ?? _currentTenant.Id)
+            MalaysiaTime.Today, tenantId ?? _currentTenant.Id)
         {
             WorkOrderId = wo.Id,
             EntryNumber = entryNumber,

@@ -47,7 +47,7 @@ public class ProductionAnalyticsAppService : ApplicationService, IProductionAnal
 
         var overdueCount = workOrders.Count(wo =>
             wo.PlannedEndDate.HasValue &&
-            wo.PlannedEndDate.Value < DateTime.UtcNow &&
+            wo.PlannedEndDate.Value < MalaysiaTime.Now &&
             wo.Status != WorkOrderStatus.Completed &&
             wo.Status != WorkOrderStatus.Cancelled &&
             wo.Status != WorkOrderStatus.Closed &&

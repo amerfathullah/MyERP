@@ -252,7 +252,7 @@ public class PurchaseInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAc
         && !IsReturn
         && OutstandingAmount > 0.01m
         && DueDate.HasValue
-        && DueDate.Value.Date < DateTime.UtcNow.Date;
+        && DueDate.Value.Date < MalaysiaTime.Today;
 
     private readonly List<PurchaseInvoiceItem> _items = new();
     /// <summary>Rows in document order (Idx), since the database gives no ordering guarantee.</summary>
@@ -630,7 +630,7 @@ public class PurchaseInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAc
     /// </summary>
     public void SetHold(bool onHold, string? holdComment, DateTime? releaseDate)
     {
-        if (onHold && releaseDate.HasValue && releaseDate.Value.Date <= DateTime.UtcNow.Date)
+        if (onHold && releaseDate.HasValue && releaseDate.Value.Date <= MalaysiaTime.Today)
             throw new BusinessException(MyERPDomainErrorCodes.ReleaseDateMustBeFuture);
 
         OnHold = onHold;
@@ -644,7 +644,7 @@ public class PurchaseInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAc
     /// True when this invoice itself is blocked from payment — on hold with no release date,
     /// or a release date that hasn't arrived yet. Independent of Supplier.HoldType.
     /// </summary>
-    public bool IsBlocked => IsBlockedOnDate(DateTime.UtcNow);
+    public bool IsBlocked => IsBlockedOnDate(MalaysiaTime.Now);
 
     /// <summary>
     /// Checks if invoice is blocked as of a specific date (e.g. Journal Entry posting date).

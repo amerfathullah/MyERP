@@ -85,7 +85,7 @@ public class AssetMaintenanceLog : FullAuditedAggregateRoot<Guid>, IMultiTenant
         }
 
         // Per ERPNext asset_maintenance_log.py validate(): Completion Date cannot be in the future
-        if (completionDate.Date > DateTime.UtcNow.Date)
+        if (completionDate.Date > MalaysiaTime.Today)
         {
             throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                 .WithData("field", nameof(CompletionDate))

@@ -18,7 +18,7 @@ public class PosOpeningAndPaymentTaxTests
     {
         var entry = new PosOpeningEntry(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         Assert.Equal(PosOpeningStatus.Open, entry.Status);
-        Assert.Equal(DateTime.UtcNow.Date, entry.OpeningDate);
+        Assert.Equal(MalaysiaTime.Today, entry.OpeningDate);
         Assert.Null(entry.PosClosingEntryId);
     }
 

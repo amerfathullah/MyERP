@@ -447,7 +447,7 @@ public class PaymentReconciliationAppService : ApplicationService, IPaymentRecon
                 return result;
 
             string paymentNumber = string.Empty;
-            DateTime paymentDate = DateTime.UtcNow;
+            DateTime paymentDate = MalaysiaTime.Now;
 
             if (voucherType == "PaymentEntry")
             {
@@ -483,7 +483,7 @@ public class PaymentReconciliationAppService : ApplicationService, IPaymentRecon
             foreach (var item in grouped)
             {
                 string invoiceNumber = string.Empty;
-                DateTime invoiceDate = DateTime.UtcNow;
+                DateTime invoiceDate = MalaysiaTime.Now;
 
                 if (item.AgainstVoucherType == "SalesInvoice")
                 {
@@ -533,7 +533,7 @@ public class PaymentReconciliationAppService : ApplicationService, IPaymentRecon
                 return result;
 
             string invoiceNumber = string.Empty;
-            DateTime invoiceDate = DateTime.UtcNow;
+            DateTime invoiceDate = MalaysiaTime.Now;
 
             if (voucherType == "SalesInvoice")
             {
@@ -569,7 +569,7 @@ public class PaymentReconciliationAppService : ApplicationService, IPaymentRecon
             foreach (var item in grouped)
             {
                 string paymentNumber = string.Empty;
-                DateTime paymentDate = DateTime.UtcNow;
+                DateTime paymentDate = MalaysiaTime.Now;
 
                 if (item.VoucherType == "PaymentEntry")
                 {

@@ -103,7 +103,7 @@ public class DocumentSeries : FullAuditedAggregateRoot<Guid>, IMultiTenant
     /// </summary>
     private string ResolveTemplate(string template, long number, int? fiscalYear, string? companyAbbr, DateTime? referenceDate = null)
     {
-        var now = referenceDate ?? DateTime.UtcNow;
+        var now = referenceDate ?? MalaysiaTime.Now;
         var result = template;
 
         // Replace naming tokens (dot-wrapped)

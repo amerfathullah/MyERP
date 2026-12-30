@@ -38,7 +38,7 @@ public class ItemPriceStockAppService : ApplicationService, IItemPriceStockAppSe
 
     public async Task<ItemPriceStockReportDto> GetReportAsync(ItemPriceStockFilterDto input)
     {
-        var now = DateTime.UtcNow.Date;
+        var now = MalaysiaTime.Today;
 
         // 1. Fetch items
         var itemQuery = await _itemRepository.GetQueryableAsync();

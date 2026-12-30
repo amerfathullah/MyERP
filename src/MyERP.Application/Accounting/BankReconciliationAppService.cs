@@ -1487,7 +1487,7 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
         }
         catch (Volo.Abp.BusinessException ex) when (ex.Code == MyERPDomainErrorCodes.DocumentSeriesNotConfigured)
         {
-            return $"PE-IT-{DateTime.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid().ToString("N")[..4].ToUpperInvariant()}";
+            return $"PE-IT-{MalaysiaTime.Now:yyyyMMddHHmmss}-{Guid.NewGuid().ToString("N")[..4].ToUpperInvariant()}";
         }
     }
 

@@ -99,7 +99,7 @@ public class CampaignAppService : ApplicationService, ICampaignAppService
         if (emailCampaignRepo != null && entity.EmailSchedules.Count > 0)
         {
             var maxDays = entity.MaxSendAfterDays();
-            var today = DateTime.UtcNow.Date;
+            var today = MalaysiaTime.Today;
             var ecQuery = await emailCampaignRepo.GetQueryableAsync();
             var linked = ecQuery?
                 .Where(ec => ec.CampaignId == entity.Id && ec.Status != EmailCampaignStatus.Unsubscribed)

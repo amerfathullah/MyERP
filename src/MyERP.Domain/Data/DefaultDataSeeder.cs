@@ -278,7 +278,7 @@ public class DefaultDataSeeder : IDataSeedContributor, ITransientDependency
             // Seed Default Fiscal Year (if none exists for this company)
             if (!await _fiscalYearRepository.AnyAsync(f => f.CompanyId == company.Id))
             {
-                var currentYear = DateTime.UtcNow.Year;
+                var currentYear = MalaysiaTime.Now.Year;
                 var fy = new FiscalYear(
                     _guidGenerator.Create(), company.Id,
                     $"FY {currentYear}-{currentYear + 1}",
@@ -390,7 +390,7 @@ public class DefaultDataSeeder : IDataSeedContributor, ITransientDependency
         if (await _holidayListRepository.GetCountAsync() > 0) return;
 
         var companies = await _companyRepository.GetListAsync();
-        var currentYear = DateTime.UtcNow.Year;
+        var currentYear = MalaysiaTime.Now.Year;
 
         foreach (var company in companies)
         {

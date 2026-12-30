@@ -27,7 +27,7 @@ namespace MyERP.Projects;
 public abstract class TimesheetBillingFlowTests<TStartupModule> : MyERPApplicationTestBase<TStartupModule>
     where TStartupModule : IAbpModule
 {
-    private static readonly DateTime Day = new(DateTime.Today.Year, 1, 15);
+    private static readonly DateTime Day = new(MalaysiaTime.Today.Year - 1, 1, 15);
 
     [Fact]
     public async Task Time_Is_Billed_On_Submit_And_Released_On_Cancel()
@@ -325,7 +325,7 @@ public abstract class TimesheetBillingFlowTests<TStartupModule> : MyERPApplicati
 
             var invoice = await Invoices.CreateAsync(new CreateSalesInvoiceDto
             {
-                CompanyId = f.Company.Id, CustomerId = f.Customer.Id, IssueDate = DateTime.Today, ProjectId = f.Project.Id,
+                CompanyId = f.Company.Id, CustomerId = f.Customer.Id, IssueDate = MalaysiaTime.Today, ProjectId = f.Project.Id,
                 Items = new List<CreateSalesInvoiceItemDto>
                 {
                     new() { ItemId = f.Item.Id, Description = "Licence", Quantity = 1m, UnitPrice = 50m },
@@ -412,7 +412,7 @@ public abstract class TimesheetBillingFlowTests<TStartupModule> : MyERPApplicati
     {
         var note = await Invoices.CreateAsync(new CreateSalesInvoiceDto
         {
-            CompanyId = f.Company.Id, CustomerId = f.Customer.Id, IssueDate = DateTime.Today, ProjectId = f.Project.Id,
+            CompanyId = f.Company.Id, CustomerId = f.Customer.Id, IssueDate = MalaysiaTime.Today, ProjectId = f.Project.Id,
             IsReturn = true, ReturnAgainstId = invoiceId,
             Items = new List<CreateSalesInvoiceItemDto>
             {
@@ -431,7 +431,7 @@ public abstract class TimesheetBillingFlowTests<TStartupModule> : MyERPApplicati
         if (!await Repo<FiscalYear>().AnyAsync(y => y.CompanyId == company.Id))
         {
             await Repo<FiscalYear>().InsertAsync(new FiscalYear(Guid.NewGuid(), company.Id, $"{code} FY",
-                new DateTime(DateTime.Today.Year, 1, 1), new DateTime(DateTime.Today.Year, 12, 31)), autoSave: true);
+                new DateTime(MalaysiaTime.Today.Year - 1, 1, 1), new DateTime(MalaysiaTime.Today.Year, 12, 31)), autoSave: true);
         }
 
         var customer = await Repo<Customer>().InsertAsync(

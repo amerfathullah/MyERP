@@ -410,7 +410,7 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
         }
 
         // Calculate overdue indicators per invoice
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         foreach (var dto in dtos)
         {
             if (dto.DueDate.HasValue && dto.OutstandingAmount > 0.01m
@@ -468,7 +468,7 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
         if (companyId.HasValue)
             posted = posted.Where(i => i.CompanyId == companyId.Value);
 
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         var monthStart = new DateTime(today.Year, today.Month, 1);
 
         var postedRows = posted
@@ -2842,7 +2842,7 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
 
         var fyRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<FiscalYear, Guid>>();
         var fyQuery = await fyRepo.GetQueryableAsync();
-        var today = DateTime.UtcNow;
+        var today = MalaysiaTime.Now;
         var todayDate = today.Date;
         var fy = fyQuery
             .Where(f => f.CompanyId == invoice.CompanyId && !f.IsClosed)
@@ -2933,7 +2933,7 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
             original.CompanyId,
             original.SupplierId,
             newNumber,
-            DateTime.UtcNow.Date,
+            MalaysiaTime.Today,
             original.TenantId);
 
         amended.AmendedFromId = original.Id;
@@ -3012,7 +3012,7 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
             original.CompanyId,
             original.SupplierId,
             newNumber,
-            DateTime.UtcNow.Date,
+            MalaysiaTime.Today,
             original.TenantId);
 
         debitNote.IsDebitNote = true;
@@ -3361,7 +3361,7 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
                     else
                     {
                         poItem.ReceivedQty = Math.Round(poItem.ReceivedQty + qtyInPoUom, 4);
-                        var receiptDate = DateTime.UtcNow.Date;
+                        var receiptDate = MalaysiaTime.Today;
                         poItem.FirstReceiptDate ??= receiptDate;
                         poItem.LastReceiptDate = receiptDate;
                     }

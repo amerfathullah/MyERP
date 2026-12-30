@@ -485,7 +485,7 @@ public class CustomerAppService :
         entity.OnHold = input.OnHold;
         entity.ReleaseDate = input.OnHold ? input.ReleaseDate : null;
         entity.SetStatementSchedule(input.StatementFrequency,
-            input.StatementStartDate ?? entity.StatementStartDate ?? DateTime.UtcNow.Date);
+            input.StatementStartDate ?? entity.StatementStartDate ?? MalaysiaTime.Today);
         entity.LeadId = input.LeadId;
         entity.OpportunityId = input.OpportunityId;
         entity.ProspectId = input.ProspectId;
@@ -502,7 +502,7 @@ public class CustomerAppService :
         var companyRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Company, Guid>>();
         var company = await companyRepo.GetAsync(input.CompanyId);
 
-        var asOfDate = DateTime.UtcNow.Date;
+        var asOfDate = MalaysiaTime.Today;
         var asOfExclusive = asOfDate.AddDays(1);
         var (fromDate, toDate) = await ResolvePeriodAsync(input.Period, input.CompanyId, asOfDate);
         var toDateExclusive = toDate.Date.AddDays(1);

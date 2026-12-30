@@ -38,7 +38,7 @@ public class PayrollStatutoryRemittanceReminderJob : AsyncBackgroundJob<PayrollS
 
     public override async Task ExecuteAsync(PayrollStatutoryRemittanceReminderJobArgs args)
     {
-        var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
+        var asOfDate = args.AsOfDate ?? MalaysiaTime.Today;
 
         // Reminder active during 1st - 15th day of month
         if (asOfDate.Day > 15)

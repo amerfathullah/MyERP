@@ -110,7 +110,7 @@ public class CustomerWiseItemPriceAppService : ApplicationService, ICustomerWise
             .ToDictionary(g => g.ItemId, g => g.Available);
 
         // Query active prices
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         var candidatePlIds = candidatePriceLists.Select(pl => pl.Id).ToList();
         var ipQuery = await _itemPriceRepo.GetQueryableAsync();
         var itemPrices = ipQuery

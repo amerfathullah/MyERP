@@ -136,7 +136,7 @@ public class MonthEndCloseService : DomainService
         var company = await _companyRepo.GetAsync(companyId);
 
         // Cannot freeze in the future
-        if (freezeUpTo > DateTime.UtcNow.Date)
+        if (freezeUpTo > MalaysiaTime.Today)
             throw new BusinessException("MyERP:02047")
                 .WithData("date", freezeUpTo.ToString("yyyy-MM-dd"));
 

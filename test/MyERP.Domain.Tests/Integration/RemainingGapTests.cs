@@ -61,7 +61,7 @@ public class RemainingGapTests
     {
         // Verify original SI overload delegates correctly
         var si = new SalesInvoice(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
-            "SI-001", DateTime.Today);
+            "SI-001", MalaysiaTime.Today);
         si.AddItem(Guid.NewGuid(), "Expensive Item", 1, 200m, 0m);
 
         var result = SalesInvoiceManager.ValidateSellingPrice(
@@ -75,7 +75,7 @@ public class RemainingGapTests
     public void SalesInvoice_IsOpening_DefaultsFalse()
     {
         var si = new SalesInvoice(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
-            "SI-001", DateTime.Today);
+            "SI-001", MalaysiaTime.Today);
         si.IsOpening.ShouldBeFalse();
     }
 
@@ -83,7 +83,7 @@ public class RemainingGapTests
     public void SalesInvoice_IsOpening_CanBeSet()
     {
         var si = new SalesInvoice(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
-            "SI-OPEN", DateTime.Today);
+            "SI-OPEN", MalaysiaTime.Today);
         si.IsOpening = true;
         si.IsOpening.ShouldBeTrue();
     }
@@ -93,7 +93,7 @@ public class RemainingGapTests
     {
         // When IsOpening = true, payment terms should be cleared
         var si = new SalesInvoice(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
-            "SI-OPEN", DateTime.Today);
+            "SI-OPEN", MalaysiaTime.Today);
         si.IsOpening = true;
         si.PaymentTermsTemplateId = Guid.NewGuid(); // Set something
 
@@ -111,7 +111,7 @@ public class RemainingGapTests
         var engine = new SubscriptionBillingEngine(null!);
         var sub = CreateSubscription();
         // No CurrentInvoiceEnd → first period
-        var count = engine.GetMissedPeriodsCount(sub, DateTime.Today);
+        var count = engine.GetMissedPeriodsCount(sub, MalaysiaTime.Today);
         count.ShouldBe(1);
     }
 
@@ -148,7 +148,7 @@ public class RemainingGapTests
         var sub = CreateSubscription();
         sub.Cancel();
 
-        var count = engine.GetMissedPeriodsCount(sub, DateTime.Today.AddMonths(6));
+        var count = engine.GetMissedPeriodsCount(sub, MalaysiaTime.Today.AddMonths(6));
         count.ShouldBe(0);
     }
 
@@ -174,7 +174,7 @@ public class RemainingGapTests
     public void LeaveAllocation_EffectiveCarryForward_FutureExpiry_FullAmount()
     {
         var alloc = CreateLeaveAllocation(carryForward: 5);
-        alloc.CarryForwardExpiryDate = DateTime.UtcNow.Date.AddMonths(3);
+        alloc.CarryForwardExpiryDate = MalaysiaTime.Today.AddMonths(3);
         // Future expiry → still available
         alloc.EffectiveCarryForwardDays.ShouldBe(5m);
     }
@@ -183,7 +183,7 @@ public class RemainingGapTests
     public void LeaveAllocation_EffectiveCarryForward_PastExpiry_Zero()
     {
         var alloc = CreateLeaveAllocation(carryForward: 5);
-        alloc.CarryForwardExpiryDate = DateTime.UtcNow.Date.AddDays(-1);
+        alloc.CarryForwardExpiryDate = MalaysiaTime.Today.AddDays(-1);
         // Expired → zero carry-forward
         alloc.EffectiveCarryForwardDays.ShouldBe(0m);
         alloc.Balance.ShouldBe(12m); // 12 + 0 - 0 (carry-forward expired)
@@ -193,7 +193,7 @@ public class RemainingGapTests
     public void LeaveAllocation_EffectiveCarryForward_ExpiryToday_StillAvailable()
     {
         var alloc = CreateLeaveAllocation(carryForward: 5);
-        alloc.CarryForwardExpiryDate = DateTime.UtcNow.Date;
+        alloc.CarryForwardExpiryDate = MalaysiaTime.Today;
         // Expiry is today → still available (expires AFTER today)
         alloc.EffectiveCarryForwardDays.ShouldBe(5m);
     }
@@ -202,7 +202,7 @@ public class RemainingGapTests
     public void LeaveAllocation_Balance_WithExpiredCarryForward_ExcludesIt()
     {
         var alloc = CreateLeaveAllocation(carryForward: 8);
-        alloc.CarryForwardExpiryDate = DateTime.UtcNow.Date.AddDays(-30);
+        alloc.CarryForwardExpiryDate = MalaysiaTime.Today.AddDays(-30);
         alloc.DeductLeave(3);
 
         // Balance = 12 + 0 (expired) - 3 = 9
@@ -214,7 +214,7 @@ public class RemainingGapTests
     private static Subscription CreateSubscription()
     {
         var sub = new Subscription(Guid.NewGuid(), Guid.NewGuid(),
-            Guid.NewGuid(), "Customer", DateTime.Today, "Monthly");
+            Guid.NewGuid(), "Customer", MalaysiaTime.Today, "Monthly");
         sub.AddPlan(Guid.NewGuid(), 1, 100m, "Service");
         return sub;
     }

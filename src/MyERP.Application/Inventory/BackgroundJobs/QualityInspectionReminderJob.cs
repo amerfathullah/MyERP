@@ -37,7 +37,7 @@ public class QualityInspectionReminderJob : AsyncBackgroundJob<QualityInspection
 
     public override async Task ExecuteAsync(QualityInspectionReminderJobArgs args)
     {
-        var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
+        var asOfDate = args.AsOfDate ?? MalaysiaTime.Today;
         var pendingThreshold = asOfDate.AddDays(-3);
 
         _logger.LogInformation("QualityInspectionReminderJob: Checking overdue draft quality inspections for company {CompanyId}",

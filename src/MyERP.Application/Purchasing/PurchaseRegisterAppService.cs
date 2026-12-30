@@ -141,8 +141,8 @@ public class PurchaseRegisterAppService : ApplicationService, IPurchaseRegisterA
 
     public async Task<RegisterReportDto<PurchaseRegisterLineDto>> GetReportAsync(RegisterFilterDto input)
     {
-        var from = input.FromDate ?? DateTime.UtcNow.AddMonths(-1).Date;
-        var to = input.ToDate ?? DateTime.UtcNow.Date;
+        var from = input.FromDate ?? MalaysiaTime.Now.AddMonths(-1).Date;
+        var to = input.ToDate ?? MalaysiaTime.Today;
         if (from.Date > to.Date)
         {
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
@@ -506,8 +506,8 @@ public class PurchaseRegisterAppService : ApplicationService, IPurchaseRegisterA
     /// </summary>
     public async Task<RegisterReportDto<ItemWisePurchaseRegisterLineDto>> GetItemWiseReportAsync(ItemWiseRegisterFilterDto input)
     {
-        var from = input.FromDate ?? DateTime.UtcNow.AddMonths(-1).Date;
-        var to = input.ToDate ?? DateTime.UtcNow.Date;
+        var from = input.FromDate ?? MalaysiaTime.Now.AddMonths(-1).Date;
+        var to = input.ToDate ?? MalaysiaTime.Today;
         if (from.Date > to.Date)
         {
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);

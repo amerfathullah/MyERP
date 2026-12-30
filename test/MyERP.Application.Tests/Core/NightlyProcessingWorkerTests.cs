@@ -67,7 +67,7 @@ public abstract class NightlyProcessingWorkerTests<TStartupModule> : MyERPApplic
         typeof(WorkOrderOperationSyncJobArgs),
     ];
 
-    private static readonly DateTime Today = DateTime.UtcNow.Date;
+    private static readonly DateTime Today = MalaysiaTime.Today;
 
     private readonly IBackgroundJobManager _jobManager = Substitute.For<IBackgroundJobManager>();
     private readonly ICurrencyExchangeProvider _rates = Substitute.For<ICurrencyExchangeProvider>();

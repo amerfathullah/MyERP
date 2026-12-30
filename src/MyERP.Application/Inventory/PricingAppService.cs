@@ -145,7 +145,7 @@ public class PricingAppService : ApplicationService, IPricingAppService
             return new ItemRateResultDto { Rate = 0, Source = "None" };
 
         var query = await _itemPriceRepository.GetQueryableAsync();
-        var date = input.TransactionDate ?? DateTime.UtcNow;
+        var date = input.TransactionDate ?? MalaysiaTime.Now;
 
         // Base filter: item + price list
         var candidates = query

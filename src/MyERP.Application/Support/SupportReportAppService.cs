@@ -314,7 +314,7 @@ public class SupportReportAppService : ApplicationService, ISupportReportAppServ
 
     private static (DateTime From, DateTime To) NormalizeAndValidateDateRange(DateTime? fromDate, DateTime? toDate)
     {
-        var to = (toDate ?? DateTime.UtcNow).Date;
+        var to = (toDate ?? MalaysiaTime.Now).Date;
         var from = (fromDate ?? to.AddDays(-30)).Date;
         if (from > to)
         {

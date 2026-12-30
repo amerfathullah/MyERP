@@ -40,9 +40,9 @@ public class AvailableBatchReportAppService : ApplicationService, IAvailableBatc
 
     public async Task<AvailableBatchReportDto> GetReportAsync(AvailableBatchFilterDto input)
     {
-        var toDate = input.ToDate?.Date ?? DateTime.UtcNow.Date;
+        var toDate = input.ToDate?.Date ?? MalaysiaTime.Today;
         var toDateCutoff = toDate.AddDays(1).AddTicks(-1);
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
 
         // 1. Warehouses query
         var whQuery = await _warehouseRepository.GetQueryableAsync();

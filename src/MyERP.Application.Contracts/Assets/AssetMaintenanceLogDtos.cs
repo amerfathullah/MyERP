@@ -60,7 +60,7 @@ public class CreateUpdateAssetMaintenanceLogDto
 
 public class CompleteAssetMaintenanceLogDto
 {
-    public DateTime CompletionDate { get; set; } = DateTime.UtcNow;
+    public DateTime CompletionDate { get; set; } = MalaysiaTime.Now;
     public string? ActionsPerformed { get; set; }
     public string? CertificateNo { get; set; }
     public bool HasCertificate { get; set; }

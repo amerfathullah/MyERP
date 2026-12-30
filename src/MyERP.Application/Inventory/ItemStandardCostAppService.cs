@@ -78,7 +78,7 @@ public class ItemStandardCostAppService : ApplicationService, IItemStandardCostA
         var current = query
             .Where(x => x.ItemId == itemId && x.CompanyId == companyId
                         && x.Status == DocumentStatus.Submitted
-                        && x.EffectiveDate <= DateTime.UtcNow.Date)
+                        && x.EffectiveDate <= MalaysiaTime.Today)
             .OrderByDescending(x => x.EffectiveDate)
             .FirstOrDefault();
         return current != null ? ObjectMapper.Map<ItemStandardCost, ItemStandardCostDto>(current) : null;
@@ -248,7 +248,7 @@ public class ItemStandardCostAppService : ApplicationService, IItemStandardCostA
         var current = query
             .Where(x => x.ItemId == itemId && x.CompanyId == companyId
                         && x.Status == DocumentStatus.Submitted
-                        && x.EffectiveDate <= DateTime.UtcNow.Date)
+                        && x.EffectiveDate <= MalaysiaTime.Today)
             .OrderByDescending(x => x.EffectiveDate)
             .Select(x => (decimal?)x.StandardRate)
             .FirstOrDefault();

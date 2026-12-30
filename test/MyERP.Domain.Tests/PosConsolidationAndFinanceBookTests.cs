@@ -173,7 +173,7 @@ public class PosConsolidationAndFinanceBookTests
     {
         var entry = new PosClosingEntry(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
             Guid.NewGuid(), Guid.NewGuid());
-        Assert.Equal(DateTime.UtcNow.Date, entry.PostingDate);
+        Assert.Equal(MalaysiaTime.Today, entry.PostingDate);
     }
 
     // === Finance Book Tests ===
@@ -235,7 +235,7 @@ public class PosConsolidationAndFinanceBookTests
     public void DepreciationScheduleEntry_FinanceBookId_DefaultNull()
     {
         var entry = new DepreciationScheduleEntry(
-            Guid.NewGuid(), Guid.NewGuid(), DateTime.Today, 1000m, 1000m);
+            Guid.NewGuid(), Guid.NewGuid(), MalaysiaTime.Today, 1000m, 1000m);
         Assert.Null(entry.FinanceBookId);
     }
 
@@ -244,7 +244,7 @@ public class PosConsolidationAndFinanceBookTests
     {
         var bookId = Guid.NewGuid();
         var entry = new DepreciationScheduleEntry(
-            Guid.NewGuid(), Guid.NewGuid(), DateTime.Today, 1000m, 1000m)
+            Guid.NewGuid(), Guid.NewGuid(), MalaysiaTime.Today, 1000m, 1000m)
         {
             FinanceBookId = bookId
         };
@@ -331,7 +331,7 @@ public class PosConsolidationAndFinanceBookTests
         var service = new PosConsolidationService(repo);
         var results = await service.ConsolidateAsync(
             new[] { ret.Id },
-            companyId, DateTime.UtcNow.Date);
+            companyId, MalaysiaTime.Today);
 
         Assert.Single(results);
         var consolidated = results[0];

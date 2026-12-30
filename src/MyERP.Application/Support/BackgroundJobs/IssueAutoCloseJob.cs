@@ -32,7 +32,7 @@ public class IssueAutoCloseJob : AsyncBackgroundJob<IssueAutoCloseJobArgs>, ITra
 
     public override async Task ExecuteAsync(IssueAutoCloseJobArgs args)
     {
-        var asOfDate = (args.AsOfDate ?? DateTime.UtcNow).Date;
+        var asOfDate = (args.AsOfDate ?? MalaysiaTime.Now).Date;
         int inactiveDays;
         if (args.InactiveDays > 0)
         {

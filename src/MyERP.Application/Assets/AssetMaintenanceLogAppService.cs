@@ -122,7 +122,7 @@ public class AssetMaintenanceLogAppService :
             CertificateNo = input.CertificateNo,
         };
 
-        entity.CheckOverdue(DateTime.UtcNow);
+        entity.CheckOverdue(MalaysiaTime.Now);
         await Repository.InsertAsync(entity, autoSave: true);
         return ObjectMapper.Map<AssetMaintenanceLog, AssetMaintenanceLogDto>(entity);
     }
@@ -157,7 +157,7 @@ public class AssetMaintenanceLogAppService :
         entity.Description = input.Description;
         entity.CertificateNo = input.CertificateNo;
 
-        entity.CheckOverdue(DateTime.UtcNow);
+        entity.CheckOverdue(MalaysiaTime.Now);
         await Repository.UpdateAsync(entity, autoSave: true);
         return ObjectMapper.Map<AssetMaintenanceLog, AssetMaintenanceLogDto>(entity);
     }
@@ -229,7 +229,7 @@ public class AssetMaintenanceLogAppService :
                         Description = task.Description,
                         CertificateNo = task.CertificateNo,
                     };
-                    nextLog.CheckOverdue(DateTime.UtcNow.Date);
+                    nextLog.CheckOverdue(MalaysiaTime.Today);
                     await Repository.InsertAsync(nextLog, autoSave: false);
                 }
             }
@@ -242,7 +242,7 @@ public class AssetMaintenanceLogAppService :
             l.AssetId == log.AssetId &&
             l.Id != log.Id &&
             (l.Status == AssetMaintenanceStatus.Planned || l.Status == AssetMaintenanceStatus.Overdue) &&
-            l.DueDate.Date <= DateTime.UtcNow.Date);
+            l.DueDate.Date <= MalaysiaTime.Today);
         if (!hasDueLogs)
         {
             var asset = await _assetRepository.FindAsync(log.AssetId);
@@ -299,7 +299,7 @@ public class AssetMaintenanceLogAppService :
                     task.LastCompletionDate = previousCompleted?.CompletionDate;
                     task.NextDueDate = originalDueDate;
                     task.MaintenanceStatus = AssetMaintenanceStatus.Planned;
-                    task.SetStatus(DateTime.UtcNow.Date);
+                    task.SetStatus(MalaysiaTime.Today);
 
                     // Cancel any auto-generated open follow-up log scheduled after this log's due date
                     foreach (var futureOpenLog in taskLogs.Where(l =>
@@ -334,7 +334,7 @@ public class AssetMaintenanceLogAppService :
             l.AssetId == entity.AssetId &&
             l.Id != entity.Id &&
             (l.Status == AssetMaintenanceStatus.Planned || l.Status == AssetMaintenanceStatus.Overdue) &&
-            l.DueDate.Date <= DateTime.UtcNow.Date);
+            l.DueDate.Date <= MalaysiaTime.Today);
         if (!hasDueLogs)
         {
             var asset = await _assetRepository.FindAsync(entity.AssetId);

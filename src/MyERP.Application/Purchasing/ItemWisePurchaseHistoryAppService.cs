@@ -53,8 +53,8 @@ public class ItemWisePurchaseHistoryAppService : ApplicationService, IItemWisePu
                 .WithData("detail", "From Date cannot be greater than To Date.");
         }
 
-        var fromDate = input.FromDate ?? DateTime.UtcNow.Date.AddDays(-30);
-        var toDate = input.ToDate ?? DateTime.UtcNow.Date;
+        var fromDate = input.FromDate ?? MalaysiaTime.Today.AddDays(-30);
+        var toDate = input.ToDate ?? MalaysiaTime.Today;
         var toDateExclusive = toDate.Date.AddDays(1);
 
         var poQuery = await _purchaseOrderRepository.WithDetailsAsync(po => po.Items);

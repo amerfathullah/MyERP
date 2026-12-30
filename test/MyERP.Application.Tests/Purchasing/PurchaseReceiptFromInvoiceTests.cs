@@ -24,7 +24,7 @@ namespace MyERP.Purchasing;
 public abstract class PurchaseReceiptFromInvoiceTests<TStartupModule> : MyERPApplicationTestBase<TStartupModule>
     where TStartupModule : IAbpModule
 {
-    private static readonly DateTime Today = DateTime.UtcNow.Date;
+    private static readonly DateTime Today = MalaysiaTime.Today;
 
     private sealed record Fixture(
         Company Company, Supplier Supplier, Item Item, Warehouse Warehouse, Account Stock, Account Srbnb, Account Payable);

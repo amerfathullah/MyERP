@@ -714,7 +714,7 @@ public class ProjectAppService : ApplicationService, IProjectAppService
                 .WithData("detail", "Company is required.");
         }
 
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         var projQuery = await _projectRepository.GetQueryableAsync();
         var projects = projQuery
             .Where(p => p.CompanyId == input.CompanyId
@@ -811,7 +811,7 @@ public class ProjectAppService : ApplicationService, IProjectAppService
             throw new BusinessException(MyERPDomainErrorCodes.InvalidDateRange);
         }
 
-        var asOfDate = (input.AsOfDate ?? DateTime.UtcNow).Date;
+        var asOfDate = (input.AsOfDate ?? MalaysiaTime.Now).Date;
         var fromDate = input.FromDate?.Date;
         // Per ERPNext PR #68194: compare ExpectedStartDate against next-day midnight so all times on ToDate match
         var toDateExclusive = input.ToDate?.Date.AddDays(1);

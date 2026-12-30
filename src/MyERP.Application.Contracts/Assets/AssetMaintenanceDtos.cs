@@ -31,7 +31,7 @@ public class CreateUpdateAssetMaintenanceTaskDto
     public string MaintenanceTask { get; set; } = null!;
     public MaintenancePeriodicity Periodicity { get; set; }
     public string? MaintenanceType { get; set; }
-    public DateTime StartDate { get; set; } = DateTime.UtcNow;
+    public DateTime StartDate { get; set; } = MalaysiaTime.Now;
     public DateTime? EndDate { get; set; }
     public DateTime? NextDueDate { get; set; }
     public AssetMaintenanceStatus MaintenanceStatus { get; set; } = AssetMaintenanceStatus.Planned;

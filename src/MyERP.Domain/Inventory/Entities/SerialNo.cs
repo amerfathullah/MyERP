@@ -73,7 +73,7 @@ public class SerialNo : FullAuditedAggregateRoot<Guid>, IMultiTenant
     /// <summary>Update maintenance status based on current date (date-only per ERPNext serial_no.py).</summary>
     public void UpdateMaintenanceStatus(DateTime? asOfDate = null)
     {
-        var today = (asOfDate ?? DateTime.UtcNow).Date;
+        var today = (asOfDate ?? MalaysiaTime.Now).Date;
         string? status = null;
 
         if (WarrantyExpiryDate.HasValue && WarrantyExpiryDate.Value.Date < today)

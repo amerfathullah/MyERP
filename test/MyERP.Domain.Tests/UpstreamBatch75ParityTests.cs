@@ -39,7 +39,7 @@ public class UpstreamBatch75ParityTests
         var customerId = Guid.NewGuid();
         var supplierId = Guid.NewGuid();
         var itemId = Guid.NewGuid();
-        var now = DateTime.UtcNow;
+        var now = MalaysiaTime.Now;
         var today = now.Date;
         var monthStart = new DateTime(now.Year, now.Month, 1);
         var prevMonthDate = monthStart.AddDays(-5);
@@ -214,7 +214,7 @@ public class UpstreamBatch75ParityTests
         var customerId = Guid.NewGuid();
         var supplierId = Guid.NewGuid();
         var itemId = Guid.NewGuid();
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         var from = new DateTime(today.Year, today.Month, 1);
         var to = from.AddMonths(1).AddDays(-1);
 

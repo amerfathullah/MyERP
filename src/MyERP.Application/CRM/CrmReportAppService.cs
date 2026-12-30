@@ -417,7 +417,7 @@ public class CrmReportAppService : ApplicationService, ICrmReportAppService
 
     private static (DateTime From, DateTime To) NormalizeAndValidateDateRange(DateTime? fromDate, DateTime? toDate)
     {
-        var to = (toDate ?? DateTime.UtcNow).Date;
+        var to = (toDate ?? MalaysiaTime.Now).Date;
         var from = (fromDate ?? to.AddMonths(-3)).Date;
         if (from > to)
         {

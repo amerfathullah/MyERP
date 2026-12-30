@@ -303,7 +303,7 @@ public class SalesInvoice : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAccou
         && !IsReturn
         && OutstandingAmount > 0.01m
         && DueDate.HasValue
-        && DueDate.Value.Date < DateTime.UtcNow.Date;
+        && DueDate.Value.Date < MalaysiaTime.Today;
 
     /// <summary>Base currency rounded total.</summary>
     public decimal BaseRoundedTotal { get; set; }

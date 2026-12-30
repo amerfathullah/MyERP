@@ -71,7 +71,7 @@ public abstract class QuotationRevisionAppServiceTests<TStartupModule> : MyERPAp
         {
             CompanyId = companyId,
             CustomerId = customerId,
-            IssueDate = DateTime.Today,
+            IssueDate = MalaysiaTime.Today,
             Items = new()
             {
                 new() { ItemId = itemId, Description = "Widget", Quantity = 10, UnitPrice = 50m }
@@ -103,7 +103,7 @@ public abstract class QuotationRevisionAppServiceTests<TStartupModule> : MyERPAp
         {
             CompanyId = companyId,
             CustomerId = customerId,
-            IssueDate = DateTime.Today,
+            IssueDate = MalaysiaTime.Today,
             Items = new() { new() { ItemId = itemId, Description = "Widget", Quantity = 10, UnitPrice = 50m } }
         });
         await _quotationAppService.SubmitAsync(qtn1.Id);
@@ -127,7 +127,7 @@ public abstract class QuotationRevisionAppServiceTests<TStartupModule> : MyERPAp
         {
             CompanyId = companyId,
             CustomerId = customerId,
-            IssueDate = DateTime.Today,
+            IssueDate = MalaysiaTime.Today,
             Items = new() { new() { ItemId = itemId, Description = "Widget", Quantity = 10, UnitPrice = 50m } }
         });
         await _quotationAppService.SubmitAsync(qtn1.Id);

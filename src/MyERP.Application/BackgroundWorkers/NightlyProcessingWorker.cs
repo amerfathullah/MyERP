@@ -81,7 +81,7 @@ public class NightlyProcessingWorker : AsyncPeriodicBackgroundWorkerBase
                 jobs.Add(job);
         }
 
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         var queued = 0;
         var companies = await companyRepository.GetListAsync(c => c.IsActive);
         foreach (var company in companies)
@@ -123,7 +123,7 @@ public class NightlyProcessingWorker : AsyncPeriodicBackgroundWorkerBase
                 {
                     CompanyId = company.CompanyId,
                     TenantId = company.TenantId,
-                    AsOfDate = DateTime.UtcNow.Date,
+                    AsOfDate = MalaysiaTime.Today,
                 });
             }
         }

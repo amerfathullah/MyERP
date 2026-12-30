@@ -47,7 +47,7 @@ public abstract class ExpenseClaimAndLoanFlowTests<TStartupModule> : MyERPApplic
     private async Task<Fixture> ProvisionAsync(string tag, bool setDefaultExpenseAccount = true)
     {
         var companyId = Guid.NewGuid();
-        var year = DateTime.UtcNow.Year;
+        var year = MalaysiaTime.Today.Year;
 
         var cc = await CostCenterRepo.InsertAsync(
             new CostCenter(Guid.NewGuid(), companyId, $"HR CC {tag}"), autoSave: true);
@@ -106,7 +106,7 @@ public abstract class ExpenseClaimAndLoanFlowTests<TStartupModule> : MyERPApplic
         await WithUnitOfWorkAsync(async () =>
         {
             var f = await ProvisionAsync("EC1", setDefaultExpenseAccount: false);
-            var today = DateTime.UtcNow.Date;
+            var today = MalaysiaTime.Today;
 
             // 1. Claim WITHOUT any expense/payable account and company has no DefaultExpenseAccount -> must reject instead of DR Bank/CR Bank
             var noAcctClaim = await ExpenseClaims.CreateAsync(new CreateExpenseClaimDto
@@ -168,7 +168,7 @@ public abstract class ExpenseClaimAndLoanFlowTests<TStartupModule> : MyERPApplic
         await WithUnitOfWorkAsync(async () =>
         {
             var f = await ProvisionAsync("LN1");
-            var disburseDate = new DateTime(DateTime.UtcNow.Year, 2, 1);
+            var disburseDate = new DateTime(MalaysiaTime.Today.Year, 2, 1);
 
             var created = await Loans.CreateAsync(new CreateLoanDto
             {
@@ -200,7 +200,7 @@ public abstract class ExpenseClaimAndLoanFlowTests<TStartupModule> : MyERPApplic
             disbursed.Status.ShouldBe((int)LoanStatus.Disbursed);
             disbursed.RepaymentStartDate.ShouldBe(disburseDate.AddMonths(1));
             disbursed.Schedule.Length.ShouldBe(12);
-            disbursed.Schedule[0].PaymentDate.Year.ShouldBe(DateTime.UtcNow.Year);
+            disbursed.Schedule[0].PaymentDate.Year.ShouldBe(MalaysiaTime.Today.Year);
 
             // Disbursement GL: DR LoanAccount 12,000 / CR BankAccount 12,000
             var disbJe = (await JeRepo.GetQueryableAsync())

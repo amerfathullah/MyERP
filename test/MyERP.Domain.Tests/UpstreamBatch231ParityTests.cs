@@ -123,7 +123,7 @@ public class UpstreamBatch231ParityTests
     public async Task FiscalYearAppService_GetCurrentAsync_PrefersOpenFiscalYear()
     {
         var companyId = Guid.NewGuid();
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         var start = new DateTime(today.Year, 1, 1);
         var end = new DateTime(today.Year, 12, 31);
 

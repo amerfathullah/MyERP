@@ -224,7 +224,7 @@ public class Quotation : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAmendabl
     /// Whether the quotation has passed its validity date.
     /// Per ERPNext: expired quotations cannot be converted to SO (unless settings allow).
     /// </summary>
-    public bool IsExpired => ValidUntil.HasValue && DateTime.UtcNow.Date > ValidUntil.Value.Date
+    public bool IsExpired => ValidUntil.HasValue && MalaysiaTime.Today > ValidUntil.Value.Date
         && Status == DocumentStatus.Submitted && ConvertedToSalesOrderId == null;
 
     /// <summary>

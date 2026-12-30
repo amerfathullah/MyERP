@@ -213,7 +213,7 @@ public class StockClosingService : DomainService
         if (companyId == Guid.Empty)
             throw new BusinessException(MyERPDomainErrorCodes.StockClosingCompanyRequired);
 
-        var maxAllowedDate = DateTime.Today > DateTime.UtcNow.Date ? DateTime.Today : DateTime.UtcNow.Date;
+        var maxAllowedDate = MalaysiaTime.Today;
         if (toDate.Date > maxAllowedDate)
             throw new BusinessException(MyERPDomainErrorCodes.StockClosingFutureDateNotAllowed);
 

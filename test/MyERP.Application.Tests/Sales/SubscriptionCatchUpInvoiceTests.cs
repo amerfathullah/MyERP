@@ -47,7 +47,7 @@ public abstract class SubscriptionCatchUpInvoiceTests<TStartupModule> : MyERPApp
             // AppService test that exercises GlRepostService.RebuildSalesInvoiceGlAsync.
             await SeedGlFixtureAsync(companyRepository, company);
 
-            var today = DateTime.UtcNow.Date;
+            var today = MalaysiaTime.Today;
             var start = today.AddMonths(-2);
 
             var sub = new Subscription(Guid.NewGuid(), company.Id, customer.Id, "Customer", start, "Monthly")
@@ -70,7 +70,8 @@ public abstract class SubscriptionCatchUpInvoiceTests<TStartupModule> : MyERPApp
             invoiceCount.ShouldBe(2);
 
             var reloaded = await subscriptionRepository.GetAsync(sub.Id);
-            reloaded.CurrentInvoiceEnd.ShouldBe(today.AddMonths(1).AddDays(-1));
+            // Stepping month by month: from the 31st this is not the same as today plus one month
+            reloaded.CurrentInvoiceEnd.ShouldBe(start.AddMonths(1).AddMonths(1).AddMonths(1).AddDays(-1));
             reloaded.Status.ShouldBe(SubscriptionStatus.Active);
         });
     }
@@ -91,7 +92,7 @@ public abstract class SubscriptionCatchUpInvoiceTests<TStartupModule> : MyERPApp
             var item = await itemRepository.InsertAsync(
                 new Item(Guid.NewGuid(), company.Id, "SUBCATCH-2", "Subscription Catch-Up Item 2", ItemType.Goods), autoSave: true);
 
-            var today = DateTime.UtcNow.Date;
+            var today = MalaysiaTime.Today;
 
             var sub = new Subscription(Guid.NewGuid(), company.Id, customer.Id, "Customer", today, "Monthly")
             {
@@ -140,7 +141,7 @@ public abstract class SubscriptionCatchUpInvoiceTests<TStartupModule> : MyERPApp
         await companyRepository.UpdateAsync(company, autoSave: true);
 
         await fiscalYearRepository.InsertAsync(
-            new FiscalYear(Guid.NewGuid(), company.Id, "FY Test", DateTime.UtcNow.Date.AddYears(-1), DateTime.UtcNow.Date.AddYears(1)),
+            new FiscalYear(Guid.NewGuid(), company.Id, "FY Test", MalaysiaTime.Today.AddYears(-1), MalaysiaTime.Today.AddYears(1)),
             autoSave: true);
 
         await ruleRepository.InsertAsync(

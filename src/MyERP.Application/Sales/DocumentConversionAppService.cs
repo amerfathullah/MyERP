@@ -182,7 +182,7 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
             quotation.CompanyId,
             quotation.CustomerId,
             orderNumber,
-            Clock.Now.Date,
+            MalaysiaTime.Today,
             quotation.TenantId);
 
         salesOrder.QuotationId = quotation.Id;
@@ -285,7 +285,7 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
             quotation.CompanyId,
             quotation.CustomerId,
             invoiceNumber,
-            Clock.Now.Date,
+            MalaysiaTime.Today,
             quotation.TenantId);
 
         invoice.CurrencyCode = quotation.CurrencyCode;
@@ -440,7 +440,7 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
                 ?? throw new BusinessException("MyERP:01007")
                     .WithData("documentType", "Delivery Note — no warehouse set on Sales Order items"),
             deliveryNumber,
-            Clock.Now.Date,
+            MalaysiaTime.Today,
             salesOrder.TenantId);
 
         deliveryNote.SalesOrderId = salesOrder.Id;
@@ -544,7 +544,7 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
             salesOrder.CustomerId,
             warehouseId,
             deliveryNumber,
-            Clock.Now.Date,
+            MalaysiaTime.Today,
             salesOrder.TenantId);
 
         deliveryNote.SalesOrderId = salesOrder.Id;
@@ -616,7 +616,7 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
             salesOrder.CompanyId,
             salesOrder.CustomerId,
             invoiceNumber,
-            Clock.Now.Date,
+            MalaysiaTime.Today,
             salesOrder.TenantId);
 
         invoice.CurrencyCode = salesOrder.CurrencyCode;
@@ -781,7 +781,7 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
             deliveryNote.CompanyId,
             deliveryNote.CustomerId,
             invoiceNumber,
-            Clock.Now.Date,
+            MalaysiaTime.Today,
             deliveryNote.TenantId);
 
         invoice.DeliveryNoteId = deliveryNote.Id;
@@ -918,7 +918,7 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
 
         var mr = new Purchasing.Entities.MaterialRequest(
             GuidGenerator.Create(), salesOrder.CompanyId, mrNumber,
-            Purchasing.MaterialRequestType.Purchase, DateTime.UtcNow, salesOrder.TenantId)
+            Purchasing.MaterialRequestType.Purchase, MalaysiaTime.Now, salesOrder.TenantId)
         {
             ProjectId = salesOrder.ProjectId,
         };
@@ -1273,7 +1273,7 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
         {
             var supplier = await supplierRepo.GetAsync(supplierGroup.Key);
             var poNumber = await _numberGenerator.GenerateAsync("PurchaseOrder", salesOrder.CompanyId);
-            var orderDate = DateTime.UtcNow.Date;
+            var orderDate = MalaysiaTime.Today;
 
             var po = new Purchasing.Entities.PurchaseOrder(
                 GuidGenerator.Create(), salesOrder.CompanyId, supplier.Id, poNumber, orderDate, salesOrder.TenantId)
@@ -1463,7 +1463,7 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
             opp.CompanyId,
             opp.CustomerId.Value,
             quotationNumber,
-            Clock.Now.Date,
+            MalaysiaTime.Today,
             opp.TenantId);
 
         quotation.OpportunityId = opp.Id;
@@ -1547,7 +1547,7 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
             original.CustomerId,
             returnWarehouseId,
             returnNumber,
-            Clock.Now.Date >= original.PostingDate ? Clock.Now.Date : original.PostingDate,
+            MalaysiaTime.Today >= original.PostingDate ? MalaysiaTime.Today : original.PostingDate,
             original.TenantId);
 
         returnDn.SalesOrderId = original.SalesOrderId;
@@ -1696,7 +1696,7 @@ public class DocumentConversionAppService : ApplicationService, IDocumentConvers
             original.CompanyId,
             original.CustomerId,
             invoiceNumber,
-            Clock.Now.Date >= original.IssueDate ? Clock.Now.Date : original.IssueDate,
+            MalaysiaTime.Today >= original.IssueDate ? MalaysiaTime.Today : original.IssueDate,
             original.TenantId);
 
         creditNote.IsReturn = true;

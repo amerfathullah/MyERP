@@ -39,7 +39,7 @@ public class InventoryAgingAppService : ApplicationService, IInventoryAgingAppSe
 
     public async Task<InventoryAgingReportDto> GetReportAsync(InventoryAgingRequestDto input)
     {
-        var asOfDate = DateTime.UtcNow.Date;
+        var asOfDate = MalaysiaTime.Today;
 
         // Get all bins with positive stock for the company's warehouses
         var warehouseQuery = await _warehouseRepository.GetQueryableAsync();

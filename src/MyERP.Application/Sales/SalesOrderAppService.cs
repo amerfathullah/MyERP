@@ -720,7 +720,7 @@ public class SalesOrderAppService : ApplicationService, ISalesOrderAppService
         {
             var siRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Sales.Entities.SalesInvoice, Guid>>();
             var siQuery = await siRepo.GetQueryableAsync();
-            var today = DateTime.UtcNow.Date;
+            var today = MalaysiaTime.Today;
             var overdueInvoices = siQuery
                 .Where(si => si.CustomerId == input.CustomerId
                     && si.CompanyId == input.CompanyId
@@ -2239,8 +2239,8 @@ public class SalesOrderAppService : ApplicationService, ISalesOrderAppService
             var effectiveDate = order.DeliveryDate ?? order.OrderDate.AddDays(14);
             var isOverdue = stage != TrackingBoardStage.Completed
                 && stage != TrackingBoardStage.FullyDelivered
-                && effectiveDate < DateTime.UtcNow.Date;
-            var daysOverdue = isOverdue ? (int)(DateTime.UtcNow.Date - effectiveDate).TotalDays : 0;
+                && effectiveDate < MalaysiaTime.Today;
+            var daysOverdue = isOverdue ? (int)(MalaysiaTime.Today - effectiveDate).TotalDays : 0;
 
             var card = new SalesOrderTrackingBoardCardDto
             {

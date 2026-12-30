@@ -946,7 +946,7 @@ public class PurchaseOrderAppService : ApplicationService, IPurchaseOrderAppServ
         var newNumber = amendService.GenerateAmendedNumber(original.OrderNumber, original.AmendmentIndex + 1);
 
         var amended = new PurchaseOrder(
-            GuidGenerator.Create(), original.CompanyId, original.SupplierId, newNumber, DateTime.UtcNow.Date, original.TenantId);
+            GuidGenerator.Create(), original.CompanyId, original.SupplierId, newNumber, MalaysiaTime.Today, original.TenantId);
 
         amended.AmendedFromId = original.Id;
         amended.AmendmentIndex = original.AmendmentIndex + 1;
@@ -1890,7 +1890,7 @@ public class PurchaseOrderAppService : ApplicationService, IPurchaseOrderAppServ
         var po = await _repository.GetAsync(id);
         po.RecordSupplierConfirmation(
             input.ConfirmationNumber,
-            input.ConfirmationDate ?? DateTime.UtcNow,
+            input.ConfirmationDate ?? MalaysiaTime.Now,
             input.PromisedDeliveryDate);
         await _repository.UpdateAsync(po);
 
@@ -2004,7 +2004,7 @@ public class PurchaseOrderAppService : ApplicationService, IPurchaseOrderAppServ
             .Select(s => new { s.Id, s.Name })
             .ToDictionary(s => s.Id, s => s.Name);
 
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         var cards = orders.Select(po =>
         {
             var perReceived = po.Items.Count > 0

@@ -36,7 +36,7 @@ public class UpstreamBatch65ParityTests
         var companyId = Guid.NewGuid();
         var customerId = Guid.NewGuid();
         var itemId = Guid.NewGuid();
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
 
         // 100 USD net + 10 USD tax = 110 USD grand @ 4.5 => 450 net, 45 tax, 495 grand
         var usdSi = new SalesInvoice(Guid.NewGuid(), companyId, customerId, "SI-REG-USD", today)
@@ -88,7 +88,7 @@ public class UpstreamBatch65ParityTests
         var companyId = Guid.NewGuid();
         var supplierId = Guid.NewGuid();
         var itemId = Guid.NewGuid();
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
 
         // 200 USD net + 20 USD tax = 220 USD grand @ 4.5 => 900 net, 90 tax, 990 grand
         var usdPi = new PurchaseInvoice(Guid.NewGuid(), companyId, supplierId, "PI-REG-USD", today)
@@ -140,7 +140,7 @@ public class UpstreamBatch65ParityTests
         var companyId = Guid.NewGuid();
         var customerId = Guid.NewGuid();
         var itemId = Guid.NewGuid();
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
 
         var usdSo = new SalesOrder(Guid.NewGuid(), companyId, customerId, "SO-PIPE-USD", today)
         {
@@ -174,7 +174,7 @@ public class UpstreamBatch65ParityTests
         var companyId = Guid.NewGuid();
         var supplierId = Guid.NewGuid();
         var itemId = Guid.NewGuid();
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
 
         var company = new Company(companyId, "MY Corp") { CurrencyCode = "MYR" };
         var supplier = new Supplier(supplierId, companyId, "US Vendor");

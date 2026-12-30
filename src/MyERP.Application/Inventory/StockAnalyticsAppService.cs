@@ -44,7 +44,7 @@ public class StockAnalyticsAppService : ApplicationService, IStockAnalyticsAppSe
         var company = await _companyRepository.FindAsync(input.CompanyId);
         var companyCurrency = company?.CurrencyCode ?? "MYR";
 
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         var fromDate = input.FromDate?.Date ?? new DateTime(today.Year, 1, 1);
         var toDate = input.ToDate?.Date ?? today;
         if (fromDate > toDate)

@@ -75,7 +75,7 @@ public class BlanketOrderAppService : ApplicationService, IBlanketOrderAppServic
         if (!effectivePartyId.HasValue)
             return new List<BlanketOrderDto>();
 
-        var txDate = (input.TransactionDate ?? DateTime.UtcNow).Date;
+        var txDate = (input.TransactionDate ?? MalaysiaTime.Now).Date;
         var query = (await _repository.WithDetailsAsync()).AsQueryable()
             .Where(bo => bo.CompanyId == input.CompanyId
                 && bo.Status == DocumentStatus.Submitted
@@ -418,7 +418,7 @@ public class BlanketOrderAppService : ApplicationService, IBlanketOrderAppServic
     public async Task<CreatedBlanketChildOrderDto> CreateSalesOrderAsync(Guid id, DateTime? orderDate = null)
     {
         var bo = await GetWithDetailsOrThrowAsync(id);
-        var effectiveDate = (orderDate ?? DateTime.UtcNow).Date;
+        var effectiveDate = (orderDate ?? MalaysiaTime.Now).Date;
         bo.ValidateCanBeOrdered(effectiveDate, expectedOrderType: "Selling", partyId: bo.PartyId, currency: bo.Currency);
 
         var openItems = bo.Items.Where(i => !i.IsClosed && i.RemainingQty > 0m).ToList();
@@ -474,7 +474,7 @@ public class BlanketOrderAppService : ApplicationService, IBlanketOrderAppServic
     public async Task<CreatedBlanketChildOrderDto> CreatePurchaseOrderAsync(Guid id, DateTime? orderDate = null)
     {
         var bo = await GetWithDetailsOrThrowAsync(id);
-        var effectiveDate = (orderDate ?? DateTime.UtcNow).Date;
+        var effectiveDate = (orderDate ?? MalaysiaTime.Now).Date;
         bo.ValidateCanBeOrdered(effectiveDate, expectedOrderType: "Buying", partyId: bo.PartyId, currency: bo.Currency);
 
         var openItems = bo.Items.Where(i => !i.IsClosed && i.RemainingQty > 0m).ToList();
@@ -751,7 +751,7 @@ public class BlanketOrderAppService : ApplicationService, IBlanketOrderAppServic
         {
             // Fall through when no document series is configured
         }
-        return $"{fallbackPrefix}-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..4].ToUpperInvariant()}";
+        return $"{fallbackPrefix}-{MalaysiaTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..4].ToUpperInvariant()}";
     }
 
     /// <summary>
@@ -768,7 +768,7 @@ public class BlanketOrderAppService : ApplicationService, IBlanketOrderAppServic
         }
         catch (BusinessException ex) when (ex.Code == MyERPDomainErrorCodes.DocumentSeriesNotConfigured)
         {
-            return $"BO-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..4].ToUpperInvariant()}";
+            return $"BO-{MalaysiaTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..4].ToUpperInvariant()}";
         }
     }
 }

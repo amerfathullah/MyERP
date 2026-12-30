@@ -103,7 +103,7 @@ public class Project : FullAuditedAggregateRoot<Guid>, IMultiTenant
     {
         Status = ProjectStatus.Completed;
         PercentComplete = 100;
-        ActualEndDate = DateTime.UtcNow;
+        ActualEndDate = MalaysiaTime.Now;
     }
 
     /// <summary>

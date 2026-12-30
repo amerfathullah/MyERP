@@ -260,7 +260,7 @@ public class PaymentReconciliationEngine : DomainService
 
                 // Create PLE reconciliation entry (and shrink self-PLE on payment voucher)
                 await _pleService.ReconcileAsync(
-                    companyId, DateTime.UtcNow.Date, accountId,
+                    companyId, MalaysiaTime.Today, accountId,
                     partyType, partyId,
                     alloc.PaymentVoucherType, alloc.PaymentVoucherId,
                     alloc.InvoiceVoucherType, alloc.InvoiceVoucherId,
@@ -397,7 +397,7 @@ public class PaymentReconciliationEngine : DomainService
         DateTime reconcileEffectOn = company.ReconciliationTakesEffectOn switch
         {
             "Advance Payment Date" => pe.PostingDate,
-            "Reconciliation Date" => DateTime.UtcNow.Date,
+            "Reconciliation Date" => MalaysiaTime.Today,
             _ => invoicePostingDate < pe.PostingDate ? pe.PostingDate : invoicePostingDate // "Oldest Of Invoice Or Advance"
         };
 
@@ -448,7 +448,7 @@ public class PaymentReconciliationEngine : DomainService
         rule switch
         {
             "Advance Payment Date" => paymentPostingDate.Date,
-            "Reconciliation Date" => DateTime.UtcNow.Date,
+            "Reconciliation Date" => MalaysiaTime.Today,
             _ => invoicePostingDate.Date < paymentPostingDate.Date ? paymentPostingDate.Date : invoicePostingDate.Date
         };
 

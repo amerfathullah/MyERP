@@ -154,7 +154,7 @@ public class CreditLimitService : DomainService
 
         // Calculate overdue amount: posted invoices past due date with outstanding > 0
         // Per ERPNext PR #57786 (commit b5a3815a64): reads from Payment Ledger to reflect post-submit settlements
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         var pleService = LazyServiceProvider.LazyGetService<Accounting.DomainServices.PaymentLedgerService>();
         decimal overdueAmount = 0m;
 

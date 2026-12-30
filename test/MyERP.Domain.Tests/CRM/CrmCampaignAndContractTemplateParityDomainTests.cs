@@ -37,7 +37,7 @@ public class CrmCampaignAndContractTemplateParityDomainTests
     [Fact]
     public void EmailCampaign_StartingToday_InitializesInProgress_FutureStartsScheduled()
     {
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         var startingToday = new EmailCampaign(Guid.NewGuid(), Guid.NewGuid(), EmailCampaignFor.Lead, Guid.NewGuid(), today, 7);
         var startingLater = new EmailCampaign(Guid.NewGuid(), Guid.NewGuid(), EmailCampaignFor.Lead, Guid.NewGuid(), today.AddDays(3), 7);
 
@@ -51,7 +51,7 @@ public class CrmCampaignAndContractTemplateParityDomainTests
     [Fact]
     public void EmailCampaign_RefreshEndDate_RecomputesEndDateAndStatus()
     {
-        var start = DateTime.UtcNow.Date;
+        var start = MalaysiaTime.Today;
         var ec = new EmailCampaign(Guid.NewGuid(), Guid.NewGuid(), EmailCampaignFor.Lead, Guid.NewGuid(), start, 3);
 
         ec.RefreshEndDate(14, start.AddDays(5));
@@ -71,7 +71,7 @@ public class CrmCampaignAndContractTemplateParityDomainTests
     [Fact]
     public void EmailCampaign_UpdateSchedule_UpdatesStartDateAndBlocksTerminalStates()
     {
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         var ec = new EmailCampaign(Guid.NewGuid(), Guid.NewGuid(), EmailCampaignFor.Lead, Guid.NewGuid(), today.AddDays(2), 5);
         var senderId = Guid.NewGuid();
 

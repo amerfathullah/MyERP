@@ -76,8 +76,8 @@ public class DropShipPurchaseOrderAddressTests
     [Fact]
     public async Task CreateDropShipPurchaseOrdersAsync_FallbacksToTodayWhenOverdueAndKeepsFutureDate()
     {
-        var pastDate = DateTime.UtcNow.Date.AddDays(-5);
-        var futureDate = DateTime.UtcNow.Date.AddDays(10);
+        var pastDate = MalaysiaTime.Today.AddDays(-5);
+        var futureDate = MalaysiaTime.Today.AddDays(10);
 
         var salesOrder = new SalesOrder(Guid.NewGuid(), _companyId, _customerId, "SO-DS-002", DateTime.UtcNow)
         {
@@ -107,8 +107,8 @@ public class DropShipPurchaseOrderAddressTests
         await dropShipService.CreateDropShipPurchaseOrdersAsync(salesOrder, (_, _) => Task.FromResult("PO-DS-002"));
 
         savedPo.ShouldNotBeNull();
-        savedPo.ExpectedDeliveryDate.ShouldBe(DateTime.UtcNow.Date);
-        savedPo.Items[0].ExpectedDeliveryDate.ShouldBe(DateTime.UtcNow.Date);
+        savedPo.ExpectedDeliveryDate.ShouldBe(MalaysiaTime.Today);
+        savedPo.Items[0].ExpectedDeliveryDate.ShouldBe(MalaysiaTime.Today);
         savedPo.Items[1].ExpectedDeliveryDate.ShouldBe(futureDate);
     }
 }

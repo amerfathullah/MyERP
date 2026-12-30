@@ -43,7 +43,7 @@ public class UpstreamBatch62ParityTests
         var customerId = Guid.NewGuid();
         var itemId = Guid.NewGuid();
 
-        var parentConsolidated = new SalesInvoice(Guid.NewGuid(), companyId, customerId, "SI-CONS-100", DateTime.UtcNow.Date)
+        var parentConsolidated = new SalesInvoice(Guid.NewGuid(), companyId, customerId, "SI-CONS-100", MalaysiaTime.Today)
         {
             IsConsolidated = true,
         };
@@ -51,7 +51,7 @@ public class UpstreamBatch62ParityTests
         parentConsolidated.Submit();
         parentConsolidated.Post();
 
-        var child = new SalesInvoice(Guid.NewGuid(), companyId, customerId, "SI-CHILD-100", DateTime.UtcNow.Date)
+        var child = new SalesInvoice(Guid.NewGuid(), companyId, customerId, "SI-CHILD-100", MalaysiaTime.Today)
         {
             ConsolidatedSalesInvoiceId = parentConsolidated.Id,
         };
@@ -95,7 +95,7 @@ public class UpstreamBatch62ParityTests
         var customerId = Guid.NewGuid();
         var supplierId = Guid.NewGuid();
         var itemId = Guid.NewGuid();
-        var now = DateTime.UtcNow.Date;
+        var now = MalaysiaTime.Today;
         var monthKey = $"{now.Year}-{now.Month:D2}";
 
         // USD Sales Invoice: 100 USD * 4.5 = 450 MYR (20 USD paid -> 80 USD * 4.5 = 360 MYR AR)

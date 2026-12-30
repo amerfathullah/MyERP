@@ -49,7 +49,7 @@ public class DeliveredItemsToBeBilledAppService : ApplicationService, IDelivered
     {
         var company = await _companyRepo.FindAsync(input.CompanyId);
         var companyCurrency = company?.CurrencyCode ?? "MYR";
-        var cutoffDate = input.PostingDate ?? DateTime.UtcNow.Date;
+        var cutoffDate = input.PostingDate ?? MalaysiaTime.Today;
 
         var dnQuery = await _deliveryNoteRepo.WithDetailsAsync(d => d.Items);
         var deliveryNotes = dnQuery

@@ -297,7 +297,7 @@ public class ItemAppService :
             if (fxRepo != null)
             {
                 var fxQuery = await fxRepo.GetQueryableAsync();
-                var today = DateTime.UtcNow.Date;
+                var today = MalaysiaTime.Today;
                 var direct = fxQuery
                     .Where(e => e.FromCurrency == priceList.CurrencyCode && e.ToCurrency == defaultCurrency && e.Date <= today)
                     .OrderByDescending(e => e.Date)
@@ -1152,7 +1152,7 @@ public class ItemAppService :
     public async Task<ItemTransactionSummaryDto> GetTransactionSummaryAsync(Guid itemId, Guid? companyId = null)
     {
         var item = await Repository.GetAsync(itemId);
-        var twelveMonthsAgo = DateTime.UtcNow.Date.AddMonths(-12);
+        var twelveMonthsAgo = MalaysiaTime.Today.AddMonths(-12);
 
         var result = new ItemTransactionSummaryDto
         {
@@ -1261,7 +1261,7 @@ public class ItemAppService :
         var sleRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<StockLedgerEntry, Guid>>();
         var binRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Bin, Guid>>();
 
-        var cutoffDate = DateTime.UtcNow.Date.AddDays(-lookbackDays);
+        var cutoffDate = MalaysiaTime.Today.AddDays(-lookbackDays);
         var sleQuery = await sleRepo.GetQueryableAsync();
 
         // Get all outgoing stock movements (consumption) in the lookback period

@@ -91,7 +91,7 @@ public class AssetShiftAllocationAppService : ApplicationService, IAssetShiftAll
         if (entries.Any(e => e.IsBooked))
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition).WithData("reason", "A booked (journaled) period's shift cannot be changed.");
 
-        var allocationNumber = $"AST-SHIFT-{DateTime.UtcNow:yyyyMMdd}-{GuidGenerator.Create().ToShortCode()}";
+        var allocationNumber = $"AST-SHIFT-{MalaysiaTime.Now:yyyyMMdd}-{GuidGenerator.Create().ToShortCode()}";
         var allocation = new AssetShiftAllocation(GuidGenerator.Create(), allocationNumber, input.AssetId, input.FinanceBookId, CurrentTenant.Id);
 
         foreach (var line in input.Lines)

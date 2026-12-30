@@ -74,7 +74,7 @@ public class SerialAndBatchWiseStockBalanceAppService : ApplicationService, ISer
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
         }
 
-        var toDate = input.ToDate?.Date.AddDays(1).AddTicks(-1) ?? DateTime.UtcNow;
+        var toDate = input.ToDate?.Date.AddDays(1).AddTicks(-1) ?? MalaysiaTime.Now;
         var fromDate = input.FromDate?.Date;
 
         // 1. Preload master entities

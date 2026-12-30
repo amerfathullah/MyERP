@@ -45,7 +45,7 @@ public class UnbilledOrdersNotificationJob : AsyncBackgroundJob<UnbilledOrdersNo
 
     public override async Task ExecuteAsync(UnbilledOrdersNotificationJobArgs args)
     {
-        var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
+        var asOfDate = args.AsOfDate ?? MalaysiaTime.Today;
         _logger.LogInformation("UnbilledOrdersNotificationJob: Checking unbilled orders for company {CompanyId} as of {Date}",
             args.CompanyId, asOfDate);
 

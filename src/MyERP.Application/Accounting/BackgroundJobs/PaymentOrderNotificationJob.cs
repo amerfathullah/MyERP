@@ -37,7 +37,7 @@ public class PaymentOrderNotificationJob : AsyncBackgroundJob<PaymentOrderNotifi
 
     public override async Task ExecuteAsync(PaymentOrderNotificationJobArgs args)
     {
-        var asOfDate = (args.AsOfDate ?? DateTime.UtcNow).Date;
+        var asOfDate = (args.AsOfDate ?? MalaysiaTime.Now).Date;
         var nextDayCutoff = asOfDate.AddDays(1);
         _logger.LogInformation("PaymentOrderNotificationJob: Checking pending payment orders for company {CompanyId} as of {Date}",
             args.CompanyId, asOfDate);

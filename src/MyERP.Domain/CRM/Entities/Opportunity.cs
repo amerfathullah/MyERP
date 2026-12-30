@@ -126,7 +126,7 @@ public class Opportunity : FullAuditedAggregateRoot<Guid>, IMultiTenant
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
         Status = OpportunityStatus.Lost;
         LostReason = reason;
-        LostOn = DateTime.UtcNow.Date;
+        LostOn = MalaysiaTime.Today;
     }
 
     public void Close()

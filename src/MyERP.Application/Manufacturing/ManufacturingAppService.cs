@@ -1809,7 +1809,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
             SalesOrderItemId = salesOrderItemId,
             SourceWarehouseId = bom.SourceWarehouseId,
             FgWarehouseId = bom.TargetWarehouseId,
-            PlannedStartDate = DateTime.UtcNow,
+            PlannedStartDate = MalaysiaTime.Now,
             PlannedEndDate = plannedEndDate,
         };
 
@@ -2306,7 +2306,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
         // Validate posting period is not frozen/closed before creating SLE entries
         var postingOrchestrator = LazyServiceProvider
             .LazyGetRequiredService<Accounting.DomainServices.DocumentPostingOrchestrator>();
-        await postingOrchestrator.ValidatePostingPeriodAsync(wo.CompanyId, DateTime.UtcNow, "WorkOrder");
+        await postingOrchestrator.ValidatePostingPeriodAsync(wo.CompanyId, MalaysiaTime.Now, "WorkOrder");
 
         // Read overproduction percentage + backflush method from ManufacturingSettings
         var settingsRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<ManufacturingSettings, Guid>>();
@@ -2405,7 +2405,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
         // ever produced through it.
         var entry = new Inventory.Entities.StockEntry(
             GuidGenerator.Create(), wo.CompanyId, StockEntryType.Manufacture,
-            DateTime.UtcNow.Date, CurrentTenant.Id)
+            MalaysiaTime.Today, CurrentTenant.Id)
         {
             WorkOrderId = wo.Id,
             EntryNumber = await _numberGenerator.GenerateAsync("SE", wo.CompanyId),
@@ -2772,7 +2772,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
                 {
                     await _valuationService.CreateLedgerEntryAsync(
                         wo.CompanyId, item.ItemId, warehouseId.Value,
-                        DateTime.UtcNow, issueQty, 0, // Positive = stock back in
+                        MalaysiaTime.Now, issueQty, 0, // Positive = stock back in
                         voucherType: "WorkOrder", voucherId: wo.Id,
                         tenantId: wo.TenantId);
 
@@ -2786,7 +2786,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
             {
                 await _valuationService.CreateLedgerEntryAsync(
                     wo.CompanyId, wo.ItemId, wo.FgWarehouseId.Value,
-                    DateTime.UtcNow, -wo.ProducedQuantity, 0, // Negative = stock out
+                    MalaysiaTime.Now, -wo.ProducedQuantity, 0, // Negative = stock out
                     voucherType: "WorkOrder", voucherId: wo.Id,
                     tenantId: wo.TenantId);
 
@@ -2925,7 +2925,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
         var entry = new Inventory.Entities.StockEntry(
             GuidGenerator.Create(), wo.CompanyId,
             StockEntryType.MaterialConsumptionForManufacture,
-            DateTime.UtcNow.Date, CurrentTenant.Id);
+            MalaysiaTime.Today, CurrentTenant.Id);
 
         entry.WorkOrderId = wo.Id;
         entry.EntryNumber = await numberGenerator.GenerateAsync("SE", wo.CompanyId);
@@ -3050,10 +3050,10 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
         var number = await _numberGenerator.GenerateAsync("MR", wo.CompanyId);
         var mr = new MaterialRequest(
             GuidGenerator.Create(), wo.CompanyId, number,
-            MaterialRequestType.MaterialTransfer, DateTime.UtcNow.Date, CurrentTenant.Id)
+            MaterialRequestType.MaterialTransfer, MalaysiaTime.Today, CurrentTenant.Id)
         {
             WorkOrderId = wo.Id,
-            RequiredByDate = DateTime.UtcNow.Date,
+            RequiredByDate = MalaysiaTime.Today,
             SourceWarehouseId = sourceWarehouseIds.Count == 1 ? sourceWarehouseIds[0] : null,
             TargetWarehouseId = wo.WipWarehouseId,
         };
@@ -3180,7 +3180,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
         var entry = new Inventory.Entities.StockEntry(
             GuidGenerator.Create(), wo.CompanyId,
             StockEntryType.MaterialTransferForManufacture,
-            DateTime.UtcNow.Date, CurrentTenant.Id)
+            MalaysiaTime.Today, CurrentTenant.Id)
         {
             WorkOrderId = wo.Id,
             EntryNumber = await _numberGenerator.GenerateAsync("SE", wo.CompanyId),
@@ -3296,7 +3296,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
         var entry = new Inventory.Entities.StockEntry(
             GuidGenerator.Create(), wo.CompanyId,
             StockEntryType.MaterialTransferForManufacture,
-            DateTime.UtcNow.Date, CurrentTenant.Id)
+            MalaysiaTime.Today, CurrentTenant.Id)
         {
             WorkOrderId = wo.Id,
             EntryNumber = await _numberGenerator.GenerateAsync("SE", wo.CompanyId),
@@ -3438,7 +3438,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
         var entry = new Inventory.Entities.StockEntry(
             GuidGenerator.Create(), wo.CompanyId,
             StockEntryType.Manufacture,
-            DateTime.UtcNow.Date, CurrentTenant.Id)
+            MalaysiaTime.Today, CurrentTenant.Id)
         {
             WorkOrderId = wo.Id,
             EntryNumber = await _numberGenerator.GenerateAsync("SE", wo.CompanyId),
@@ -3742,7 +3742,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
             GuidGenerator.Create(),
             wo.CompanyId,
             StockEntryType.Repack,
-            DateTime.UtcNow.Date,
+            MalaysiaTime.Today,
             CurrentTenant.Id)
         {
             WorkOrderId = wo.Id,
@@ -3952,7 +3952,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
         var entryNumber = await numberGen.GenerateAsync("SE", wo.CompanyId);
 
         var entry = new Inventory.Entities.StockEntry(
-            GuidGenerator.Create(), wo.CompanyId, Inventory.StockEntryType.Disassemble, DateTime.UtcNow, wo.TenantId);
+            GuidGenerator.Create(), wo.CompanyId, Inventory.StockEntryType.Disassemble, MalaysiaTime.Now, wo.TenantId);
         entry.EntryNumber = entryNumber;
         entry.WorkOrderId = wo.Id;
         entry.SourceStockEntryId = input.SourceStockEntryId;
@@ -4217,7 +4217,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
             .Select(i => new { i.Id, i.ItemName }).ToList()
             .ToDictionary(x => x.Id, x => x.ItemName);
 
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         var items = orders.Select(wo =>
         {
             var isOverdue = wo.PlannedEndDate.HasValue && wo.PlannedEndDate.Value.Date < today && wo.Status < WorkOrderStatus.Completed;

@@ -35,7 +35,7 @@ public class ContractStatusUpdateJob : AsyncBackgroundJob<ContractStatusUpdateJo
 
     public override async Task ExecuteAsync(ContractStatusUpdateJobArgs args)
     {
-        var asOfDate = (args.AsOfDate ?? DateTime.UtcNow).Date;
+        var asOfDate = (args.AsOfDate ?? MalaysiaTime.Now).Date;
 
         var query = await _repository.GetQueryableAsync();
         var expiredContracts = query

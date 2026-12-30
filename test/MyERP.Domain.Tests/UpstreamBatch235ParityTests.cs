@@ -131,7 +131,7 @@ public class UpstreamBatch235ParityTests
     [Fact]
     public void LeaveAllocation_And_LoyaltyPointEntry_DateOnlyExpiryChecks()
     {
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         var allocToday = new LeaveAllocation(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), today.AddMonths(-6), today.AddMonths(6), 14m)
         {
             CarryForwardDays = 5m,

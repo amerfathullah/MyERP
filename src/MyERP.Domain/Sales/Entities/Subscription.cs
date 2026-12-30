@@ -162,7 +162,7 @@ public class Subscription : FullAuditedAggregateRoot<Guid>, IMultiTenant
         if (Status == SubscriptionStatus.Cancelled)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
         Status = SubscriptionStatus.Cancelled;
-        CancellationDate = cancellationDate ?? DateTime.UtcNow;
+        CancellationDate = cancellationDate ?? MalaysiaTime.Now;
     }
 
     /// <summary>
@@ -177,7 +177,7 @@ public class Subscription : FullAuditedAggregateRoot<Guid>, IMultiTenant
         Status = SubscriptionStatus.Active;
         CancellationDate = null;
         CancelAtPeriodEnd = false;
-        StartDate = (restartDate ?? DateTime.UtcNow).Date;
+        StartDate = (restartDate ?? MalaysiaTime.Now).Date;
         if (EndDate.HasValue && EndDate.Value.Date < StartDate.Date)
         {
             EndDate = null;
@@ -221,7 +221,7 @@ public class Subscription : FullAuditedAggregateRoot<Guid>, IMultiTenant
         Status = newStatus;
         if (newStatus == SubscriptionStatus.Cancelled && !CancellationDate.HasValue)
         {
-            CancellationDate = DateTime.UtcNow;
+            CancellationDate = MalaysiaTime.Now;
         }
     }
 

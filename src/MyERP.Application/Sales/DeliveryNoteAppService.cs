@@ -1654,7 +1654,7 @@ public class DeliveryNoteAppService : ApplicationService, IDeliveryNoteAppServic
 
         var amended = new DeliveryNote(
             GuidGenerator.Create(), original.CompanyId, original.CustomerId,
-            original.WarehouseId, newNumber, DateTime.UtcNow.Date, original.TenantId ?? CurrentTenant.Id);
+            original.WarehouseId, newNumber, MalaysiaTime.Today, original.TenantId ?? CurrentTenant.Id);
 
         amended.AmendedFromId = original.Id;
         amended.AmendmentIndex = original.AmendmentIndex + 1;

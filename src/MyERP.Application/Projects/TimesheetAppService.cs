@@ -577,7 +577,7 @@ public class TimesheetAppService : ApplicationService, ITimesheetAppService
         var logCurrencies = logs.Select(l => l.Timesheet.Currency).Distinct().ToList();
         var invoiceCurrency = FirstFilled(
             input.CurrencyCode, logCurrencies.Count == 1 ? logCurrencies[0] : null, customer?.DefaultCurrency, companyCurrency);
-        var invoiceDate = DateTime.UtcNow.Date;
+        var invoiceDate = MalaysiaTime.Today;
 
         // Rates in invoice currency; a missing exchange rate stops the invoice instead of billing at 1
         var exchangeService = LazyServiceProvider.LazyGetRequiredService<Accounting.DomainServices.CurrencyExchangeService>();

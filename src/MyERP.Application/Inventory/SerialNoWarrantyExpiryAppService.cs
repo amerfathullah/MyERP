@@ -43,7 +43,7 @@ public class SerialNoWarrantyExpiryAppService : ApplicationService, ISerialNoWar
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
         }
 
-        var asOfDate = DateTime.UtcNow;
+        var asOfDate = MalaysiaTime.Now;
 
         var snQuery = await _serialNoRepository.GetQueryableAsync();
         if (input.CompanyId.HasValue && input.CompanyId.Value != Guid.Empty)

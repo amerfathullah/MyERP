@@ -58,11 +58,11 @@ public class TransactionValidationService : DomainService
     /// </summary>
     public void ValidatePostingDate(DateTime postingDate)
     {
-        if (postingDate.Date > DateTime.UtcNow.Date.AddDays(1))
+        if (postingDate.Date > MalaysiaTime.Today.AddDays(1))
         {
             throw new BusinessException(MyERPDomainErrorCodes.FuturePostingDate)
                 .WithData("postingDate", postingDate.ToString("yyyy-MM-dd"))
-                .WithData("today", DateTime.UtcNow.Date.ToString("yyyy-MM-dd"));
+                .WithData("today", MalaysiaTime.Today.ToString("yyyy-MM-dd"));
         }
     }
 

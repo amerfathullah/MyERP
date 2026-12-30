@@ -306,7 +306,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                 .WithData("field", nameof(input.ExchangeRate));
 
         if (input.PostingDate == default)
-            input.PostingDate = DateTime.UtcNow.Date;
+            input.PostingDate = MalaysiaTime.Today;
 
         var paymentAccountIds = new List<Guid> { input.PaidFromAccountId, input.PaidToAccountId };
         if (input.Taxes != null)
@@ -1438,7 +1438,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
     public async Task<PartyOutstandingDto> GetPartyOutstandingAsync(
         string partyType, Guid partyId, Guid companyId)
     {
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         var invoices = new List<OutstandingInvoiceForPaymentDto>();
         var orders = new List<OutstandingOrderForPaymentDto>();
 
@@ -2000,7 +2000,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
             GuidGenerator.Create(),
             original.CompanyId,
             original.PaymentType,
-            DateTime.UtcNow.Date,
+            MalaysiaTime.Today,
             original.PaidAmount,
             original.PaidFromAccountId,
             original.PaidToAccountId,
@@ -2117,7 +2117,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                 {
                     CompanyId = so.CompanyId,
                     PaymentType = PaymentType.Receive,
-                    PostingDate = DateTime.UtcNow.Date,
+                    PostingDate = MalaysiaTime.Today,
                     PaidAmount = outstanding > 0 ? outstanding : 0.01m,
                     ReceivedAmount = outstanding > 0 ? outstanding : 0.01m,
                     PaidFromAccountId = partyAccountId,
@@ -2171,7 +2171,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                 {
                     CompanyId = po.CompanyId,
                     PaymentType = PaymentType.Pay,
-                    PostingDate = DateTime.UtcNow.Date,
+                    PostingDate = MalaysiaTime.Today,
                     PaidAmount = outstanding > 0 ? outstanding : 0.01m,
                     ReceivedAmount = outstanding > 0 ? outstanding : 0.01m,
                     PaidFromAccountId = bankAccountId,
@@ -2233,7 +2233,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                 {
                     CompanyId = si.CompanyId,
                     PaymentType = PaymentType.Receive,
-                    PostingDate = DateTime.UtcNow.Date,
+                    PostingDate = MalaysiaTime.Today,
                     PaidAmount = outstanding > 0 ? outstanding : 0.01m,
                     ReceivedAmount = outstanding > 0 ? outstanding : 0.01m,
                     PaidFromAccountId = partyAccountId,
@@ -2284,7 +2284,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                 {
                     CompanyId = pi.CompanyId,
                     PaymentType = PaymentType.Pay,
-                    PostingDate = DateTime.UtcNow.Date,
+                    PostingDate = MalaysiaTime.Today,
                     PaidAmount = outstanding > 0 ? outstanding : 0.01m,
                     ReceivedAmount = outstanding > 0 ? outstanding : 0.01m,
                     PaidFromAccountId = bankAccountId,
@@ -2364,7 +2364,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                     else
                     {
                         var exchangeService = LazyServiceProvider.LazyGetRequiredService<CurrencyExchangeService>();
-                        var fetchedRate = await exchangeService.GetExchangeRateAsync(partyAccountCurrency, companyCurrency, DateTime.UtcNow.Date);
+                        var fetchedRate = await exchangeService.GetExchangeRateAsync(partyAccountCurrency, companyCurrency, MalaysiaTime.Today);
                         if (fetchedRate > 0) partyExchangeRate = fetchedRate;
                     }
                 }
@@ -2447,7 +2447,7 @@ public class PaymentEntryAppService : ApplicationService, IPaymentEntryAppServic
                 {
                     CompanyId = d.CompanyId,
                     PaymentType = PaymentType.Receive,
-                    PostingDate = DateTime.UtcNow.Date,
+                    PostingDate = MalaysiaTime.Today,
                     PaidAmount = grandTotal > 0 ? grandTotal : 0.01m,
                     ReceivedAmount = grandTotal > 0 ? grandTotal : 0.01m,
                     PaidFromAccountId = partyAccountId,

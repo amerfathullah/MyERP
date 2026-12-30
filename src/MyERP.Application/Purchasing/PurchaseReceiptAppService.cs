@@ -245,7 +245,7 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
             warehouseIds: allWarehouseIds.Count > 0 ? allWarehouseIds : null);
 
         // Per gotcha #538: PR blocks future posting date
-        var maxAllowedDate = DateTime.Today > DateTime.UtcNow.Date ? DateTime.Today : DateTime.UtcNow.Date;
+        var maxAllowedDate = MalaysiaTime.Today;
         if (input.PostingDate.Date > maxAllowedDate)
         {
             throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
@@ -430,7 +430,7 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
                 .WithData("detail", "Only Draft purchase receipts can be edited");
 
         // Per gotcha #538: PR blocks future posting date
-        var maxAllowedDate = DateTime.Today > DateTime.UtcNow.Date ? DateTime.Today : DateTime.UtcNow.Date;
+        var maxAllowedDate = MalaysiaTime.Today;
         if (input.PostingDate.Date > maxAllowedDate)
         {
             throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
@@ -1552,7 +1552,7 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
 
         var amended = new PurchaseReceipt(
             GuidGenerator.Create(), original.CompanyId, original.SupplierId,
-            original.WarehouseId, newNumber, DateTime.UtcNow.Date, original.TenantId ?? CurrentTenant.Id);
+            original.WarehouseId, newNumber, MalaysiaTime.Today, original.TenantId ?? CurrentTenant.Id);
 
         amended.AmendedFromId = original.Id;
         amended.AmendmentIndex = original.AmendmentIndex + 1;
@@ -1700,7 +1700,7 @@ public class PurchaseReceiptAppService : ApplicationService, IPurchaseReceiptApp
                     {
                         poItem.ReceivedQty = Math.Round(poItem.ReceivedQty + prQtyInPoUom, 4);
                         // Track receipt dates for delivery performance analysis
-                        var receiptDate = DateTime.UtcNow.Date;
+                        var receiptDate = MalaysiaTime.Today;
                         poItem.FirstReceiptDate ??= receiptDate;
                         poItem.LastReceiptDate = receiptDate;
                     }

@@ -97,5 +97,5 @@ public class DeferredRevenueJobArgs
 {
     public Guid CompanyId { get; set; }
     public Guid? TenantId { get; set; }
-    public DateTime AsOfDate { get; set; } = DateTime.UtcNow.Date;
+    public DateTime AsOfDate { get; set; } = MalaysiaTime.Today;
 }

@@ -96,7 +96,7 @@ public class WorkOrderSummaryAppService : ApplicationService, IWorkOrderSummaryA
 
         // Calculate age and filter by min age
         var filteredWorkOrders = new List<(WorkOrder WorkOrder, int Age)>();
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
 
         foreach (var wo in workOrders)
         {

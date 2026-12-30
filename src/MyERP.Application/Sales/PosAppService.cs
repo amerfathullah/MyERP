@@ -45,8 +45,8 @@ public class PosAppService : ApplicationService, IPosAppService
     public async Task<PosInvoiceDto> CompleteSaleAsync(CreatePosInvoiceDto input)
     {
         // Per ERPNext PR #63506 / commit fa940f8e71: allow backdated POS sessions
-        var postingDate = input.PostingDate ?? DateTime.UtcNow.Date;
-        var postingTime = input.PostingTime ?? (input.PostingDate ?? DateTime.UtcNow);
+        var postingDate = input.PostingDate ?? MalaysiaTime.Today;
+        var postingTime = input.PostingTime ?? (input.PostingDate ?? MalaysiaTime.Now);
         var invoiceDateTime = postingDate.Date.Add(postingTime.TimeOfDay);
 
         // Validate posting period is not frozen/closed
@@ -120,15 +120,15 @@ public class PosAppService : ApplicationService, IPosAppService
                         .WithData("openingStart", openingStart.ToString("yyyy-MM-dd HH:mm:ss"));
                 }
 
-                if (invoiceDateTime.Date < DateTime.UtcNow.Date)
+                if (invoiceDateTime.Date < MalaysiaTime.Today)
                 {
                     // Backdated session permitted without throwing PosOutdatedOpeningSession
                 }
-                else if (openingEntry.OpeningDate.Date != DateTime.UtcNow.Date)
+                else if (openingEntry.OpeningDate.Date != MalaysiaTime.Today)
                 {
                     throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.PosOutdatedOpeningSession)
                         .WithData("openingDate", openingEntry.OpeningDate.ToString("yyyy-MM-dd"))
-                        .WithData("currentDate", DateTime.UtcNow.ToString("yyyy-MM-dd"));
+                        .WithData("currentDate", MalaysiaTime.Now.ToString("yyyy-MM-dd"));
                 }
             }
             else
@@ -142,11 +142,11 @@ public class PosAppService : ApplicationService, IPosAppService
                     }
                 }
 
-                if (openingEntry.OpeningDate.Date != DateTime.UtcNow.Date)
+                if (openingEntry.OpeningDate.Date != MalaysiaTime.Today)
                 {
                     throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.PosOutdatedOpeningSession)
                         .WithData("openingDate", openingEntry.OpeningDate.ToString("yyyy-MM-dd"))
-                        .WithData("currentDate", DateTime.UtcNow.ToString("yyyy-MM-dd"));
+                        .WithData("currentDate", MalaysiaTime.Now.ToString("yyyy-MM-dd"));
                 }
             }
         }

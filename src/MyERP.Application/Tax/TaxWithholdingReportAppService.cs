@@ -301,7 +301,7 @@ public class TaxWithholdingReportAppService : ApplicationService, ITaxWithholdin
 
     private static (DateTime From, DateTime To) NormalizeAndValidateDateRange(DateTime? fromDate, DateTime? toDate)
     {
-        var to = (toDate ?? DateTime.UtcNow).Date;
+        var to = (toDate ?? MalaysiaTime.Now).Date;
         var from = (fromDate ?? new DateTime(to.Year, 1, 1)).Date;
         if (from > to)
         {

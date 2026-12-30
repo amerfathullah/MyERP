@@ -101,7 +101,7 @@ public class UpstreamBatch64ParityTests
         var customerId = Guid.NewGuid();
         var supplierId = Guid.NewGuid();
         var itemId = Guid.NewGuid();
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
 
         // Overdue USD Sales Invoice issued this month: 100 USD * 4.5 = 450 MYR; 20 paid -> 80 USD * 4.5 = 360 MYR outstanding
         var usdSi = new SalesInvoice(Guid.NewGuid(), companyId, customerId, "SI-SUM-USD", today)

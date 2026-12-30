@@ -62,7 +62,7 @@ public class DropShipService : DomainService
         // Group by supplier (one PO per supplier)
         var grouped = dropShipItems.GroupBy(i => i.SupplierId!.Value);
 
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         var poExpectedDate = ResolveFutureOrTodayDate(salesOrder.DeliveryDate, today);
 
         foreach (var supplierGroup in grouped)

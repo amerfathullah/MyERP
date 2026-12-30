@@ -49,8 +49,8 @@ public class ItemSalesAppService : ApplicationService, IItemSalesAppService
     /// </summary>
     public async Task<ItemSalesReportDto> GetReportAsync(RegisterFilterDto input)
     {
-        var from = input.FromDate ?? DateTime.UtcNow.AddMonths(-3).Date;
-        var to = input.ToDate ?? DateTime.UtcNow.Date;
+        var from = input.FromDate ?? MalaysiaTime.Now.AddMonths(-3).Date;
+        var to = input.ToDate ?? MalaysiaTime.Today;
         var toExclusive = to.Date.AddDays(1);
 
         var query = await _invoiceRepository.GetQueryableAsync();

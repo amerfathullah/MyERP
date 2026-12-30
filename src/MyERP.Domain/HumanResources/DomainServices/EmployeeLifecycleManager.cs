@@ -126,7 +126,7 @@ public class EmployeeLifecycleManager : DomainService
         DateTime? asOn = null,
         Func<Guid, bool, DateTime, Task<Guid?>>? holidayListOverride = null)
     {
-        var targetDate = (asOn ?? DateTime.UtcNow.Date).Date;
+        var targetDate = (asOn ?? MalaysiaTime.Today).Date;
         var holidayListRepo = LazyServiceProvider?.LazyGetService<IRepository<HolidayList, Guid>>();
 
         if (holidayListOverride != null)
@@ -217,7 +217,7 @@ public class EmployeeLifecycleManager : DomainService
         bool onlyNonWeekly = false,
         Func<Guid, bool, DateTime, Task<Guid?>>? holidayListOverride = null)
     {
-        var checkDate = (date ?? DateTime.UtcNow.Date).Date;
+        var checkDate = (date ?? MalaysiaTime.Today).Date;
         var holidayList = await GetHolidayListForEmployeeAsync(
             employeeId,
             raiseException,

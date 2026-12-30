@@ -46,7 +46,7 @@ public class StatementAutoEmailJob : AsyncBackgroundJob<StatementAutoEmailJobArg
 
     public override async Task ExecuteAsync(StatementAutoEmailJobArgs args)
     {
-        var asOfDate = (args.AsOfDate ?? DateTime.UtcNow).Date;
+        var asOfDate = (args.AsOfDate ?? MalaysiaTime.Now).Date;
         var company = await _companyRepository.FindAsync(args.CompanyId);
         if (company is not { IsActive: true }) return;
 

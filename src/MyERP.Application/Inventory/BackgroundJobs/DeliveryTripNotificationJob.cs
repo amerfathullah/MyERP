@@ -33,7 +33,7 @@ public class DeliveryTripNotificationJob : AsyncBackgroundJob<DeliveryTripNotifi
 
     public override async Task ExecuteAsync(DeliveryTripNotificationJobArgs args)
     {
-        var asOf = args.AsOfDate ?? DateTime.UtcNow;
+        var asOf = args.AsOfDate ?? MalaysiaTime.Now;
         _logger.LogInformation("DeliveryTripNotificationJob: Checking delivery trips for company {CompanyId} as of {Date}",
             args.CompanyId, asOf);
 

@@ -48,13 +48,13 @@ public class LostQuotationsAppServiceTests
     public async Task GetReportAsync_ShouldGroupAndSplitByLostReason_WhenQuotationsAreLost()
     {
         // Quotation 1: 1000 NetTotal, 1 reason ("Price too high")
-        var q1 = new Quotation(Guid.NewGuid(), _companyId, _customerId, "QT-001", DateTime.UtcNow.Date);
+        var q1 = new Quotation(Guid.NewGuid(), _companyId, _customerId, "QT-001", MalaysiaTime.Today);
         q1.AddItem(Guid.NewGuid(), "Item 1", 10, 100, 0);
         q1.Submit();
         q1.MarkLost("Too expensive");
 
         // Quotation 2: 2000 NetTotal, 2 reasons ("Price too high" and "Delivery too slow")
-        var q2 = new Quotation(Guid.NewGuid(), _companyId, _customerId, "QT-002", DateTime.UtcNow.Date);
+        var q2 = new Quotation(Guid.NewGuid(), _companyId, _customerId, "QT-002", MalaysiaTime.Today);
         q2.AddItem(Guid.NewGuid(), "Item 2", 20, 100, 0);
         q2.Submit();
         q2.MarkLost("Price and delivery");
@@ -116,13 +116,13 @@ public class LostQuotationsAppServiceTests
     public async Task GetReportAsync_ShouldGroupCompetitors_AndFallbackToNotSpecified_WhenNoCompetitorAssigned()
     {
         // Quotation 1: 1500 with Competitor Acme
-        var q1 = new Quotation(Guid.NewGuid(), _companyId, _customerId, "QT-001", DateTime.UtcNow.Date);
+        var q1 = new Quotation(Guid.NewGuid(), _companyId, _customerId, "QT-001", MalaysiaTime.Today);
         q1.AddItem(Guid.NewGuid(), "Item 1", 15, 100, 0);
         q1.Submit();
         q1.MarkLost();
 
         // Quotation 2: 500 with no competitor
-        var q2 = new Quotation(Guid.NewGuid(), _companyId, _customerId, "QT-002", DateTime.UtcNow.Date);
+        var q2 = new Quotation(Guid.NewGuid(), _companyId, _customerId, "QT-002", MalaysiaTime.Today);
         q2.AddItem(Guid.NewGuid(), "Item 2", 5, 100, 0);
         q2.Submit();
         q2.MarkLost();
@@ -171,16 +171,16 @@ public class LostQuotationsAppServiceTests
     public async Task GetReportAsync_ShouldExcludeNonRejectedOrInactiveQuotations()
     {
         // Submitted (active, not rejected)
-        var q1 = new Quotation(Guid.NewGuid(), _companyId, _customerId, "QT-001", DateTime.UtcNow.Date);
+        var q1 = new Quotation(Guid.NewGuid(), _companyId, _customerId, "QT-001", MalaysiaTime.Today);
         q1.AddItem(Guid.NewGuid(), "Item 1", 10, 100, 0);
         q1.Submit();
 
         // Draft
-        var q2 = new Quotation(Guid.NewGuid(), _companyId, _customerId, "QT-002", DateTime.UtcNow.Date);
+        var q2 = new Quotation(Guid.NewGuid(), _companyId, _customerId, "QT-002", MalaysiaTime.Today);
         q2.AddItem(Guid.NewGuid(), "Item 2", 10, 100, 0);
 
         // Rejected but Inactive
-        var q3 = new Quotation(Guid.NewGuid(), _companyId, _customerId, "QT-003", DateTime.UtcNow.Date);
+        var q3 = new Quotation(Guid.NewGuid(), _companyId, _customerId, "QT-003", MalaysiaTime.Today);
         q3.AddItem(Guid.NewGuid(), "Item 3", 10, 100, 0);
         q3.Submit();
         q3.MarkLost();

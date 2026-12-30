@@ -34,7 +34,7 @@ public class EmailCampaign : FullAuditedAggregateRoot<Guid>, IMultiTenant
         DateTime startDate, int maxSendAfterDays, Guid? tenantId = null)
         : base(id)
     {
-        if (startDate.Date < DateTime.UtcNow.Date)
+        if (startDate.Date < MalaysiaTime.Today)
             throw new BusinessException(MyERPDomainErrorCodes.EmailCampaignStartDateInPast)
                 .WithData("startDate", startDate.ToString("yyyy-MM-dd"));
 
@@ -44,7 +44,7 @@ public class EmailCampaign : FullAuditedAggregateRoot<Guid>, IMultiTenant
         StartDate = startDate;
         EndDate = startDate.AddDays(maxSendAfterDays);
         TenantId = tenantId;
-        UpdateStatus(DateTime.UtcNow.Date);
+        UpdateStatus(MalaysiaTime.Today);
     }
 
     /// <summary>Recomputes EndDate when parent Campaign schedules change (ERPNext refresh_end_date).</summary>
@@ -54,7 +54,7 @@ public class EmailCampaign : FullAuditedAggregateRoot<Guid>, IMultiTenant
             return;
 
         EndDate = StartDate.AddDays(Math.Max(0, maxSendAfterDays));
-        UpdateStatus(asOfDate ?? DateTime.UtcNow.Date);
+        UpdateStatus(asOfDate ?? MalaysiaTime.Today);
     }
 
     /// <summary>Updates StartDate and SenderId on an active EmailCampaign and recomputes EndDate/Status.</summary>
@@ -66,7 +66,7 @@ public class EmailCampaign : FullAuditedAggregateRoot<Guid>, IMultiTenant
                 .WithData("detail", "Completed or Unsubscribed Email Campaigns cannot be updated.");
         }
 
-        var today = (asOfDate ?? DateTime.UtcNow).Date;
+        var today = (asOfDate ?? MalaysiaTime.Now).Date;
         if (startDate.Date != StartDate.Date && startDate.Date < today)
         {
             throw new BusinessException(MyERPDomainErrorCodes.EmailCampaignStartDateInPast)

@@ -79,7 +79,7 @@ public class Batch : FullAuditedAggregateRoot<Guid>, IMultiTenant
     public bool IsExpired(DateTime? asOfDate = null)
     {
         if (!ExpiryDate.HasValue) return false;
-        return (asOfDate ?? DateTime.UtcNow).Date > ExpiryDate.Value.Date;
+        return (asOfDate ?? MalaysiaTime.Now).Date > ExpiryDate.Value.Date;
     }
 
     /// <summary>Set expiry from manufacturing date + shelf life.</summary>

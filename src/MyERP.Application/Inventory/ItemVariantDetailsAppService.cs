@@ -123,7 +123,7 @@ public class ItemVariantDetailsAppService : ApplicationService, IItemVariantDeta
             );
 
         // Price lists and rates
-        var now = DateTime.UtcNow.Date;
+        var now = MalaysiaTime.Today;
         var priceListQuery = await _priceListRepository.GetQueryableAsync();
         var activePriceLists = priceListQuery.Where(p => p.IsActive).ToList();
         var sellingPlIds = activePriceLists.Where(p => p.IsSelling).Select(p => p.Id).ToHashSet();

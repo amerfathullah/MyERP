@@ -32,7 +32,7 @@ public class TaskOverdueJob : AsyncBackgroundJob<TaskOverdueJobArgs>, ITransient
 
     public override async Task ExecuteAsync(TaskOverdueJobArgs args)
     {
-        var asOfDate = (args.AsOfDate ?? DateTime.UtcNow).Date;
+        var asOfDate = (args.AsOfDate ?? MalaysiaTime.Now).Date;
         _logger.LogInformation("TaskOverdueJob: Checking overdue tasks for company {CompanyId} as of {Date}",
             args.CompanyId, asOfDate);
 

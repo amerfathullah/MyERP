@@ -31,7 +31,7 @@ public class PromotionalExpiryJob : AsyncBackgroundJob<PromotionalExpiryJobArgs>
 
     public override async Task ExecuteAsync(PromotionalExpiryJobArgs args)
     {
-        var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
+        var asOfDate = args.AsOfDate ?? MalaysiaTime.Today;
         _logger.LogInformation("PromotionalExpiryJob: Checking expired promotional items for company {CompanyId} as of {Date}",
             args.CompanyId, asOfDate);
 

@@ -33,13 +33,13 @@ public class SupplierPaymentSummaryAppService : ApplicationService, ISupplierPay
     /// </summary>
     public async Task<SupplierPaymentSummaryReportDto> GetReportAsync(RegisterFilterDto input)
     {
-        var from = input.FromDate ?? DateTime.UtcNow.AddMonths(-3).Date;
-        var to = input.ToDate ?? DateTime.UtcNow.Date;
+        var from = input.FromDate ?? MalaysiaTime.Now.AddMonths(-3).Date;
+        var to = input.ToDate ?? MalaysiaTime.Today;
         if (from.Date > to.Date)
         {
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
         }
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         var toExclusive = to.Date.AddDays(1);
 
         var query = await _invoiceRepository.GetQueryableAsync();

@@ -49,7 +49,7 @@ public class PartyDashboardAppService : MyERPAppService, IPartyDashboardAppServi
             .Where(x => x.CustomerId == customerId && !x.IsEInvoiceOnly && (x.Status == DocumentStatus.Submitted || x.Status == DocumentStatus.Posted))
             .ToList();
 
-        var thisYear = DateTime.Today.Year;
+        var thisYear = MalaysiaTime.Today.Year;
         var ytdBilling = invoices
             .Where(x => x.IssueDate.Year == thisYear)
             .Sum(x => x.BaseGrandTotal > 0 ? x.BaseGrandTotal : x.GrandTotal * (x.ExchangeRate > 0 ? x.ExchangeRate : 1m));
@@ -97,7 +97,7 @@ public class PartyDashboardAppService : MyERPAppService, IPartyDashboardAppServi
 
         var customer = await _customerRepository.FindAsync(customerId);
         var loyaltyPoints = customer?.LoyaltyProgramId.HasValue == true
-            ? await _loyaltyPointService.GetAvailablePointsAsync(customerId, customer.LoyaltyProgramId!.Value, DateTime.Today)
+            ? await _loyaltyPointService.GetAvailablePointsAsync(customerId, customer.LoyaltyProgramId!.Value, MalaysiaTime.Today)
             : 0;
 
         return new PartyDashboardDto
@@ -117,7 +117,7 @@ public class PartyDashboardAppService : MyERPAppService, IPartyDashboardAppServi
             .Where(x => x.SupplierId == supplierId && (x.Status == DocumentStatus.Submitted || x.Status == DocumentStatus.Posted))
             .ToList();
 
-        var thisYear = DateTime.Today.Year;
+        var thisYear = MalaysiaTime.Today.Year;
         var ytdBilling = invoices
             .Where(x => x.IssueDate.Year == thisYear)
             .Sum(x => x.BaseGrandTotal > 0 ? x.BaseGrandTotal : x.GrandTotal * (x.ExchangeRate > 0 ? x.ExchangeRate : 1m));

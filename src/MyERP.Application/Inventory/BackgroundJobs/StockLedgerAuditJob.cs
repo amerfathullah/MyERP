@@ -55,7 +55,7 @@ public class StockLedgerAuditJob : AsyncBackgroundJob<StockLedgerAuditJobArgs>, 
 
     public override async Task ExecuteAsync(StockLedgerAuditJobArgs args)
     {
-        var asOfDate = (args.AsOfDate ?? DateTime.UtcNow).Date;
+        var asOfDate = (args.AsOfDate ?? MalaysiaTime.Now).Date;
 
         var fyQuery = await _fiscalYearRepository.GetQueryableAsync();
         var currentFy = fyQuery

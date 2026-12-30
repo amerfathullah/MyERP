@@ -229,7 +229,7 @@ public class LostQuotationsAppService : ApplicationService, ILostQuotationsAppSe
             return (fromDate.Value.Date, toDate.Value.Date.AddDays(1).AddTicks(-1));
         }
 
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         timespan = timespan?.Trim();
 
         return timespan?.ToLowerInvariant() switch

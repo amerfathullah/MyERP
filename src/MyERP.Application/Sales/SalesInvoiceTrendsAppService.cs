@@ -170,7 +170,7 @@ public class SalesInvoiceTrendsAppService : ApplicationService, ISalesInvoiceTre
             return (input.FromDate.Value.Date, input.ToDate.Value.Date.AddDays(1).AddTicks(-1));
         }
 
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         var tomorrow = today.AddDays(1);
         var fyQuery = await _fiscalYearRepo.GetQueryableAsync();
         var currentFy = fyQuery

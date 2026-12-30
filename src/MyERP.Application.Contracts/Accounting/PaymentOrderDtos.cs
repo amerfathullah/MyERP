@@ -46,7 +46,7 @@ public class CreatePaymentOrderDto
 {
     [Required] public Guid CompanyId { get; set; }
     public PaymentOrderType PaymentOrderType { get; set; }
-    public DateTime PostingDate { get; set; } = DateTime.UtcNow;
+    public DateTime PostingDate { get; set; } = MalaysiaTime.Now;
     public Guid? PartyId { get; set; }
     [Required] public Guid CompanyBankAccountId { get; set; }
     public List<CreatePaymentOrderReferenceDto> References { get; set; } = new();

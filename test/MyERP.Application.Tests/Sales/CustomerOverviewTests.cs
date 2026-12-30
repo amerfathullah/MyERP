@@ -53,7 +53,7 @@ public abstract class CustomerOverviewTests<TStartupModule> : MyERPApplicationTe
             customer.CreditLimit = 5000m;
             await customerRepo.UpdateAsync(customer, autoSave: true);
 
-            var today = DateTime.UtcNow.Date;
+            var today = MalaysiaTime.Today;
 
             // Sales Invoice 1: 1000 grand total, 200 paid, overdue by 5 days
             var si1 = new SalesInvoice(Guid.NewGuid(), company.Id, customer.Id, "INV-OV-001", today.AddDays(-15));
@@ -126,7 +126,7 @@ public abstract class CustomerOverviewTests<TStartupModule> : MyERPApplicationTe
             var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "Txn Test Co 3"), autoSave: true);
             var customer = await customerRepo.InsertAsync(new Customer(Guid.NewGuid(), company.Id, "Txn Test Cust 3"), autoSave: true);
 
-            var today = DateTime.UtcNow.Date;
+            var today = MalaysiaTime.Today;
 
             var si = new SalesInvoice(Guid.NewGuid(), company.Id, customer.Id, "INV-TXN-001", today.AddDays(-1));
             si.AddItem(Guid.NewGuid(), "Item 1", 1, 500m, 0m);
@@ -193,7 +193,7 @@ public abstract class CustomerOverviewTests<TStartupModule> : MyERPApplicationTe
             var companyB = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "Co B Journal Entry"), autoSave: true);
             var customer = await customerRepo.InsertAsync(new Customer(Guid.NewGuid(), companyA.Id, "Cust With JE"), autoSave: true);
 
-            var je = new JournalEntry(Guid.NewGuid(), companyB.Id, Guid.NewGuid(), DateTime.UtcNow.Date);
+            var je = new JournalEntry(Guid.NewGuid(), companyB.Id, Guid.NewGuid(), MalaysiaTime.Today);
             je.AddLine(Guid.NewGuid(), 100m, true);
             je.AddLine(Guid.NewGuid(), 100m, false);
             je.Post();
@@ -226,7 +226,7 @@ public abstract class CustomerOverviewTests<TStartupModule> : MyERPApplicationTe
             var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "Overview FX Date Co") { CurrencyCode = "MYR" }, autoSave: true);
             var customer = await customerRepo.InsertAsync(new Customer(Guid.NewGuid(), company.Id, "Overview FX Date Cust"), autoSave: true);
 
-            var today = DateTime.UtcNow.Date;
+            var today = MalaysiaTime.Today;
 
             // Due today with non-midnight time must NOT be treated as overdue in either Position or Ageing
             var dueTodayInv = new SalesInvoice(Guid.NewGuid(), company.Id, customer.Id, "INV-FX-TODAY", today.AddDays(-10))

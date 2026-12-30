@@ -43,7 +43,7 @@ public class LeaveAllocation : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     /// <summary>Carry-forward days adjusted for expiry. Returns 0 if expired.</summary>
     public decimal EffectiveCarryForwardDays =>
-        (CarryForwardExpiryDate.HasValue && DateTime.UtcNow.Date > CarryForwardExpiryDate.Value.Date)
+        (CarryForwardExpiryDate.HasValue && MalaysiaTime.Today > CarryForwardExpiryDate.Value.Date)
             ? 0m
             : CarryForwardDays;
 

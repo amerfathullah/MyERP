@@ -203,7 +203,7 @@ public class SubscriptionAppService : ApplicationService, ISubscriptionAppServic
         var sub = await GetWithDetailsOrThrowAsync(id);
         var previousStatus = sub.Status;
         var wasActive = previousStatus == SubscriptionStatus.Active;
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
 
         GeneratedInvoiceDto? finalInvoice = null;
         if (wasActive && !sub.IsPrepaid && sub.Plans.Any()
@@ -278,7 +278,7 @@ public class SubscriptionAppService : ApplicationService, ISubscriptionAppServic
     public async Task<SubscriptionDto> SyncStatusAsync(Guid id, DateTime? asOfDate = null)
     {
         var sub = await GetWithDetailsOrThrowAsync(id);
-        var checkDate = (asOfDate ?? DateTime.UtcNow).Date;
+        var checkDate = (asOfDate ?? MalaysiaTime.Now).Date;
         var (hasOutstanding, isFullyRefunded, earliestOverdueDueDate) = await EvaluateInvoiceStatusAsync(sub);
 
         var newStatus = _billingEngine.DetermineStatus(
@@ -321,7 +321,7 @@ public class SubscriptionAppService : ApplicationService, ISubscriptionAppServic
         if (!sub.Plans.Any())
             throw new BusinessException(MyERPDomainErrorCodes.SubscriptionHasNoPlans);
 
-        var billedStart = sub.CurrentInvoiceStart ?? DateTime.UtcNow.Date;
+        var billedStart = sub.CurrentInvoiceStart ?? MalaysiaTime.Today;
         var billedEnd = sub.CurrentInvoiceEnd;
 
         // Delegate to engine for items (handles trial period + proration)
@@ -356,7 +356,7 @@ public class SubscriptionAppService : ApplicationService, ISubscriptionAppServic
             throw new BusinessException(MyERPDomainErrorCodes.SubscriptionHasNoPlans);
 
         var results = new List<GeneratedInvoiceDto>();
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         var maxCatchUp = 24; // Safety: max 24 periods to prevent runaway
 
         // Generate invoices while current period end is in the past
@@ -591,7 +591,7 @@ public class SubscriptionAppService : ApplicationService, ISubscriptionAppServic
             // Fall through to unique fallback when no Subscription naming series is seeded
         }
 
-        return $"SUB-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
+        return $"SUB-{MalaysiaTime.Now:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
     }
 
     private async Task LogActivityAsync(Subscription sub, string action, string fromStatus, string toStatus, string message)

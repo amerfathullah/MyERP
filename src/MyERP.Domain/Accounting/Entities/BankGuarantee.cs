@@ -31,7 +31,7 @@ public class BankGuarantee : FullAuditedAggregateRoot<Guid>, IMultiTenant
     public string? ProjectName { get; set; }
 
     public decimal Amount { get; set; }
-    public DateTime StartDate { get; set; } = DateTime.UtcNow.Date;
+    public DateTime StartDate { get; set; } = MalaysiaTime.Today;
     public int ValidityDays { get; set; }
     public DateTime? EndDate { get; set; }
 

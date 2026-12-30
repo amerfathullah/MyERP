@@ -103,7 +103,7 @@ public class WarrantyClaim : FullAuditedAggregateRoot<Guid>, IMultiTenant
                 .WithData("from", Status.ToString()).WithData("to", "Closed");
         Status = WarrantyClaimStatus.Closed;
         Resolution = resolution ?? Resolution;
-        ResolutionDate = DateTime.UtcNow;
+        ResolutionDate = MalaysiaTime.Now;
     }
 
     /// <summary>Cancel the warranty claim.</summary>
@@ -167,7 +167,7 @@ public class WarrantyClaim : FullAuditedAggregateRoot<Guid>, IMultiTenant
     /// <summary>Check if the claim is within warranty coverage.</summary>
     public bool IsUnderWarranty(DateTime? asOfDate = null)
     {
-        var checkDate = (asOfDate ?? DateTime.UtcNow).Date;
+        var checkDate = (asOfDate ?? MalaysiaTime.Now).Date;
         if (WarrantyExpiryDate.HasValue && WarrantyExpiryDate.Value.Date >= checkDate)
             return true;
         if (AmcExpiryDate.HasValue && AmcExpiryDate.Value.Date >= checkDate)

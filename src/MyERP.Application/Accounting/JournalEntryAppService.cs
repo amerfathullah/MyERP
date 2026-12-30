@@ -655,7 +655,7 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
         var number = await _numberGenerator.GenerateAsync("JournalEntry", source.CompanyId);
         var reversal = new JournalEntry(
             GuidGenerator.Create(), source.CompanyId, source.FiscalYearId,
-            DateTime.UtcNow, source.TenantId);
+            MalaysiaTime.Now, source.TenantId);
 
         reversal.EntryNumber = number;
         reversal.VoucherType = JournalEntryVoucherType.Reversal;
@@ -707,7 +707,7 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
             GuidGenerator.Create(),
             original.CompanyId,
             original.FiscalYearId,
-            DateTime.UtcNow.Date,
+            MalaysiaTime.Today,
             original.TenantId)
         {
             EntryNumber = newNumber,
@@ -774,7 +774,7 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
                     ?? Guid.Empty;
 
                 var outstanding = Math.Max(0, so.GrandTotal - so.AdvancePaid);
-                var today = DateTime.UtcNow.Date;
+                var today = MalaysiaTime.Today;
                 var tomorrow = today.AddDays(1);
                 var fyQuery = await _fiscalYearRepository.GetQueryableAsync();
                 var fy = fyQuery
@@ -788,7 +788,7 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
                 {
                     CompanyId = so.CompanyId,
                     FiscalYearId = fy?.Id ?? Guid.Empty,
-                    PostingDate = DateTime.UtcNow.Date,
+                    PostingDate = MalaysiaTime.Today,
                     VoucherType = JournalEntryVoucherType.BankEntry,
                     ReferenceType = "SalesOrder",
                     ReferenceId = so.Id,
@@ -837,7 +837,7 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
                     ?? Guid.Empty;
 
                 var outstanding = Math.Max(0, po.GrandTotal - po.AdvancePaid);
-                var today = DateTime.UtcNow.Date;
+                var today = MalaysiaTime.Today;
                 var tomorrow = today.AddDays(1);
                 var fyQuery = await _fiscalYearRepository.GetQueryableAsync();
                 var fy = fyQuery
@@ -851,7 +851,7 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
                 {
                     CompanyId = po.CompanyId,
                     FiscalYearId = fy?.Id ?? Guid.Empty,
-                    PostingDate = DateTime.UtcNow.Date,
+                    PostingDate = MalaysiaTime.Today,
                     VoucherType = JournalEntryVoucherType.BankEntry,
                     ReferenceType = "PurchaseOrder",
                     ReferenceId = po.Id,
@@ -896,7 +896,7 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
                     ?? Guid.Empty;
 
                 var outstanding = Math.Max(0, si.GrandTotal - si.AmountPaid - si.WriteOffAmount - si.TotalAdvance - si.LoyaltyRedemptionAmount);
-                var today = DateTime.UtcNow.Date;
+                var today = MalaysiaTime.Today;
                 var tomorrow = today.AddDays(1);
                 var fyQuery = await _fiscalYearRepository.GetQueryableAsync();
                 var fy = fyQuery
@@ -910,7 +910,7 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
                 {
                     CompanyId = si.CompanyId,
                     FiscalYearId = fy?.Id ?? Guid.Empty,
-                    PostingDate = DateTime.UtcNow.Date,
+                    PostingDate = MalaysiaTime.Today,
                     VoucherType = JournalEntryVoucherType.BankEntry,
                     ReferenceType = "SalesInvoice",
                     ReferenceId = si.Id,
@@ -955,7 +955,7 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
                     ?? Guid.Empty;
 
                 var outstanding = Math.Max(0, pi.GrandTotal - pi.AmountPaid - pi.WriteOffAmount - pi.TotalAdvance);
-                var today = DateTime.UtcNow.Date;
+                var today = MalaysiaTime.Today;
                 var tomorrow = today.AddDays(1);
                 var fyQuery = await _fiscalYearRepository.GetQueryableAsync();
                 var fy = fyQuery
@@ -969,7 +969,7 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
                 {
                     CompanyId = pi.CompanyId,
                     FiscalYearId = fy?.Id ?? Guid.Empty,
-                    PostingDate = DateTime.UtcNow.Date,
+                    PostingDate = MalaysiaTime.Today,
                     VoucherType = JournalEntryVoucherType.BankEntry,
                     ReferenceType = "PurchaseInvoice",
                     ReferenceId = pi.Id,
@@ -1040,7 +1040,7 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
             GuidGenerator.Create(),
             source.CompanyId,
             source.FiscalYearId,
-            DateTime.UtcNow.Date,
+            MalaysiaTime.Today,
             CurrentTenant.Id)
         {
             EntryNumber = entryNumber,

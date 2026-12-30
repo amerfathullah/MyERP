@@ -57,7 +57,7 @@ public class NegativeBatchReportAppService : ApplicationService, INegativeBatchR
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);
         }
 
-        var toDate = input.ToDate?.Date ?? DateTime.UtcNow.Date;
+        var toDate = input.ToDate?.Date ?? MalaysiaTime.Today;
         var toDateCutoff = toDate.AddDays(1).AddTicks(-1);
 
         // 1. Warehouses

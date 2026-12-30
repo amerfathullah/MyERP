@@ -80,7 +80,7 @@ public class LeadAppService : ApplicationService, ILeadAppService
         var leadManager = LazyServiceProvider.LazyGetRequiredService<MyERP.CRM.DomainServices.LeadManager>();
         await leadManager.ValidateEmailUniquenessAsync(input.Email);
 
-        var leadNumber = $"LEAD-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString()[..6].ToUpper()}";
+        var leadNumber = $"LEAD-{MalaysiaTime.Now:yyyyMMdd}-{Guid.NewGuid().ToString()[..6].ToUpper()}";
         var lead = new Lead(
             GuidGenerator.Create(),
             input.CompanyId,
@@ -226,7 +226,7 @@ public class LeadAppService : ApplicationService, ILeadAppService
                 .WithData("status", lead.Status.ToString());
         }
 
-        var oppNumber = $"OPP-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString()[..6].ToUpper()}";
+        var oppNumber = $"OPP-{MalaysiaTime.Now:yyyyMMdd}-{Guid.NewGuid().ToString()[..6].ToUpper()}";
         var opportunity = new Opportunity(
             GuidGenerator.Create(),
             lead.CompanyId,

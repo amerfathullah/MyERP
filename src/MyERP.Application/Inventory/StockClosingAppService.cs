@@ -102,7 +102,7 @@ public class StockClosingAppService : ApplicationService, IStockClosingAppServic
         if (input.CompanyId == Guid.Empty)
             throw new BusinessException(MyERPDomainErrorCodes.StockClosingCompanyRequired);
 
-        var maxAllowedDate = DateTime.Today > DateTime.UtcNow.Date ? DateTime.Today : DateTime.UtcNow.Date;
+        var maxAllowedDate = MalaysiaTime.Today;
         if (input.ToDate.Date > maxAllowedDate)
             throw new BusinessException(MyERPDomainErrorCodes.StockClosingFutureDateNotAllowed);
 

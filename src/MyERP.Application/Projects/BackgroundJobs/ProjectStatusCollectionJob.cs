@@ -31,7 +31,7 @@ public class ProjectStatusCollectionJob : AsyncBackgroundJob<ProjectStatusCollec
     [UnitOfWork]
     public override async Task ExecuteAsync(ProjectStatusCollectionJobArgs args)
     {
-        var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
+        var asOfDate = args.AsOfDate ?? MalaysiaTime.Today;
         _logger.LogInformation("ProjectStatusCollectionJob: Collecting project progress for company {CompanyId} as of {Date}",
             args.CompanyId, asOfDate);
 

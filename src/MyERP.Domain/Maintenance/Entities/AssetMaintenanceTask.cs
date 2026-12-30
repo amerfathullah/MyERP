@@ -119,7 +119,7 @@ public class AssetMaintenanceTask : FullAuditedEntity<Guid>, IMultiTenant
         }
         if (NextDueDate.HasValue)
         {
-            SetStatus(DateTime.UtcNow.Date);
+            SetStatus(MalaysiaTime.Today);
         }
     }
 }

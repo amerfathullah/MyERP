@@ -48,7 +48,7 @@ public abstract class SubscriptionCancelProrationTests<TStartupModule> : MyERPAp
             await SeedGlFixtureAsync(companyRepository, company);
 
             // 30-day period, cancelling exactly 10 days in (day 1..10 inclusive elapsed).
-            var periodStart = DateTime.UtcNow.Date.AddDays(-9);
+            var periodStart = MalaysiaTime.Today.AddDays(-9);
             var periodEnd = periodStart.AddDays(29); // 30-day period
 
             var sub = new Subscription(Guid.NewGuid(), company.Id, customer.Id, "Customer", periodStart, "Monthly")
@@ -90,7 +90,7 @@ public abstract class SubscriptionCancelProrationTests<TStartupModule> : MyERPAp
             var item = await itemRepository.InsertAsync(
                 new Item(Guid.NewGuid(), company.Id, "SUBCANCEL-2", "Sub Cancel Item 2", ItemType.Goods), autoSave: true);
 
-            var periodStart = DateTime.UtcNow.Date.AddDays(-9);
+            var periodStart = MalaysiaTime.Today.AddDays(-9);
             var periodEnd = periodStart.AddDays(29);
 
             var sub = new Subscription(Guid.NewGuid(), company.Id, customer.Id, "Customer", periodStart, "Monthly")
@@ -127,8 +127,8 @@ public abstract class SubscriptionCancelProrationTests<TStartupModule> : MyERPAp
                 new Item(Guid.NewGuid(), company.Id, "SUBCANCEL-3", "Sub Cancel Item 3", ItemType.Goods), autoSave: true);
 
             // Current period already fully elapsed (ended 5 days ago) — nothing left to prorate.
-            var periodStart = DateTime.UtcNow.Date.AddDays(-40);
-            var periodEnd = DateTime.UtcNow.Date.AddDays(-5);
+            var periodStart = MalaysiaTime.Today.AddDays(-40);
+            var periodEnd = MalaysiaTime.Today.AddDays(-5);
 
             var sub = new Subscription(Guid.NewGuid(), company.Id, customer.Id, "Customer", periodStart, "Monthly")
             {
@@ -163,7 +163,7 @@ public abstract class SubscriptionCancelProrationTests<TStartupModule> : MyERPAp
             var item = await itemRepository.InsertAsync(
                 new Item(Guid.NewGuid(), company.Id, "SUBCANCEL-4", "Sub Cancel Item 4", ItemType.Goods), autoSave: true);
 
-            var periodStart = DateTime.UtcNow.Date.AddDays(-9);
+            var periodStart = MalaysiaTime.Today.AddDays(-9);
             var sub = new Subscription(Guid.NewGuid(), company.Id, customer.Id, "Customer", periodStart, "Monthly")
             {
                 SubscriptionNumber = "SUB-CANCEL-004",
@@ -206,7 +206,7 @@ public abstract class SubscriptionCancelProrationTests<TStartupModule> : MyERPAp
         await companyRepository.UpdateAsync(company, autoSave: true);
 
         await fiscalYearRepository.InsertAsync(
-            new FiscalYear(Guid.NewGuid(), company.Id, "FY Test", DateTime.UtcNow.Date.AddYears(-1), DateTime.UtcNow.Date.AddYears(1)),
+            new FiscalYear(Guid.NewGuid(), company.Id, "FY Test", MalaysiaTime.Today.AddYears(-1), MalaysiaTime.Today.AddYears(1)),
             autoSave: true);
 
         await ruleRepository.InsertAsync(

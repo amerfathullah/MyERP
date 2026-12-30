@@ -35,7 +35,7 @@ public class BankTransactionAutoMatchJob : AsyncBackgroundJob<BankTransactionAut
     [UnitOfWork]
     public override async Task ExecuteAsync(BankTransactionAutoMatchJobArgs args)
     {
-        var asOfDate = (args.AsOfDate ?? DateTime.UtcNow).Date;
+        var asOfDate = (args.AsOfDate ?? MalaysiaTime.Now).Date;
         var nextDayCutoff = asOfDate.AddDays(1);
         _logger.LogInformation("BankTransactionAutoMatchJob: Evaluating bank transaction rules for company {CompanyId} as of {Date}",
             args.CompanyId, asOfDate);

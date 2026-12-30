@@ -46,7 +46,7 @@ public class InvoiceStatusUpdateJob : AsyncBackgroundJob<InvoiceStatusUpdateJobA
             "InvoiceStatusUpdateJob: Recalculating invoice status for company {CompanyId}",
             args.CompanyId);
 
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         int siOverpaid = 0, piOverpaid = 0;
         int siOverdue = 0, piOverdue = 0;
         int siErrors = 0, piErrors = 0;

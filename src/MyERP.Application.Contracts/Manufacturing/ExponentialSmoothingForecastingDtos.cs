@@ -9,8 +9,8 @@ public class ExponentialSmoothingForecastingFilterDto
     public string BasedOnDocument { get; set; } = "Sales Order"; // "Sales Order", "Delivery Note", "Sales Invoice"
     public string BasedOnField { get; set; } = "Qty"; // "Qty", "Amount"
     public string Periodicity { get; set; } = "Monthly"; // "Monthly", "Quarterly", "Half-Yearly", "Yearly"
-    public DateTime FromDate { get; set; } = DateTime.UtcNow.Date;
-    public DateTime ToDate { get; set; } = DateTime.UtcNow.Date.AddMonths(3);
+    public DateTime FromDate { get; set; } = MalaysiaTime.Today;
+    public DateTime ToDate { get; set; } = MalaysiaTime.Today.AddMonths(3);
     public int NoOfYears { get; set; } = 1;
     public decimal SmoothingConstant { get; set; } = 0.5m; // alpha 0.01 to 1.0
     public Guid? ItemId { get; set; }

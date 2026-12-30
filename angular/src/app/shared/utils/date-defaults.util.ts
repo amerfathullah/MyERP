@@ -71,3 +71,8 @@ export function parseLocalDateRange(
     to: parseLocalIsoDate(toDate),
   };
 }
+
+/** Value for a `datetime-local` input. */
+export function nowLocalDateTimeInput(now: Date = new Date()): string {
+  return formatLocalDateTime(now).replace(' ', 'T').slice(0, 16);
+}

@@ -49,7 +49,7 @@ public class BilledItemsToBeReceivedAppService : ApplicationService, IBilledItem
 
         var company = await _companyRepo.FindAsync(input.CompanyId);
         var companyCurrency = company?.CurrencyCode ?? "MYR";
-        var before = DateRangeHelper.ExclusiveNextDay(input.PostingDate ?? DateTime.UtcNow.Date);
+        var before = DateRangeHelper.ExclusiveNextDay(input.PostingDate ?? MalaysiaTime.Today);
 
         var piQuery = await _invoiceRepo.WithDetailsAsync(pi => pi.Items);
         var invoices = piQuery

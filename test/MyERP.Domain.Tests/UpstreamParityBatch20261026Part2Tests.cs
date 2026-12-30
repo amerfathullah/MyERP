@@ -93,7 +93,7 @@ public class UpstreamParityBatch20261026Part2Tests
             Guid.NewGuid(),
             "AST-0001",
             "Server Rack",
-            DateTime.UtcNow,
+            MalaysiaTime.Now,
             5000m);
 
         asset.PurchaseReceiptItemId.ShouldBeNull();
@@ -141,13 +141,13 @@ public class UpstreamParityBatch20261026Part2Tests
         itemRepo.GetQueryableAsync().Returns(Task.FromResult(new List<Item> { item }.AsQueryable()));
 
         // Invoice 1: for companyId -> Achieved 30,000
-        var invoice1 = new SalesInvoice(Guid.NewGuid(), companyId, Guid.NewGuid(), "INV-001", DateTime.UtcNow);
+        var invoice1 = new SalesInvoice(Guid.NewGuid(), companyId, Guid.NewGuid(), "INV-001", MalaysiaTime.Now);
         invoice1.SalesPartnerId = partnerId;
         invoice1.AddItem(itemId, "Laptop Core i7", 15m, 2000m, 0m);
         invoice1.Submit();
 
         // Invoice 2: for otherCompanyId -> must be EXCLUDED per PR #62324 commit 7d493a6678
-        var invoice2 = new SalesInvoice(Guid.NewGuid(), otherCompanyId, Guid.NewGuid(), "INV-002", DateTime.UtcNow);
+        var invoice2 = new SalesInvoice(Guid.NewGuid(), otherCompanyId, Guid.NewGuid(), "INV-002", MalaysiaTime.Now);
         invoice2.SalesPartnerId = partnerId;
         invoice2.AddItem(itemId, "Laptop Core i7", 10m, 2000m, 0m);
         invoice2.Submit();

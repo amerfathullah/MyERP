@@ -50,7 +50,7 @@ public class DelayedItemReportAppService : ApplicationService, IDelayedItemRepor
             ? "Sales Invoice"
             : "Delivery Note";
 
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         var fromDate = input.FromDate?.Date ?? new DateTime(today.Year, 1, 1);
         var toDate = input.ToDate?.Date ?? today;
         if (fromDate > toDate)

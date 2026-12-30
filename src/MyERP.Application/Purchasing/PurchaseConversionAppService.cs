@@ -123,7 +123,7 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
                 ?? throw new BusinessException("MyERP:01007")
                     .WithData("documentType", "Purchase Receipt — no warehouse set on Purchase Order items"),
             receiptNumber,
-            Clock.Now.Date,
+            MalaysiaTime.Today,
             po.TenantId);
 
         receipt.PurchaseOrderId = po.Id;
@@ -202,7 +202,7 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
             po.CompanyId,
             po.SupplierId,
             invoiceNumber,
-            Clock.Now.Date,
+            MalaysiaTime.Today,
             po.TenantId);
 
         invoice.CurrencyCode = po.CurrencyCode;
@@ -312,7 +312,7 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
             receipt.CompanyId,
             receipt.SupplierId,
             invoiceNumber,
-            Clock.Now.Date,
+            MalaysiaTime.Today,
             receipt.TenantId);
 
         invoice.BranchId = receipt.BranchId;
@@ -505,7 +505,7 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
             pi.SupplierId,
             warehouseId,
             receiptNumber,
-            Clock.Now.Date,
+            MalaysiaTime.Today,
             pi.TenantId);
 
         receipt.BranchId = pi.BranchId;
@@ -589,7 +589,7 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
 
         var orderNumber = await _numberGenerator.GenerateAsync("PurchaseOrder", mr.CompanyId);
 
-        var today = Clock.Now.Date;
+        var today = MalaysiaTime.Today;
         var expectedDate = mr.RequiredByDate.HasValue && mr.RequiredByDate.Value.Date >= today
             ? mr.RequiredByDate.Value
             : today;
@@ -708,7 +708,7 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
         // Group items by supplier → one PO per supplier
         var groupedBySupplier = input.Items.GroupBy(i => i.SupplierId);
         var result = new SupplierSelectionResultDto();
-        var today = Clock.Now.Date;
+        var today = MalaysiaTime.Today;
         var expectedDate = mr.RequiredByDate.HasValue && mr.RequiredByDate.Value.Date >= today
             ? mr.RequiredByDate.Value
             : today;
@@ -825,7 +825,7 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
             GuidGenerator.Create(),
             rfq.CompanyId,
             supplierId,
-            Clock.Now.Date,
+            MalaysiaTime.Today,
             rfq.TenantId);
 
         sq.QuotationNumber = sqNumber;
@@ -926,7 +926,7 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
             sq.CompanyId,
             sq.SupplierId,
             orderNumber,
-            Clock.Now.Date,
+            MalaysiaTime.Today,
             sq.TenantId);
 
         po.SupplierQuotationId = supplierQuotationId;
@@ -1004,7 +1004,7 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
             GuidGenerator.Create(),
             mr.CompanyId,
             rfqNumber,
-            Clock.Now.Date,
+            MalaysiaTime.Today,
             mr.TenantId);
 
         foreach (var mrItem in pendingItems)
@@ -1143,7 +1143,7 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
             original.SupplierId,
             original.WarehouseId,
             returnNumber,
-            Clock.Now.Date >= original.PostingDate ? Clock.Now.Date : original.PostingDate,
+            MalaysiaTime.Today >= original.PostingDate ? MalaysiaTime.Today : original.PostingDate,
             original.TenantId);
 
         returnPr.PurchaseOrderId = original.PurchaseOrderId;
@@ -1291,7 +1291,7 @@ public class PurchaseConversionAppService : ApplicationService, IPurchaseConvers
             original.CompanyId,
             original.SupplierId,
             returnNumber,
-            Clock.Now.Date >= original.IssueDate ? Clock.Now.Date : original.IssueDate,
+            MalaysiaTime.Today >= original.IssueDate ? MalaysiaTime.Today : original.IssueDate,
             original.TenantId);
 
         debitNote.IsReturn = true;

@@ -42,7 +42,7 @@ public class QualityReviewJob : AsyncBackgroundJob<QualityReviewJobArgs>, ITrans
 
     public override async Task ExecuteAsync(QualityReviewJobArgs args)
     {
-        var asOfDate = (args.AsOfDate ?? DateTime.UtcNow).Date;
+        var asOfDate = (args.AsOfDate ?? MalaysiaTime.Now).Date;
         _logger.LogInformation("QualityReviewJob: Running scheduled quality reviews for {Date}", asOfDate);
 
         var createdCount = 0;

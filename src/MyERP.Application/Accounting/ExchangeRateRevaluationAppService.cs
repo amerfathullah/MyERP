@@ -160,7 +160,7 @@ public class ExchangeRateRevaluationAppService : ApplicationService, IExchangeRa
     public async Task<ExchangeRateRevaluationDetailDto> CreateReversalsAsync(Guid id)
     {
         var revaluation = await _repository.GetAsync(id);
-        await _manager.CreateReversalsAsync(revaluation, Clock.Now.Date);
+        await _manager.CreateReversalsAsync(revaluation, MalaysiaTime.Today);
         return await MapDetailAsync(revaluation);
     }
 

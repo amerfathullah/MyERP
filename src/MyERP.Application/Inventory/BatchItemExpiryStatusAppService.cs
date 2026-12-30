@@ -107,7 +107,7 @@ public class BatchItemExpiryStatusAppService : ApplicationService, IBatchItemExp
 
         var whDict = allWarehouses.ToDictionary(w => w.Id, w => w.Name);
 
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         var rows = new List<BatchItemExpiryStatusRowDto>();
 
         foreach (var balance in batchBalances)

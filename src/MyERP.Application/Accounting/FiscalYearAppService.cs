@@ -51,7 +51,7 @@ public class FiscalYearAppService : ApplicationService, IFiscalYearAppService
     public async Task<FiscalYearDto> GetCurrentAsync(Guid companyId)
     {
         var query = await _repository.GetQueryableAsync();
-        var now = DateTime.UtcNow.Date;
+        var now = MalaysiaTime.Today;
         var fy = query
             .Where(f => f.CompanyId == companyId)
             .ToList()

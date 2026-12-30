@@ -165,9 +165,9 @@ public class AssetRepair : FullAuditedAggregateRoot<Guid>, IMultiTenant
         if (completionDate.HasValue)
             CompletionDate = completionDate.Value;
 
-        CompletionDate ??= (FailureDate.HasValue && FailureDate.Value > DateTime.UtcNow)
+        CompletionDate ??= (FailureDate.HasValue && FailureDate.Value > MalaysiaTime.Now)
             ? FailureDate.Value
-            : DateTime.UtcNow;
+            : MalaysiaTime.Now;
 
         // Completion Date cannot be before Failure Date (ERPNext PR #48649 / commit 766c5bbe2b)
         if (FailureDate.HasValue && CompletionDate.Value.Date < FailureDate.Value.Date)

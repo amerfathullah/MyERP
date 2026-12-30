@@ -28,7 +28,7 @@ public class ShiftAssignmentExpiryJob : AsyncBackgroundJob<ShiftAssignmentExpiry
 
     public override async Task ExecuteAsync(ShiftAssignmentExpiryJobArgs args)
     {
-        var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
+        var asOfDate = args.AsOfDate ?? MalaysiaTime.Today;
         _logger.LogInformation("ShiftAssignmentExpiryJob: Checking expired shift assignments for company {CompanyId} as of {Date}",
             args.CompanyId, asOfDate);
 

@@ -221,7 +221,7 @@ public class PurchaseReceipt : FullAuditedAggregateRoot<Guid>, IMultiTenant, IAc
         if (!_items.Any())
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
 
-        var maxAllowedDate = DateTime.Today > DateTime.UtcNow.Date ? DateTime.Today : DateTime.UtcNow.Date;
+        var maxAllowedDate = MalaysiaTime.Today;
         if (PostingDate.Date > maxAllowedDate)
         {
             throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)

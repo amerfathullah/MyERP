@@ -46,7 +46,7 @@ public class StockGlComparisonAppService : ApplicationService, IStockGlCompariso
     [Authorize(MyERPPermissions.StockEntries.Default)]
     public async Task<StockGlComparisonDto> GetComparisonAsync(StockGlComparisonRequestDto input)
     {
-        var asOfDate = input.AsOfDate ?? DateTime.UtcNow.Date;
+        var asOfDate = input.AsOfDate ?? MalaysiaTime.Today;
         var asOfEnd = asOfDate.Date.AddDays(1).AddTicks(-1);
 
         // 1. Stock value from Bins (ActualQty × ValuationRate per warehouse)

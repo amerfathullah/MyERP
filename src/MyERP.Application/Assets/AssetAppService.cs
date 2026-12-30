@@ -617,10 +617,9 @@ public class AssetAppService : ApplicationService, IAssetAppService
         return _assetMapper.Map(asset);
     }
 
-    /// <summary>"Today" is the user's local date, which can be a day ahead of UTC.</summary>
     private static void EnsureNotFutureDate(DateTime date, string label)
     {
-        if (date.Date > DateTime.UtcNow.AddHours(14).Date)
+        if (date.Date > MalaysiaTime.Today)
         {
             throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                 .WithData("detail", $"{label} cannot be in the future.");

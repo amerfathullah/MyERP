@@ -114,7 +114,7 @@ public class SalesPipelineAppService : ApplicationService, ISalesPipelineAppServ
         var soQuery = await _salesOrderRepository.GetQueryableAsync();
         if (companyId.HasValue) soQuery = soQuery.Where(s => s.CompanyId == companyId.Value);
 
-        var thisMonth = new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1);
+        var thisMonth = new DateTime(MalaysiaTime.Now.Year, MalaysiaTime.Now.Month, 1);
         result.OrdersThisMonth = soQuery.Count(s => s.OrderDate >= thisMonth && s.Status != DocumentStatus.Draft && s.Status != DocumentStatus.Cancelled);
         result.OrdersThisMonthAmount = soQuery
             .Where(s => s.OrderDate >= thisMonth && s.Status != DocumentStatus.Draft && s.Status != DocumentStatus.Cancelled)

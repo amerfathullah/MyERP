@@ -243,7 +243,7 @@ public class ExpenseClaimAppService : ApplicationService, IExpenseClaimAppServic
         var postingOrchestrator = LazyServiceProvider.LazyGetService<MyERP.Accounting.DomainServices.DocumentPostingOrchestrator>();
         if (postingOrchestrator != null)
         {
-            await postingOrchestrator.ValidatePostingPeriodAsync(ec.CompanyId, DateTime.UtcNow.Date, "ExpenseClaim");
+            await postingOrchestrator.ValidatePostingPeriodAsync(ec.CompanyId, MalaysiaTime.Today, "ExpenseClaim");
         }
 
         // Create Payment Entry (company pays employee)
@@ -256,7 +256,7 @@ public class ExpenseClaimAppService : ApplicationService, IExpenseClaimAppServic
             GuidGenerator.Create(),
             ec.CompanyId,
             MyERP.Accounting.PaymentType.Pay,
-            DateTime.UtcNow.Date,
+            MalaysiaTime.Today,
             reimbursableAmount,
             effectivePaidFromAccountId,
             defaultDebitAccountId ?? effectivePaidFromAccountId,

@@ -169,9 +169,9 @@ public class AutoReorderService : DomainService
                 companyId,
                 // Suffix keeps (type, warehouse) groups created in the same second distinct: the
                 // same warehouse can appear under Purchase, Transfer and Manufacture reorders.
-                $"REORDER-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{group.Key.warehouseId.ToShortCode()}-{group.Key.mrType.ToString()[..1]}{_guidGenerator.Create().ToShortCode()}",
+                $"REORDER-{MalaysiaTime.Now:yyyyMMdd-HHmmss}-{group.Key.warehouseId.ToShortCode()}-{group.Key.mrType.ToString()[..1]}{_guidGenerator.Create().ToShortCode()}",
                 group.Key.mrType,
-                DateTime.UtcNow,
+                MalaysiaTime.Now,
                 tenantId);
 
             foreach (var (item, warehouseId, reorderQty, _) in group)
@@ -271,9 +271,9 @@ public class AutoReorderService : DomainService
         var newMr = new MaterialRequest(
             _guidGenerator.Create(),
             companyId,
-            $"REORDER-{item.ItemCode}-{DateTime.UtcNow:yyyyMMddHHmm}",
+            $"REORDER-{item.ItemCode}-{MalaysiaTime.Now:yyyyMMddHHmm}",
             mrType,
-            DateTime.UtcNow,
+            MalaysiaTime.Now,
             tenantId);
 
         newMr.AddItem(item.Id, item.ItemName, qtyToOrder, item.Uom, warehouseId);

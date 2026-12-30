@@ -34,7 +34,7 @@ public class UpstreamBatch66ParityTests
         var companyId = Guid.NewGuid();
         var customerId = Guid.NewGuid();
         var itemId = Guid.NewGuid();
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
 
         var company = new Company(companyId, "MY Corp") { CurrencyCode = "MYR" };
         var customer = new Customer(customerId, companyId, "US Buyer") { CreditLimit = 1000m };
@@ -128,7 +128,7 @@ public class UpstreamBatch66ParityTests
         var myrCustomerId = Guid.NewGuid();
         var supplierId = Guid.NewGuid();
         var itemId = Guid.NewGuid();
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
 
         var usdCustomer = new Customer(usdCustomerId, companyId, "US Buyer");
         var myrCustomer = new Customer(myrCustomerId, companyId, "Local Buyer");

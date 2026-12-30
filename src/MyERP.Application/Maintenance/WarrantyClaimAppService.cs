@@ -128,7 +128,7 @@ public class WarrantyClaimAppService : ApplicationService, IWarrantyClaimAppServ
             input.ComplaintDate,
             CurrentTenant?.Id);
 
-        entity.ClaimNumber = $"WC-{DateTime.UtcNow:yyyyMMdd}-{NewId().ToShortCode()}";
+        entity.ClaimNumber = $"WC-{MalaysiaTime.Now:yyyyMMdd}-{NewId().ToShortCode()}";
         entity.SerialNoId = input.SerialNoId;
         entity.SalesInvoiceId = input.SalesInvoiceId;
         entity.WarrantyExpiryDate = input.WarrantyExpiryDate ?? serial?.WarrantyExpiryDate;
@@ -310,7 +310,7 @@ public class WarrantyClaimAppService : ApplicationService, IWarrantyClaimAppServ
         var visit = new MaintenanceVisit(
             NewId(),
             claim.CompanyId,
-            DateTime.UtcNow,
+            MalaysiaTime.Now,
             "Breakdown",
             claim.TenantId)
         {
@@ -380,7 +380,7 @@ public class WarrantyClaimAppService : ApplicationService, IWarrantyClaimAppServ
                 serialWarehouseName);
         }
 
-        var referenceDate = (complaintDate ?? DateTime.UtcNow).Date;
+        var referenceDate = (complaintDate ?? MalaysiaTime.Now).Date;
 
         return new WarrantyClaimSerialDefaultsDto
         {

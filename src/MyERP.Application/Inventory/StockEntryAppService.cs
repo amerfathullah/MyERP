@@ -1581,7 +1581,7 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
         var entry = new StockEntry(
             Guid.NewGuid(), wo.CompanyId,
             StockEntryType.MaterialTransferForManufacture,
-            DateTime.UtcNow.Date, CurrentTenant.Id);
+            MalaysiaTime.Today, CurrentTenant.Id);
 
         entry.WorkOrderId = wo.Id;
         entry.EntryNumber = await numberGenerator.GenerateAsync("SE", wo.CompanyId);

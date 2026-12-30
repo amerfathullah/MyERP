@@ -82,7 +82,7 @@ public class SalesPersonTargetVarianceAppService : ApplicationService, ISalesPer
 
         if (!fromDate.HasValue && !toDate.HasValue)
         {
-            var now = DateTime.UtcNow;
+            var now = MalaysiaTime.Now;
             fromDate = new DateTime(now.Year, 1, 1);
             toDate = new DateTime(now.Year, 12, 31, 23, 59, 59);
         }

@@ -33,7 +33,7 @@ public class OpportunityAutoCloseJob : AsyncBackgroundJob<OpportunityAutoCloseJo
 
     public override async Task ExecuteAsync(OpportunityAutoCloseJobArgs args)
     {
-        var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
+        var asOfDate = args.AsOfDate ?? MalaysiaTime.Today;
         var configuredDays = await _settingProvider.GetAsync<int>(MyERPSettings.CRM.CloseOpportunityAfterDays);
         var fallbackDays = configuredDays > 0 ? configuredDays : 15;
         var inactiveDays = args.InactiveDays > 0 ? args.InactiveDays : fallbackDays;

@@ -47,7 +47,7 @@ public class SupplierScorecardEvaluationJob : AsyncBackgroundJob<SupplierScoreca
 
     public override async Task ExecuteAsync(SupplierScorecardEvaluationJobArgs args)
     {
-        var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
+        var asOfDate = args.AsOfDate ?? MalaysiaTime.Today;
         var lookbackDate = asOfDate.AddDays(-90);
 
         _logger.LogInformation("SupplierScorecardEvaluationJob: Evaluating scorecards for company {CompanyId} lookback from {Date}",

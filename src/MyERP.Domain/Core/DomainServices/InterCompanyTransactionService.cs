@@ -709,7 +709,7 @@ public class InterCompanyTransactionService : DomainService
             salesOrder.OrderDate,
             tenantId);
 
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         po.ExpectedDeliveryDate = salesOrder.DeliveryDate.HasValue && salesOrder.DeliveryDate.Value.Date >= today
             ? salesOrder.DeliveryDate
             : today;

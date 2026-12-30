@@ -231,7 +231,7 @@ public class ItemDetailsAppService : ApplicationService, IItemDetailsAppService
                 boRateService ??= LazyServiceProvider!
                     .LazyGetRequiredService<Sales.DomainServices.BlanketOrderRateService>();
                 var orderType = txType == TransactionType.Selling ? "Selling" : "Buying";
-                var txDate = input.TransactionDate ?? DateTime.UtcNow;
+                var txDate = input.TransactionDate ?? MalaysiaTime.Now;
 
                 var boResult = await boRateService.GetRateAsync(
                     input.CompanyId.Value,

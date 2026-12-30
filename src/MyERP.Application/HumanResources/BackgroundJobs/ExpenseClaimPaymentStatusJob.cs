@@ -37,7 +37,7 @@ public class ExpenseClaimPaymentStatusJob : AsyncBackgroundJob<ExpenseClaimPayme
 
     public override async Task ExecuteAsync(ExpenseClaimPaymentStatusJobArgs args)
     {
-        var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
+        var asOfDate = args.AsOfDate ?? MalaysiaTime.Today;
         _logger.LogInformation("ExpenseClaimPaymentStatusJob: Syncing reimbursed amounts for company {CompanyId} as of {Date}",
             args.CompanyId, asOfDate);
 

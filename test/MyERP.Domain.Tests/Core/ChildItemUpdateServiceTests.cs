@@ -297,7 +297,7 @@ public class ChildItemUpdateServiceTests
     {
         var opp = new MyERP.CRM.Entities.Opportunity(Guid.NewGuid(), Guid.NewGuid(), "OPP-001", "Deal");
         opp.DeclareLost("Price too high");
-        opp.LostOn.ShouldBe(DateTime.UtcNow.Date);
+        opp.LostOn.ShouldBe(MalaysiaTime.Today);
         opp.Reopen();
         opp.LostOn.ShouldBeNull();
     }
@@ -383,7 +383,7 @@ public class ChildItemUpdateServiceTests
     public void SalesInvoiceManager_ValidateDnRequired_ExemptsDropShipSoItems_And_DnItemDeductsReturnedQty()
     {
         var soItemId = Guid.NewGuid();
-        var si = new MyERP.Sales.Entities.SalesInvoice(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "SI-001", DateTime.UtcNow.Date);
+        var si = new MyERP.Sales.Entities.SalesInvoice(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "SI-001", MalaysiaTime.Today);
         si.AddItem(Guid.NewGuid(), "DropShip Widget", 2m, 100m, 0m);
         si.Items[0].SalesOrderItemId = soItemId;
 
@@ -531,7 +531,7 @@ public class ChildItemUpdateServiceTests
         var itemByReceiptDate = new PurchaseOrderItem(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "Returned Nut", 10m, 15m, 0m, "Unit")
         {
             ReceivedQty = 0m,
-            FirstReceiptDate = DateTime.UtcNow.Date
+            FirstReceiptDate = MalaysiaTime.Today
         };
 
         var ex2 = Should.Throw<BusinessException>(() =>

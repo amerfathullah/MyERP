@@ -186,7 +186,7 @@ public class PaymentLedgerService : DomainService
     public async Task<PaymentLedgerEntry> CreateReversalAsync(PaymentLedgerEntry original, Guid? tenantId = null)
     {
         var reversal = new PaymentLedgerEntry(
-            CreateGuid(), original.CompanyId, DateTime.UtcNow,
+            CreateGuid(), original.CompanyId, MalaysiaTime.Now,
             original.AccountId, original.PartyType, original.PartyId,
             original.VoucherType, original.VoucherId,
             original.AgainstVoucherType, original.AgainstVoucherId,

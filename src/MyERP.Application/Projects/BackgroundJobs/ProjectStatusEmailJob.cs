@@ -36,7 +36,7 @@ public class ProjectStatusEmailJob : AsyncBackgroundJob<ProjectStatusEmailJobArg
 
     public override async Task ExecuteAsync(ProjectStatusEmailJobArgs args)
     {
-        var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
+        var asOfDate = args.AsOfDate ?? MalaysiaTime.Today;
         _logger.LogInformation("ProjectStatusEmailJob: Sending project status digest for company {CompanyId} as of {Date}",
             args.CompanyId, asOfDate);
 

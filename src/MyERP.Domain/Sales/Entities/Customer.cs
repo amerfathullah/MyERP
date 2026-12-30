@@ -122,11 +122,11 @@ public class Customer : FullAuditedAggregateRoot<Guid>, IMultiTenant
     public DateTime? ReleaseDate { get; set; }
 
     /// <summary>
-    /// Whether customer is currently blocked (as of UTC today).
+    /// Whether customer is currently blocked (as of today).
     /// Per ERPNext PR #63162 (<c>customer.py: is_customer_blocked</c>): released ON <see cref="ReleaseDate"/>
     /// (<c>today &lt; release_date</c> blocks).
     /// </summary>
-    public bool IsBlocked => OnHold && (!ReleaseDate.HasValue || DateTime.UtcNow.Date < ReleaseDate.Value.Date);
+    public bool IsBlocked => OnHold && (!ReleaseDate.HasValue || MalaysiaTime.Today < ReleaseDate.Value.Date);
 
     /// <summary>
     /// Whether customer is blocked as of the given date.

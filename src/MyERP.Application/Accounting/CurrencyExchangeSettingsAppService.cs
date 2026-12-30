@@ -142,7 +142,7 @@ public class CurrencyExchangeSettingsAppService : MyERPAppService, ICurrencyExch
         var fromCurrency = string.IsNullOrWhiteSpace(input.FromCurrency)
             ? defaultPair.FromCurrency
             : input.FromCurrency.Trim().ToUpperInvariant();
-        var txDate = (input.TransactionDate ?? DateTime.UtcNow).ToString("yyyy-MM-dd");
+        var txDate = (input.TransactionDate ?? MalaysiaTime.Now).ToString("yyyy-MM-dd");
 
         var endpoint = settings.ApiEndpoint
             .Replace("{transaction_date}", txDate)

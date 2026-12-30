@@ -88,7 +88,7 @@ public class DocumentNumberGenerator : DomainService, IDocumentNumberGenerator
 
     private async Task<int> GetCurrentFiscalYearAsync(Guid companyId, DateTime? postingDate = null)
     {
-        var targetDay = (postingDate ?? DateTime.UtcNow).Date;
+        var targetDay = (postingDate ?? MalaysiaTime.Now).Date;
         var nextDay = targetDay == DateTime.MaxValue.Date ? DateTime.MaxValue : targetDay.AddDays(1);
         var fyQuery = await _fiscalYearRepository.GetQueryableAsync();
         var fy = fyQuery

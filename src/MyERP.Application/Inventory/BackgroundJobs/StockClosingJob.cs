@@ -64,7 +64,7 @@ public class StockClosingJob : AsyncBackgroundJob<StockClosingJobArgs>, ITransie
             return;
         }
 
-        var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
+        var asOfDate = args.AsOfDate ?? MalaysiaTime.Today;
 
         // Auto-close previous month's balance during first week of month
         var prevMonthEnd = new DateTime(asOfDate.Year, asOfDate.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddDays(-1);

@@ -274,7 +274,7 @@ public class LoyaltyProgramAppService : ApplicationService, ILoyaltyProgramAppSe
     /// </summary>
     public async Task<LoyaltyBalanceDto> GetCustomerBalanceAsync(Guid customerId, Guid programId)
     {
-        var available = await _loyaltyPointService.GetAvailablePointsAsync(customerId, programId, DateTime.UtcNow);
+        var available = await _loyaltyPointService.GetAvailablePointsAsync(customerId, programId, MalaysiaTime.Now);
         var totalSpent = await _loyaltyPointService.GetTotalSpentAsync(customerId, programId);
         var program = await _repository.GetAsync(programId);
         var tier = program.Tiers.Any() ? program.DetermineTier(totalSpent, 0m) : null;
@@ -315,7 +315,7 @@ public class LoyaltyProgramAppService : ApplicationService, ILoyaltyProgramAppSe
             return empty;
 
         var effectiveCompanyId = companyId ?? customer.CompanyId;
-        var effectiveDate = asOfDate ?? DateTime.UtcNow;
+        var effectiveDate = asOfDate ?? MalaysiaTime.Now;
 
         var (program, wasAutoMatched) = await _loyaltyPointService.ResolveProgramForCustomerAsync(
             customer, effectiveCompanyId, effectiveDate);
@@ -466,7 +466,7 @@ public class LoyaltyProgramAppService : ApplicationService, ILoyaltyProgramAppSe
     public async Task<decimal> RedeemPointsAsync(Guid customerId, Guid programId, int pointsToRedeem, Guid companyId)
     {
         var result = await _loyaltyPointService.RedeemPointsAsync(
-            programId, customerId, pointsToRedeem, DateTime.UtcNow, companyId, tenantId: CurrentTenant.Id);
+            programId, customerId, pointsToRedeem, MalaysiaTime.Now, companyId, tenantId: CurrentTenant.Id);
         return result.RedemptionValue;
     }
 

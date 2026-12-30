@@ -89,7 +89,7 @@ public class SalesPersonAppService : ApplicationService, ISalesPersonAppService
     /// </summary>
     public async Task<Dictionary<string, int>> GetTimelineDataAsync(Guid id)
     {
-        var oneYearAgo = DateTime.UtcNow.Date.AddYears(-1);
+        var oneYearAgo = MalaysiaTime.Today.AddYears(-1);
         var result = new Dictionary<string, int>();
 
         var teamRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<SalesTeamEntry, Guid>>();

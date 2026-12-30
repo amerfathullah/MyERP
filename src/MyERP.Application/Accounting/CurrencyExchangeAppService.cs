@@ -97,7 +97,7 @@ public class CurrencyExchangeAppService : ApplicationService, ICurrencyExchangeA
         if (string.Equals(fromCurrency, toCurrency, StringComparison.OrdinalIgnoreCase))
             return new ExchangeRateResultDto { Rate = 1m, FromCurrency = fromCurrency, ToCurrency = toCurrency };
 
-        var date = transactionDate ?? DateTime.UtcNow.Date;
+        var date = transactionDate ?? MalaysiaTime.Today;
         var rate = await _exchangeService.GetExchangeRateAsync(fromCurrency, toCurrency, date);
         return new ExchangeRateResultDto
         {

@@ -342,13 +342,13 @@ public class DeferredReportingAppService : ApplicationService, IDeferredReportin
                 ? fys.FirstOrDefault(f => f.Id == input.ToFiscalYearId.Value)
                 : fromFy;
 
-            startDate = fromFy?.StartDate.Date ?? input.PeriodStartDate?.Date ?? new DateTime(DateTime.UtcNow.Year, 1, 1);
-            endDate = toFy?.EndDate.Date ?? input.PeriodEndDate?.Date ?? new DateTime(DateTime.UtcNow.Year, 12, 31);
+            startDate = fromFy?.StartDate.Date ?? input.PeriodStartDate?.Date ?? new DateTime(MalaysiaTime.Now.Year, 1, 1);
+            endDate = toFy?.EndDate.Date ?? input.PeriodEndDate?.Date ?? new DateTime(MalaysiaTime.Now.Year, 12, 31);
         }
         else
         {
-            startDate = input.PeriodStartDate?.Date ?? new DateTime(DateTime.UtcNow.Year, 1, 1);
-            endDate = input.PeriodEndDate?.Date ?? new DateTime(DateTime.UtcNow.Year, 12, 31);
+            startDate = input.PeriodStartDate?.Date ?? new DateTime(MalaysiaTime.Now.Year, 1, 1);
+            endDate = input.PeriodEndDate?.Date ?? new DateTime(MalaysiaTime.Now.Year, 12, 31);
         }
 
         if (startDate > endDate)

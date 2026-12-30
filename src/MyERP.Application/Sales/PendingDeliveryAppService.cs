@@ -40,7 +40,7 @@ public class PendingDeliveryAppService : ApplicationService, IPendingDeliveryApp
 
     public async Task<PendingDeliveryReportDto> GetReportAsync(PendingDeliveryRequestDto input)
     {
-        var asOfDate = input.AsOfDate ?? DateTime.UtcNow.Date;
+        var asOfDate = input.AsOfDate ?? MalaysiaTime.Today;
 
         // Query active Sales Orders with pending delivery (non-Draft, non-Cancelled, non-Completed, non-Closed)
         var soQuery = await _salesOrderRepository.GetQueryableAsync();
@@ -165,7 +165,7 @@ public class PendingDeliveryAppService : ApplicationService, IPendingDeliveryApp
             input.CustomerId,
             warehouseId,
             deliveryNumber,
-            DateTime.UtcNow.Date,
+            MalaysiaTime.Today,
             CurrentTenant.Id
         );
 

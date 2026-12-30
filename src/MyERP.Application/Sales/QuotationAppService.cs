@@ -738,7 +738,7 @@ public class QuotationAppService : ApplicationService, IQuotationAppService
             original.CompanyId,
             original.CustomerId,
             newNumber,
-            DateTime.UtcNow.Date,
+            MalaysiaTime.Today,
             CurrentTenant.Id);
 
         revision.RevisionOfId = root.Id;
@@ -747,7 +747,7 @@ public class QuotationAppService : ApplicationService, IQuotationAppService
         revision.OpportunityId = original.OpportunityId;
         revision.PriceListId = original.PriceListId;
         revision.CurrencyCode = original.CurrencyCode;
-        revision.ValidUntil = DateTime.UtcNow.Date.AddDays(30);
+        revision.ValidUntil = MalaysiaTime.Today.AddDays(30);
         revision.Terms = original.Terms;
         revision.TermsAndConditionsId = original.TermsAndConditionsId;
         revision.Notes = original.Notes;
@@ -775,14 +775,14 @@ public class QuotationAppService : ApplicationService, IQuotationAppService
 
         var amended = new Quotation(
             GuidGenerator.Create(), original.CompanyId, original.CustomerId,
-            newNumber, DateTime.UtcNow.Date, original.TenantId);
+            newNumber, MalaysiaTime.Today, original.TenantId);
 
         amended.AmendedFromId = original.Id;
         amended.AmendmentIndex = original.AmendmentIndex + 1;
         amended.OpportunityId = original.OpportunityId;
         amended.CurrencyCode = original.CurrencyCode;
         amended.PriceListId = original.PriceListId;
-        amended.ValidUntil = DateTime.UtcNow.Date.AddDays(30); // Fresh validity
+        amended.ValidUntil = MalaysiaTime.Today.AddDays(30); // Fresh validity
         amended.Terms = original.Terms;
         amended.TermsAndConditionsId = original.TermsAndConditionsId;
         amended.Notes = original.Notes;

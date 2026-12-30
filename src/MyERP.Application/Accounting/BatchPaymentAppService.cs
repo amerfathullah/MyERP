@@ -187,7 +187,7 @@ public class BatchPaymentAppService : ApplicationService, IBatchPaymentAppServic
             PaidFromAccountId = input.PaidFromAccountId,
             PaidToAccountId = input.PaidToAccountId,
             ModeOfPaymentId = input.ModeOfPaymentId,
-            PostingDate = input.PostingDate ?? DateTime.Today,
+            PostingDate = input.PostingDate ?? MalaysiaTime.Today,
             GroupByParty = input.GroupByParty,
             Items = input.Items.Select(i => new BatchPaymentItem
             {

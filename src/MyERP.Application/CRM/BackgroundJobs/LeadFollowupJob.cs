@@ -36,7 +36,7 @@ public class LeadFollowupJob : AsyncBackgroundJob<LeadFollowupJobArgs>, ITransie
 
     public override async Task ExecuteAsync(LeadFollowupJobArgs args)
     {
-        var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
+        var asOfDate = args.AsOfDate ?? MalaysiaTime.Today;
         var inactivityThresholdDays = args.InactivityThresholdDays > 0 ? args.InactivityThresholdDays : 7;
         var thresholdDate = asOfDate.AddDays(-inactivityThresholdDays);
 

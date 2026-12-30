@@ -31,8 +31,8 @@ public class CustomerRevenueAppService : ApplicationService, ICustomerRevenueApp
     /// </summary>
     public async Task<CustomerRevenueReportDto> GetReportAsync(RegisterFilterDto input)
     {
-        var from = input.FromDate ?? DateTime.UtcNow.AddMonths(-3).Date;
-        var to = input.ToDate ?? DateTime.UtcNow.Date;
+        var from = input.FromDate ?? MalaysiaTime.Now.AddMonths(-3).Date;
+        var to = input.ToDate ?? MalaysiaTime.Today;
         if (from.Date > to.Date)
         {
             throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.DateRangeInvalid);

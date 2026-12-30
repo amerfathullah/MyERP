@@ -465,7 +465,7 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
         var doc = await GetWithInvoicesAsync(id);
         doc.ValidateBeforeSettle();
 
-        var settleDate = (settlementDate ?? DateTime.UtcNow).Date;
+        var settleDate = (settlementDate ?? MalaysiaTime.Now).Date;
         if (_postingOrchestrator != null)
             await _postingOrchestrator.ValidatePostingPeriodAsync(doc.CompanyId, settleDate, "InvoiceDiscounting");
 

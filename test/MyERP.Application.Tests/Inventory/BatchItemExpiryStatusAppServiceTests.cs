@@ -40,7 +40,7 @@ public class BatchItemExpiryStatusAppServiceTests
         var whId = Guid.NewGuid();
         var warehouse = new Warehouse(whId, _companyId, "Pharma Stores");
 
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
 
         // Batch 1: Expired (10 days ago)
         var batch1 = new Batch(Guid.NewGuid(), itemId, "BATCH-EXPIRED")
@@ -129,7 +129,7 @@ public class BatchItemExpiryStatusAppServiceTests
         var item = new Item(itemId, _companyId, "ITEM-001", "Chemical", ItemType.Goods);
         var whId = Guid.NewGuid();
         var warehouse = new Warehouse(whId, _companyId, "Stores");
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
 
         var batchInStock = new Batch(Guid.NewGuid(), itemId, "BATCH-IN-STOCK")
         {
@@ -175,7 +175,7 @@ public class BatchItemExpiryStatusAppServiceTests
     public async Task GetReportAsync_WhenNoBatchesInDateRange_ReturnsEmptyReport()
     {
         // Arrange
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         _batchRepo.GetQueryableAsync()
             .Returns(Task.FromResult(new List<Batch>().AsQueryable()));
 

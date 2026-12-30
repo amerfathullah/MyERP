@@ -101,10 +101,10 @@ public class SupplierScorecardEvaluationService : DomainService
                         totalDelayDays += Math.Max(0, (lastReceiptDate.Value.Date - po.ExpectedDeliveryDate.Value.Date).Days);
                 }
             }
-            else if (po.ExpectedDeliveryDate.Value.Date < DateTime.UtcNow.Date)
+            else if (po.ExpectedDeliveryDate.Value.Date < MalaysiaTime.Today)
             {
                 lateCount++;
-                totalDelayDays += (DateTime.UtcNow.Date - po.ExpectedDeliveryDate.Value.Date).Days;
+                totalDelayDays += (MalaysiaTime.Today - po.ExpectedDeliveryDate.Value.Date).Days;
             }
             else
             {

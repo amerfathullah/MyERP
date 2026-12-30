@@ -246,7 +246,7 @@ public class SubcontractingInwardOrderAppService : ApplicationService, ISubcontr
             supplierIds: new[] { input.SupplierId },
             warehouseIds: warehouseIds.Count > 0 ? warehouseIds.ToArray() : null);
 
-        var orderNumber = $"SCIO-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString()[..4].ToUpper()}";
+        var orderNumber = $"SCIO-{MalaysiaTime.Now:yyyyMMdd}-{Guid.NewGuid().ToString()[..4].ToUpper()}";
         var entity = new SubcontractingInwardOrder(GuidGenerator.Create(), input.CompanyId,
             orderNumber, input.OrderDate, input.SupplierId, CurrentTenant.Id);
         entity.SalesOrderId = input.SalesOrderId;
@@ -322,7 +322,7 @@ public class SubcontractingInwardOrderAppService : ApplicationService, ISubcontr
                         ? Math.Abs(sle.StockValueDifference / sle.QuantityChange)
                         : sle.ValuationRate;
                     var revSle = await _stockValuationService.CreateLedgerEntryAsync(
-                        entity.CompanyId, sle.ItemId, sle.WarehouseId, DateTime.UtcNow,
+                        entity.CompanyId, sle.ItemId, sle.WarehouseId, MalaysiaTime.Now,
                         -sle.QuantityChange, revRate, "SubcontractingInwardOrder", entity.Id, entity.TenantId);
                     await _binService.ApplyStockMovementAsync(
                         sle.ItemId, sle.WarehouseId, -sle.QuantityChange, revSle.StockValueDifference, entity.TenantId);
@@ -333,7 +333,7 @@ public class SubcontractingInwardOrderAppService : ApplicationService, ISubcontr
                 foreach (var item in entity.Items.Where(i => i.ReceivedQty > 0m && i.WarehouseId.HasValue))
                 {
                     var revSle = await _stockValuationService.CreateLedgerEntryAsync(
-                        entity.CompanyId, item.ItemId, item.WarehouseId!.Value, DateTime.UtcNow,
+                        entity.CompanyId, item.ItemId, item.WarehouseId!.Value, MalaysiaTime.Now,
                         -item.ReceivedQty, item.ServiceCostPerQty, "SubcontractingInwardOrder", entity.Id, entity.TenantId);
                     await _binService.ApplyStockMovementAsync(
                         item.ItemId, item.WarehouseId.Value, -item.ReceivedQty,
@@ -431,7 +431,7 @@ public class SubcontractingInwardOrderAppService : ApplicationService, ISubcontr
             CompanyId = so.CompanyId,
             SupplierId = input.SupplierId,
             SalesOrderId = so.Id,
-            OrderDate = DateTime.UtcNow,
+            OrderDate = MalaysiaTime.Now,
             CurrencyCode = so.CurrencyCode ?? "MYR",
             Items = new System.Collections.Generic.List<CreateScioItemDto>()
         };

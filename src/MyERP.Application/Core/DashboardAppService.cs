@@ -56,7 +56,7 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
 
     public async Task<DashboardSummaryDto> GetSummaryAsync()
     {
-        var now = DateTime.UtcNow;
+        var now = MalaysiaTime.Now;
         var monthStart = new DateTime(now.Year, now.Month, 1);
 
         var siQuery = await _salesInvoiceRepo.GetQueryableAsync();
@@ -155,7 +155,7 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
         var mrNumber = await numberGen.GenerateAsync("MR", input.CompanyId);
         var mr = new Purchasing.Entities.MaterialRequest(
             GuidGenerator.Create(), input.CompanyId, mrNumber,
-            Purchasing.MaterialRequestType.Purchase, DateTime.UtcNow, CurrentTenant.Id)
+            Purchasing.MaterialRequestType.Purchase, MalaysiaTime.Now, CurrentTenant.Id)
         {
             Notes = "Auto-generated from low stock alert",
         };
@@ -184,7 +184,7 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
     /// </summary>
     public async Task<List<RevenueTrendDto>> GetRevenueTrendAsync()
     {
-        var sixMonthsAgo = new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1).AddMonths(-5);
+        var sixMonthsAgo = new DateTime(MalaysiaTime.Now.Year, MalaysiaTime.Now.Month, 1).AddMonths(-5);
         var query = await _salesInvoiceRepo.GetQueryableAsync();
 
         // Server-side projection — fetches minimal fields then converts FX to company currency
@@ -218,7 +218,7 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
     /// </summary>
     public async Task<List<RevenueVsExpenseDto>> GetRevenueVsExpenseTrendAsync()
     {
-        var sixMonthsAgo = new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1).AddMonths(-5);
+        var sixMonthsAgo = new DateTime(MalaysiaTime.Now.Year, MalaysiaTime.Now.Month, 1).AddMonths(-5);
 
         var siQuery = await _salesInvoiceRepo.GetQueryableAsync();
         var piQuery = await _purchaseInvoiceRepo.GetQueryableAsync();
@@ -260,7 +260,7 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
     /// </summary>
     public async Task<FinancialKpiDto> GetFinancialKpisAsync(Guid companyId)
     {
-        var now = DateTime.UtcNow;
+        var now = MalaysiaTime.Now;
         var monthStart = new DateTime(now.Year, now.Month, 1);
         var monthEnd = monthStart.AddMonths(1).AddDays(-1);
 
@@ -340,7 +340,7 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
     /// </summary>
     public async Task<OperationalMetricsDto> GetOperationalMetricsAsync(Guid companyId)
     {
-        var now = DateTime.UtcNow.Date;
+        var now = MalaysiaTime.Today;
         var metrics = new OperationalMetricsDto();
 
         // Draft documents needing attention
@@ -518,7 +518,7 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
     /// </summary>
     public async Task<OverdueAlertsDto> GetOverdueAlertsAsync(Guid companyId)
     {
-        var now = DateTime.UtcNow;
+        var now = MalaysiaTime.Now;
 
         // Overdue receivables (SI posted, outstanding > 0, due date < today), converted to company currency
         var siQuery = await _salesInvoiceRepo.GetQueryableAsync();
@@ -579,7 +579,7 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
 
     public async Task<TodaysActivityDto> GetTodaysActivityAsync(Guid companyId)
     {
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         var tomorrow = today.AddDays(1);
 
         var siQ = await _salesInvoiceRepo.GetQueryableAsync();
@@ -712,7 +712,7 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
     /// </summary>
     public async Task<AgingSummaryWidgetDto> GetAgingSummaryWidgetAsync(Guid companyId)
     {
-        var today = DateTime.UtcNow;
+        var today = MalaysiaTime.Now;
 
         var siQuery = await _salesInvoiceRepo.GetQueryableAsync();
         var outstandingSi = siQuery
@@ -777,7 +777,7 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
     /// </summary>
     public async Task<CashFlowSnapshotDto> GetCashFlowSnapshotAsync(Guid companyId)
     {
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         var thirtyDaysAhead = today.AddDays(30);
 
         // Expected inflows: outstanding SI due within next 30 days, converted to company currency
@@ -861,7 +861,7 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
         var quotationRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.Quotation, Guid>>();
         var customerRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Customer, Guid>>();
 
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         var cutoff = today.AddDays(daysAhead);
 
         var qQuery = await quotationRepo.GetQueryableAsync();
@@ -900,7 +900,7 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
     /// </summary>
     public async Task<List<TopCustomerDto>> GetTopCustomersAsync(Guid companyId)
     {
-        var now = DateTime.UtcNow;
+        var now = MalaysiaTime.Now;
         var monthStart = new DateTime(now.Year, now.Month, 1);
 
         var siQuery = await _salesInvoiceRepo.GetQueryableAsync();
@@ -989,7 +989,7 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
             Stopped = companyWos.Count(w => w.Status == Manufacturing.WorkOrderStatus.Stopped),
             TotalActiveOrders = companyWos.Count(w => w.Status == Manufacturing.WorkOrderStatus.Submitted || w.Status == Manufacturing.WorkOrderStatus.NotStarted || w.Status == Manufacturing.WorkOrderStatus.InProcess || w.Status == Manufacturing.WorkOrderStatus.Stopped),
             TotalProducedThisMonth = companyWos
-                .Where(w => w.Status == Manufacturing.WorkOrderStatus.Completed && w.PlannedStartDate >= new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1))
+                .Where(w => w.Status == Manufacturing.WorkOrderStatus.Completed && w.PlannedStartDate >= new DateTime(MalaysiaTime.Now.Year, MalaysiaTime.Now.Month, 1))
                 .Sum(w => w.ProducedQuantity),
         };
     }
@@ -1003,7 +1003,7 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
         var batchRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Inventory.Entities.Batch, Guid>>();
         var warehouseRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Warehouse, Guid>>();
 
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         var cutoff = today.AddDays(daysAhead);
 
         var itemQuery = await _itemRepo.GetQueryableAsync();
@@ -1051,7 +1051,7 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
     /// </summary>
     public async Task<List<TopDebtorDto>> GetTopDebtorsAsync(Guid companyId)
     {
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         var siQuery = await _salesInvoiceRepo.GetQueryableAsync();
         var customerQuery = await _customerRepo.GetQueryableAsync();
 
@@ -1104,7 +1104,7 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
 
     public async Task<UpcomingPaymentDuesDto> GetUpcomingPaymentDuesAsync(Guid companyId)
     {
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         var in7 = today.AddDays(7);
         var in14 = today.AddDays(14);
         var in30 = today.AddDays(30);
@@ -1146,7 +1146,7 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
     }
     public async Task<List<ProfitMarginTrendDto>> GetProfitMarginTrendAsync(Guid companyId)
     {
-        var now = DateTime.UtcNow;
+        var now = MalaysiaTime.Now;
         var sixMonthsAgo = new DateTime(now.Year, now.Month, 1).AddMonths(-5);
         var result = new List<ProfitMarginTrendDto>();
 
@@ -1180,7 +1180,7 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
     /// </summary>
     public async Task<DeliveryDueAlertDto> GetDeliveryDueAlertsAsync(Guid companyId)
     {
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         var in7Days = today.AddDays(7);
 
         var poRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Purchasing.Entities.PurchaseOrder, Guid>>();
@@ -1301,7 +1301,7 @@ public class DashboardAppService : ApplicationService, IDashboardAppService
     /// </summary>
     public async Task<SupplierPerformanceWidgetDto> GetSupplierPerformanceWidgetAsync(Guid companyId)
     {
-        var today = DateTime.UtcNow.Date;
+        var today = MalaysiaTime.Today;
         var lookbackDate = today.AddMonths(-3);
 
         var poRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Purchasing.Entities.PurchaseOrder, Guid>>();

@@ -203,7 +203,7 @@ public abstract class JobCardOverproductionQtyGuardTests<TStartupModule> : MyERP
 
             var company = await companyRepository.InsertAsync(new Company(Guid.NewGuid(), "JC Prev Loss Co"), autoSave: true);
             await fyRepository.InsertAsync(new MyERP.Accounting.Entities.FiscalYear(
-                Guid.NewGuid(), company.Id, "FY26", new DateTime(2026, 1, 1), new DateTime(2026, 12, 31)), autoSave: true);
+                Guid.NewGuid(), company.Id, "FY26", new DateTime(2026, 1, 1), new DateTime(MalaysiaTime.Today.Year, 12, 31)), autoSave: true);
             await seriesRepository.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "SE Series", "SE", "SE-JCL-"), autoSave: true);
             var fgWh = await whRepository.InsertAsync(new MyERP.Inventory.Entities.Warehouse(Guid.NewGuid(), company.Id, "FG WH JCL"), autoSave: true);
             var fgItem = await itemRepository.InsertAsync(

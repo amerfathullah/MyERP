@@ -2291,7 +2291,7 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         }
 
         var trend = new List<LhdnMonthlyTrendDto>();
-        var monthStart = new DateTime(Clock.Now.Year, Clock.Now.Month, 1);
+        var monthStart = new DateTime(MalaysiaTime.Now.Year, MalaysiaTime.Now.Month, 1);
 
         for (var i = 5; i >= 0; i--)
         {

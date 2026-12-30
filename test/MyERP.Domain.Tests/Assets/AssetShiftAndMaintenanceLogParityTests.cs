@@ -39,19 +39,19 @@ public class AssetShiftAndMaintenanceLogParityTests
             Guid.NewGuid(),
             Guid.NewGuid(),
             "Belt Inspection",
-            DateTime.UtcNow.Date);
+            MalaysiaTime.Today);
 
-        Should.Throw<BusinessException>(() => log.Complete(DateTime.UtcNow.Date.AddDays(1)))
+        Should.Throw<BusinessException>(() => log.Complete(MalaysiaTime.Today.AddDays(1)))
             .Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
 
-        Should.Throw<BusinessException>(() => log.Complete(DateTime.UtcNow.Date, cost: -10m))
+        Should.Throw<BusinessException>(() => log.Complete(MalaysiaTime.Today, cost: -10m))
             .Code.ShouldBe(MyERPDomainErrorCodes.AmountMustBePositive);
 
-        log.Complete(DateTime.UtcNow.Date, "Checked tension", cost: 0m);
+        log.Complete(MalaysiaTime.Today, "Checked tension", cost: 0m);
         log.Status.ShouldBe(AssetMaintenanceStatus.Completed);
         log.Cost.ShouldBe(0m);
 
-        Should.Throw<BusinessException>(() => log.Complete(DateTime.UtcNow.Date))
+        Should.Throw<BusinessException>(() => log.Complete(MalaysiaTime.Today))
             .Code.ShouldBe(MyERPDomainErrorCodes.InvalidStatusTransition);
 
         log.Cancel();

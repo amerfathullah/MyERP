@@ -40,7 +40,7 @@ public class AssetMaintenanceAutoLogJob : AsyncBackgroundJob<AssetMaintenanceAut
 
     public override async Task ExecuteAsync(AssetMaintenanceAutoLogJobArgs args)
     {
-        var asOfDate = (args.AsOfDate ?? DateTime.UtcNow).Date;
+        var asOfDate = (args.AsOfDate ?? MalaysiaTime.Now).Date;
         var upcomingWindow = asOfDate.AddDays(7);
 
         _logger.LogInformation("AssetMaintenanceAutoLogJob: Processing asset maintenance tasks for company {CompanyId} up to {Date}",

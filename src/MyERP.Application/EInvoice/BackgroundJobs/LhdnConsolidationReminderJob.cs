@@ -53,7 +53,7 @@ public class LhdnConsolidationReminderJob : AsyncBackgroundJob<LhdnConsolidation
     [UnitOfWork]
     public override async Task ExecuteAsync(LhdnConsolidationReminderJobArgs args)
     {
-        var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
+        var asOfDate = args.AsOfDate ?? MalaysiaTime.Today;
 
         // Only active during the first 7 days of the month (LHDN monthly consolidation window)
         if (asOfDate.Day > 7)

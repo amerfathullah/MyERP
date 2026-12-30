@@ -56,8 +56,8 @@ public class PurchaseOrderAnalysisAppService : ApplicationService, IPurchaseOrde
                 .WithData("detail", "From Date cannot be greater than To Date.");
         }
 
-        var fromDate = input.FromDate ?? DateTime.UtcNow.Date.AddDays(-30);
-        var toDate = input.ToDate ?? DateTime.UtcNow.Date;
+        var fromDate = input.FromDate ?? MalaysiaTime.Today.AddDays(-30);
+        var toDate = input.ToDate ?? MalaysiaTime.Today;
         var toDateExclusive = toDate.Date.AddDays(1);
 
         var poQuery = await _purchaseOrderRepository.WithDetailsAsync(po => po.Items);
@@ -124,9 +124,9 @@ public class PurchaseOrderAnalysisAppService : ApplicationService, IPurchaseOrde
 
                 var requiredDate = item.ExpectedDeliveryDate ?? order.ExpectedDeliveryDate;
                 var delayDays = 0;
-                if (requiredDate.HasValue && requiredDate.Value.Date < DateTime.UtcNow.Date && pendingQty > 0)
+                if (requiredDate.HasValue && requiredDate.Value.Date < MalaysiaTime.Today && pendingQty > 0)
                 {
-                    delayDays = (int)(DateTime.UtcNow.Date - requiredDate.Value.Date).TotalDays;
+                    delayDays = (int)(MalaysiaTime.Today - requiredDate.Value.Date).TotalDays;
                 }
 
                 detailedRows.Add(new PurchaseOrderAnalysisRowDto

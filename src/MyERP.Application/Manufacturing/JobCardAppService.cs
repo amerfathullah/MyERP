@@ -550,7 +550,7 @@ public class JobCardAppService : ApplicationService, IJobCardAppService
             // for every unit produced through Job Card completion (round-78 fix).
             var postingOrchestrator = LazyServiceProvider
                 .LazyGetRequiredService<Accounting.DomainServices.DocumentPostingOrchestrator>();
-            await postingOrchestrator.ValidatePostingPeriodAsync(wo.CompanyId, DateTime.UtcNow, "WorkOrder");
+            await postingOrchestrator.ValidatePostingPeriodAsync(wo.CompanyId, MalaysiaTime.Now, "WorkOrder");
 
             var valuationService = LazyServiceProvider.LazyGetRequiredService<Inventory.DomainServices.StockValuationService>();
             var binService = LazyServiceProvider.LazyGetRequiredService<Inventory.DomainServices.BinService>();
@@ -558,7 +558,7 @@ public class JobCardAppService : ApplicationService, IJobCardAppService
 
             var entry = new Inventory.Entities.StockEntry(
                 GuidGenerator.Create(), wo.CompanyId, StockEntryType.Manufacture,
-                DateTime.UtcNow.Date, CurrentTenant.Id)
+                MalaysiaTime.Today, CurrentTenant.Id)
             {
                 WorkOrderId = wo.Id,
                 JobCardId = jc.Id,
@@ -1049,7 +1049,7 @@ public class JobCardAppService : ApplicationService, IJobCardAppService
         var entry = new Inventory.Entities.StockEntry(
             GuidGenerator.Create(), wo.CompanyId,
             StockEntryType.MaterialTransferForManufacture,
-            DateTime.UtcNow.Date, CurrentTenant.Id)
+            MalaysiaTime.Today, CurrentTenant.Id)
         {
             WorkOrderId = wo.Id,
             JobCardId = jc.Id,
@@ -1158,12 +1158,12 @@ public class JobCardAppService : ApplicationService, IJobCardAppService
 
         var mr = new Purchasing.Entities.MaterialRequest(
             GuidGenerator.Create(), wo.CompanyId, mrNumber,
-            Purchasing.MaterialRequestType.MaterialTransfer, DateTime.UtcNow.Date, CurrentTenant.Id)
+            Purchasing.MaterialRequestType.MaterialTransfer, MalaysiaTime.Today, CurrentTenant.Id)
         {
             JobCardId = jc.Id,
             WorkOrderId = wo.Id,
             TargetWarehouseId = targetWarehouseId,
-            RequiredByDate = jc.StartedAt?.Date ?? DateTime.UtcNow.Date,
+            RequiredByDate = jc.StartedAt?.Date ?? MalaysiaTime.Today,
             Notes = $"Material Request for Job Card {jc.Id} (WO {wo.WorkOrderNumber ?? wo.Id.ToString()})"
         };
 
@@ -1208,7 +1208,7 @@ public class JobCardAppService : ApplicationService, IJobCardAppService
 
         var postingOrchestrator = LazyServiceProvider
             .LazyGetRequiredService<Accounting.DomainServices.DocumentPostingOrchestrator>();
-        await postingOrchestrator.ValidatePostingPeriodAsync(wo.CompanyId, DateTime.UtcNow, "WorkOrder");
+        await postingOrchestrator.ValidatePostingPeriodAsync(wo.CompanyId, MalaysiaTime.Now, "WorkOrder");
 
         var numberGen = LazyServiceProvider.LazyGetRequiredService<IDocumentNumberGenerator>();
         var produceQty = jc.CompletedQty > 0 ? jc.CompletedQty : jc.ForQuantity;
@@ -1216,7 +1216,7 @@ public class JobCardAppService : ApplicationService, IJobCardAppService
         var targetWh = jc.WipWarehouseId ?? wo.WipWarehouseId ?? wo.FgWarehouseId;
         var entry = new Inventory.Entities.StockEntry(
             GuidGenerator.Create(), wo.CompanyId, StockEntryType.Manufacture,
-            DateTime.UtcNow.Date, CurrentTenant.Id)
+            MalaysiaTime.Today, CurrentTenant.Id)
         {
             WorkOrderId = wo.Id,
             JobCardId = jc.Id,

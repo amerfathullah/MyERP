@@ -68,7 +68,7 @@ public class ProductionPlanMrItemDto
 public class CreateProductionPlanDto
 {
     [Required] public Guid CompanyId { get; set; }
-    public DateTime PostingDate { get; set; } = DateTime.UtcNow;
+    public DateTime PostingDate { get; set; } = MalaysiaTime.Now;
     public bool CombineItems { get; set; }
     public bool IgnoreExistingOrderedQty { get; set; }
     public bool ConsiderMinimumOrderQty { get; set; }

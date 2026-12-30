@@ -45,8 +45,8 @@ public class PosOpeningEntry : FullAuditedAggregateRoot<Guid>, IMultiTenant
         PosProfileId = posProfileId;
         UserId = userId;
         // Per ERPNext PR #63506 / commit fa940f8e71: allow backdated POS sessions
-        OpeningDate = (openingDate ?? DateTime.UtcNow).Date;
-        OpeningTime = openingTime ?? (openingDate ?? DateTime.UtcNow);
+        OpeningDate = (openingDate ?? MalaysiaTime.Now).Date;
+        OpeningTime = openingTime ?? (openingDate ?? MalaysiaTime.Now);
         TenantId = tenantId;
     }
 

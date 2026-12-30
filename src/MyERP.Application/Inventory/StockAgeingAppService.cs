@@ -41,7 +41,7 @@ public class StockAgeingAppService : ApplicationService, IStockAgeingAppService
 
     public async Task<StockAgeingReportDto> GetReportAsync(StockAgeingFilterDto input)
     {
-        var toDate = input.ToDate?.Date ?? DateTime.UtcNow.Date;
+        var toDate = input.ToDate?.Date ?? MalaysiaTime.Today;
         var bucketDefs = FifoSlotsSimulator.ParseRanges(input.Ranges);
 
         // 1. Fetch relevant warehouses for the company

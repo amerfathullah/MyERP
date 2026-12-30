@@ -176,7 +176,7 @@ public class ProformaInvoiceAppService : ApplicationService, IProformaInvoiceApp
             so.CompanyId,
             so.Id,
             so.CustomerId,
-            DateTime.UtcNow.Date,
+            MalaysiaTime.Today,
             input.BasedOn,
             so.CurrencyCode);
 

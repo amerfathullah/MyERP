@@ -191,7 +191,7 @@ public class SubscriptionBillingEngine : DomainService
         DateTime? postingDate = null,
         DateTime? toDate = null)
     {
-        return (postingDate ?? toDate ?? sub.CurrentInvoiceStart ?? DateTime.UtcNow).Date;
+        return (postingDate ?? toDate ?? sub.CurrentInvoiceStart ?? MalaysiaTime.Now).Date;
     }
 
     /// <summary>

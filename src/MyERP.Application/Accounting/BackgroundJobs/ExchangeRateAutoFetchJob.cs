@@ -57,7 +57,7 @@ public class ExchangeRateAutoFetchJob : AsyncBackgroundJob<ExchangeRateAutoFetch
             return;
         }
 
-        var asOfDate = (args.AsOfDate ?? DateTime.UtcNow).Date;
+        var asOfDate = (args.AsOfDate ?? MalaysiaTime.Now).Date;
         var stalePairs = await _exchangeService.GetStalePairsAsync(args.MaxStaleDays, asOfDate);
 
         if (stalePairs.Count == 0)

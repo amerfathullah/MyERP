@@ -36,7 +36,7 @@ public class FiscalYearAutoCreationJob : AsyncBackgroundJob<FiscalYearAutoCreati
     [UnitOfWork]
     public override async Task ExecuteAsync(FiscalYearAutoCreationJobArgs args)
     {
-        var asOfDate = args.AsOfDate ?? DateTime.UtcNow.Date;
+        var asOfDate = args.AsOfDate ?? MalaysiaTime.Today;
         var query = await _repository.GetQueryableAsync();
 
         var companyIds = args.CompanyId != Guid.Empty

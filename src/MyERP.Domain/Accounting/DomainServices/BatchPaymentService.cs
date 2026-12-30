@@ -265,7 +265,7 @@ public class BatchPaymentInput
     public Guid PaidFromAccountId { get; set; }
     public Guid PaidToAccountId { get; set; }
     public Guid? ModeOfPaymentId { get; set; }
-    public DateTime PostingDate { get; set; } = DateTime.Today;
+    public DateTime PostingDate { get; set; } = MalaysiaTime.Today;
     public string? CurrencyCode { get; set; }
 
     /// <summary>If true, combines invoices per party into single PE. If false, one PE per invoice.</summary>

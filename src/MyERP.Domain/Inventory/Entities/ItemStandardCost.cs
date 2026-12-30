@@ -52,10 +52,10 @@ public class ItemStandardCost : FullAuditedAggregateRoot<Guid>, IMultiTenant
     /// <summary>Validate and set effective date (must be ≤ today).</summary>
     private void SetEffectiveDate(DateTime date)
     {
-        if (date.Date > DateTime.UtcNow.Date)
+        if (date.Date > MalaysiaTime.Today)
             throw new BusinessException(MyERPDomainErrorCodes.StandardCostEffectiveDateInFuture)
                 .WithData("effectiveDate", date)
-                .WithData("today", DateTime.UtcNow.Date);
+                .WithData("today", MalaysiaTime.Today);
         EffectiveDate = date.Date;
     }
 

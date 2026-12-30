@@ -329,7 +329,7 @@ public abstract class UpstreamBatch8IntegrationTests<TStartupModule> : MyERPAppl
             selfParentCgEx.Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
 
             // 2) Create a submitted DeliveryNote with SalesTeamEntry linked to childSp (9fa7b05e44 / 92f0443e61)
-            var dn = new DeliveryNote(Guid.NewGuid(), company.Id, customer.Id, wh.Id, "DN-B8-0001", DateTime.UtcNow.Date);
+            var dn = new DeliveryNote(Guid.NewGuid(), company.Id, customer.Id, wh.Id, "DN-B8-0001", MalaysiaTime.Today);
             dn.AddItem(item.Id, item.ItemName, quantity: 5m, unitPrice: 100m, taxAmount: 0m);
             dn.Submit();
             await dnRepo.InsertAsync(dn, autoSave: true);
@@ -379,7 +379,7 @@ public abstract class UpstreamBatch8IntegrationTests<TStartupModule> : MyERPAppl
             var seriesRepo = GetRequiredService<IRepository<DocumentSeries, Guid>>();
 
             var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "POS Cancel Co"), autoSave: true);
-            await fyRepo.InsertAsync(new FiscalYear(Guid.NewGuid(), company.Id, "FY 2026", new DateTime(2026, 1, 1), new DateTime(2026, 12, 31)), autoSave: true);
+            await fyRepo.InsertAsync(new FiscalYear(Guid.NewGuid(), company.Id, "FY 2026", new DateTime(2026, 1, 1), new DateTime(MalaysiaTime.Today.Year, 12, 31)), autoSave: true);
             await seriesRepo.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "SalesInvoice", "SalesInvoice", "SINV-POS-"), autoSave: true);
 
             var arAcc = await accountRepo.InsertAsync(new Account(Guid.NewGuid(), company.Id, "1100", "Debtors", AccountType.Asset)
@@ -534,7 +534,7 @@ public abstract class UpstreamBatch8IntegrationTests<TStartupModule> : MyERPAppl
             var paymentEntryAppService = GetRequiredService<IPaymentEntryAppService>();
 
             var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "PR Cancel Co"), autoSave: true);
-            await fyRepo.InsertAsync(new FiscalYear(Guid.NewGuid(), company.Id, "FY 2026", new DateTime(2026, 1, 1), new DateTime(2026, 12, 31)), autoSave: true);
+            await fyRepo.InsertAsync(new FiscalYear(Guid.NewGuid(), company.Id, "FY 2026", new DateTime(2026, 1, 1), new DateTime(MalaysiaTime.Today.Year, 12, 31)), autoSave: true);
             await seriesRepo.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "PaymentEntry", "PaymentEntry", "PE-2026-"), autoSave: true);
 
             var bankAcc = await accountRepo.InsertAsync(new Account(Guid.NewGuid(), company.Id, "1020", "Bank", AccountType.Asset)
@@ -557,7 +557,7 @@ public abstract class UpstreamBatch8IntegrationTests<TStartupModule> : MyERPAppl
                 MaintainStock = false,
             }, autoSave: true);
 
-            var po = new PurchaseOrder(Guid.NewGuid(), company.Id, supplier.Id, "PO-ADV-0001", DateTime.UtcNow.Date);
+            var po = new PurchaseOrder(Guid.NewGuid(), company.Id, supplier.Id, "PO-ADV-0001", MalaysiaTime.Today);
             po.AddItem(item.Id, item.ItemName, quantity: 1m, unitPrice: 500m, taxAmount: 0m, uom: "Nos");
             po.Submit();
             await poRepo.InsertAsync(po, autoSave: true);
@@ -612,7 +612,7 @@ public abstract class UpstreamBatch8IntegrationTests<TStartupModule> : MyERPAppl
             var prAppService = GetRequiredService<IPurchaseReceiptAppService>();
 
             var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "Rejected Only PR Co"), autoSave: true);
-            await fyRepo.InsertAsync(new FiscalYear(Guid.NewGuid(), company.Id, "FY 2026", new DateTime(2026, 1, 1), new DateTime(2026, 12, 31)), autoSave: true);
+            await fyRepo.InsertAsync(new FiscalYear(Guid.NewGuid(), company.Id, "FY 2026", new DateTime(2026, 1, 1), new DateTime(MalaysiaTime.Today.Year, 12, 31)), autoSave: true);
             await seriesRepo.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "PurchaseReceipt", "PurchaseReceipt", "PR-REJ-"), autoSave: true);
 
             var supplier = await supplierRepo.InsertAsync(new Supplier(Guid.NewGuid(), company.Id, "Rejected Supplier"), autoSave: true);

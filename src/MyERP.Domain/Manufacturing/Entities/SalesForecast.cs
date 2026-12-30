@@ -48,7 +48,7 @@ public class SalesForecast : FullAuditedAggregateRoot<Guid>, IMultiTenant
         ForecastNumber = Check.NotNullOrWhiteSpace(forecastNumber, nameof(forecastNumber), 50);
         FromDate = fromDate;
         ParentWarehouseId = parentWarehouseId;
-        PostingDate = DateTime.UtcNow.Date;
+        PostingDate = MalaysiaTime.Today;
         TenantId = tenantId;
     }
 

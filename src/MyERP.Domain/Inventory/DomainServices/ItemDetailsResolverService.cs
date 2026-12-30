@@ -524,7 +524,7 @@ public class ItemDetailsResolverService : DomainService
 
             var itemPriceRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<ItemPrice, Guid>>();
             var query = await itemPriceRepo.GetQueryableAsync();
-            var asOfDay = (transactionDate ?? DateTime.UtcNow).Date;
+            var asOfDay = (transactionDate ?? MalaysiaTime.Now).Date;
             var asOfNextDay = asOfDay == DateTime.MaxValue.Date ? DateTime.MaxValue : asOfDay.AddDays(1);
 
             // Base filter: item + the one resolved price list + active + date-valid (date-only bounds)

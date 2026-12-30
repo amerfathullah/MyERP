@@ -1065,7 +1065,7 @@ public class StockReconciliationAppService : ApplicationService, IStockReconcili
         DateTime? effectiveFrozenDate = company.StockFrozenUpto;
         if (!effectiveFrozenDate.HasValue && company.StockFrozenUptoDays > 0)
         {
-            effectiveFrozenDate = DateTime.UtcNow.Date.AddDays(-company.StockFrozenUptoDays);
+            effectiveFrozenDate = MalaysiaTime.Today.AddDays(-company.StockFrozenUptoDays);
         }
 
         if (effectiveFrozenDate.HasValue && postingDate.Date <= effectiveFrozenDate.Value.Date)

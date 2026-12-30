@@ -59,7 +59,7 @@ public class InactiveCustomersAppService : ApplicationService, IInactiveCustomer
                 .WithData("detail", $"Invalid value '{input.DocType}' for 'DocType'.");
         }
 
-        var asOfDate = (input.AsOfDate ?? Clock.Now).Date;
+        var asOfDate = (input.AsOfDate ?? MalaysiaTime.Now).Date;
 
         // 1. Fetch Customers matching basic filters
         var customerQuery = await _customerRepository.GetQueryableAsync();

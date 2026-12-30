@@ -197,7 +197,7 @@ public class StockBalanceAppService : ApplicationService, IStockBalanceAppServic
         // Unconditionally apply batch report cutoff for to_date (including when to_date is today).
         // Uses end-of-day cutoff on PostingDateTime to prevent transactions posted after cutoff
         // or on future dates from leaking into the report.
-        var toDateCutoff = (input.ToDate?.Date ?? DateTime.UtcNow.Date).AddDays(1).AddTicks(-1);
+        var toDateCutoff = (input.ToDate?.Date ?? MalaysiaTime.Today).AddDays(1).AddTicks(-1);
         sleQuery = sleQuery.Where(s => s.PostingDateTime <= toDateCutoff);
 
         // Aggregate by (item, batch, warehouse) — net qty from SLE
@@ -405,8 +405,8 @@ public class StockBalanceAppService : ApplicationService, IStockBalanceAppServic
                 SerialNos = serialList != null && serialList.Count > 0 ? string.Join(", ", serialList.OrderBy(x => x)) : null,
                 ReservedStockQty = Math.Round(reservedMap.GetValueOrDefault(reservedKey, 0m), 4),
                 ExpiryDate = batch?.ExpiryDate,
-                ExpiresInDays = batch?.ExpiryDate.HasValue == true ? (int)(batch.ExpiryDate.Value.Date - DateTime.UtcNow.Date).TotalDays : null,
-                IsExpired = batch?.ExpiryDate.HasValue == true && batch.ExpiryDate < DateTime.UtcNow.Date,
+                ExpiresInDays = batch?.ExpiryDate.HasValue == true ? (int)(batch.ExpiryDate.Value.Date - MalaysiaTime.Today).TotalDays : null,
+                IsExpired = batch?.ExpiryDate.HasValue == true && batch.ExpiryDate < MalaysiaTime.Today,
                 IsDisabled = batch?.IsDisabled ?? false,
             };
         })
@@ -695,7 +695,7 @@ public class StockBalanceAppService : ApplicationService, IStockBalanceAppServic
         return new StockBalanceReportDto
         {
             FromDate = input.FromDate ?? DateTime.MinValue,
-            ToDate = input.ToDate ?? DateTime.UtcNow,
+            ToDate = input.ToDate ?? MalaysiaTime.Now,
             Rows = rows,
             TotalOpeningQty = rows.Sum(r => r.OpeningQty),
             TotalInQty = rows.Sum(r => r.InQty),
@@ -857,7 +857,7 @@ public class StockBalanceAppService : ApplicationService, IStockBalanceAppServic
         }
 
         var warehouse = await _warehouseRepository.GetAsync(input.WarehouseId);
-        var asOfDate = (input.Date ?? DateTime.UtcNow).Date;
+        var asOfDate = (input.Date ?? MalaysiaTime.Now).Date;
         var asOfEnd = asOfDate.AddDays(1).AddTicks(-1);
 
         var itemQuery = await _itemRepository.WithDetailsAsync(i => i.Barcodes);

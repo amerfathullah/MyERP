@@ -275,7 +275,7 @@ public class StockRepostGuardService : DomainService
 
         if (stockFrozenUptoDays > 0)
         {
-            var referenceToday = (today ?? DateTime.UtcNow).Date;
+            var referenceToday = (today ?? MalaysiaTime.Now).Date;
             if (postingDate.Date.AddDays(stockFrozenUptoDays) <= referenceToday)
             {
                 throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)

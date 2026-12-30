@@ -351,7 +351,7 @@ public abstract class UpstreamBatch9IntegrationTests<TStartupModule> : MyERPAppl
                     ItemId = item.Id,
                     BatchNo = "B-PAST-EXP-01",
                     ManufacturingDate = null,
-                    ExpiryDate = DateTime.UtcNow.Date.AddDays(-1)
+                    ExpiryDate = MalaysiaTime.Today.AddDays(-1)
                 }));
 
             ex.Code.ShouldBe(MyERPDomainErrorCodes.InvalidDateRange);
@@ -362,11 +362,11 @@ public abstract class UpstreamBatch9IntegrationTests<TStartupModule> : MyERPAppl
                 ItemId = item.Id,
                 BatchNo = "B-FUT-EXP-01",
                 ManufacturingDate = null,
-                ExpiryDate = DateTime.UtcNow.Date.AddDays(30)
+                ExpiryDate = MalaysiaTime.Today.AddDays(30)
             });
 
             created.ManufacturingDate.ShouldNotBeNull();
-            created.ManufacturingDate!.Value.Date.ShouldBe(DateTime.UtcNow.Date);
+            created.ManufacturingDate!.Value.Date.ShouldBe(MalaysiaTime.Today);
         });
     }
 }
