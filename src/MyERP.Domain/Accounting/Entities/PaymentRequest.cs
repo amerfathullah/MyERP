@@ -317,9 +317,9 @@ public class PaymentRequest : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     public void Cancel()
     {
-        if (Status == PaymentRequestStatus.Paid)
+        if (Status is PaymentRequestStatus.Paid or PaymentRequestStatus.PartiallyPaid)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
-                .WithData("detail", "Cannot cancel paid payment request");
+                .WithData("detail", "Cannot cancel a paid or partially paid payment request. Cancel linked payment entries first.");
         OutstandingAmount = 0m;
         Status = PaymentRequestStatus.Cancelled;
     }

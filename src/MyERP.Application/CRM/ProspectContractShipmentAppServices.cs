@@ -235,6 +235,12 @@ public class ContractAppService : ApplicationService, IContractAppService
         if (!string.IsNullOrWhiteSpace(input.Filter))
             queryable = queryable.Where(x => x.ContractNumber.Contains(input.Filter)
                 || (x.ContractName != null && x.ContractName.Contains(input.Filter)));
+        if (!string.IsNullOrWhiteSpace(input.Status) && Enum.TryParse<ContractStatus>(input.Status, true, out var contractStatus))
+            queryable = queryable.Where(x => x.Status == contractStatus);
+        if (input.FromDate.HasValue)
+            queryable = queryable.Where(x => x.StartDate >= input.FromDate.Value.Date);
+        if (input.ToDate.HasValue)
+            queryable = queryable.Where(x => x.StartDate < input.ToDate.Value.Date.AddDays(1));
 
         var totalCount = queryable.Count();
         var items = queryable
@@ -447,6 +453,12 @@ public class ShipmentAppService : ApplicationService, IShipmentAppService
             queryable = queryable.Where(x => x.ShipmentNumber.Contains(input.Filter) ||
                                             (x.Carrier != null && x.Carrier.Contains(input.Filter)) ||
                                             (x.TrackingNumber != null && x.TrackingNumber.Contains(input.Filter)));
+        if (!string.IsNullOrWhiteSpace(input.Status) && Enum.TryParse<ShipmentStatus>(input.Status, true, out var shipmentStatus))
+            queryable = queryable.Where(x => x.Status == shipmentStatus);
+        if (input.FromDate.HasValue)
+            queryable = queryable.Where(x => x.CreationTime >= input.FromDate.Value.Date);
+        if (input.ToDate.HasValue)
+            queryable = queryable.Where(x => x.CreationTime < input.ToDate.Value.Date.AddDays(1));
 
         var totalCount = queryable.Count();
         var items = queryable

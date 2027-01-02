@@ -9,12 +9,13 @@ import { LandedCostVoucherService } from '../../proxy/inventory/landed-cost-vouc
 import type { LandedCostItemDto, LandedCostVoucherDto } from '../../proxy/dtos/models';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { VoucherLedgerComponent } from '../../shared/components/voucher-ledger/voucher-ledger.component';
 import { extractAbpErrorOrNull } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-lcv-detail', standalone: true,
-  imports: [BreadcrumbComponent, CommonModule, RouterModule, PageModule, LocalizationPipe, StatusBadgeComponent, ActivityLogComponent, VoucherLedgerComponent],
+  imports: [BreadcrumbComponent, CommonModule, RouterModule, PageModule, LocalizationPipe, StatusBadgeComponent, ActivityLogComponent, DocumentConnectionsComponent, VoucherLedgerComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <abp-page [title]="'::LandedCostVouchers' | abpLocalization">
@@ -83,6 +84,7 @@ import { extractAbpErrorOrNull } from '../../shared/utils/abp-error.util';
         @if ((d.status ?? 0) !== 0) {
           <app-voucher-ledger voucherType="LandedCostVoucher" [voucherId]="d.id!" />
         }
+        <app-document-connections documentType="LandedCostVoucher" [documentId]="d.id!" />
         <app-activity-log documentType="LandedCostVoucher" [documentId]="d.id!" />
       }
     </abp-page>

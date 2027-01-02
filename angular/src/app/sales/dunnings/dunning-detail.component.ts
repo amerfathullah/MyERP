@@ -12,10 +12,11 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 
 @Component({
   selector: 'app-dunning-detail', standalone: true,
-  imports: [BreadcrumbComponent, CommonModule, FormsModule, RouterModule, PageModule, LocalizationPipe, ActivityLogComponent],
+  imports: [BreadcrumbComponent, CommonModule, FormsModule, RouterModule, PageModule, LocalizationPipe, ActivityLogComponent, DocumentConnectionsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <abp-page [title]="'::Dunnings' | abpLocalization">
@@ -23,7 +24,14 @@ import { ActivityLogComponent } from '../../shared/components/activity-log/activ
       @if (d) {
         <div class="card mb-3"><div class="card-body">
           <div class="row">
-            <div class="col-md-3"><strong>{{ '::Customer' | abpLocalization }}:</strong> {{ d.customerName }}</div>
+            <div class="col-md-3">
+              <strong>{{ '::Customer' | abpLocalization }}:</strong>
+              @if (d.customerId) {
+                <a [routerLink]="['/customers', d.customerId]">{{ d.customerName }}</a>
+              } @else {
+                {{ d.customerName }}
+              }
+            </div>
             <div class="col-md-2"><strong>{{ '::Level' | abpLocalization }}:</strong> <span class="badge bg-warning">{{ d.dunningLevel }}</span></div>
             <div class="col-md-2"><strong>{{ '::Date' | abpLocalization }}:</strong> {{ d.postingDate | date:'dd/MM/yyyy' }}</div>
             <div class="col-md-2"><strong>{{ '::Fee' | abpLocalization }}:</strong> {{ d.currency || 'MYR' }} {{ d.dunningFee | number:'1.2-2' }}</div>
@@ -170,6 +178,7 @@ import { ActivityLogComponent } from '../../shared/components/activity-log/activ
           </div>
         }
 
+        <app-document-connections documentType="Dunning" [documentId]="d.id!" />
         <app-activity-log documentType="Dunning" [documentId]="d.id!" />
       }
     </abp-page>

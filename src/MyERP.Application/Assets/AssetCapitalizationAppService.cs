@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
@@ -320,9 +321,31 @@ public class AssetCapitalizationAppService : ApplicationService, IAssetCapitaliz
             await _postingOrchestrator.ValidatePostingPeriodAsync(cap.CompanyId, cap.PostingDate, "AssetCapitalization");
         }
 
+        // Re-validate target & consumed asset lifecycle at Submit time (prevents double-consumption across concurrent drafts)
+        var targetAsset = await _assetRepository.FindAsync(cap.TargetAssetId);
+        if (targetAsset != null && targetAsset.Status is AssetStatus.Sold or AssetStatus.Scrapped or AssetStatus.Capitalized or AssetStatus.Cancelled)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("detail", $"Target asset '{targetAsset.AssetName}' cannot be capitalized in status {targetAsset.Status}.");
+        }
+
+        var loadedConsumedAssets = new List<(AssetCapitalizationAsset Row, Asset Asset)>();
+        foreach (var consumedRow in cap.ConsumedAssets)
+        {
+            var consumedAsset = await _assetRepository.FindAsync(consumedRow.AssetId);
+            if (consumedAsset != null)
+            {
+                if (consumedAsset.Status is AssetStatus.Sold or AssetStatus.Scrapped or AssetStatus.Capitalized or AssetStatus.Cancelled)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                        .WithData("detail", $"Consumed asset '{consumedAsset.AssetName}' is already {consumedAsset.Status} and cannot be consumed again.");
+                }
+                loadedConsumedAssets.Add((consumedRow, consumedAsset));
+            }
+        }
+
         cap.Submit();
 
-        var targetAsset = await _assetRepository.FindAsync(cap.TargetAssetId);
         if (targetAsset != null)
         {
             // Consumes stock items for real (StockLedgerEntry per item) and posts GL, returning the
@@ -353,26 +376,22 @@ public class AssetCapitalizationAppService : ApplicationService, IAssetCapitaliz
         }
 
         // Mark consumed assets as capitalized (ERPNext commit 2391c859b2 / a121c30b56)
-        foreach (var consumedRow in cap.ConsumedAssets)
+        foreach (var (_, consumedAsset) in loadedConsumedAssets)
         {
-            var consumedAsset = await _assetRepository.FindAsync(consumedRow.AssetId);
-            if (consumedAsset != null)
-            {
-                consumedAsset.MarkAsCapitalized(cap.PostingDate);
-                await _assetRepository.UpdateAsync(consumedAsset);
+            consumedAsset.MarkAsCapitalized(cap.PostingDate);
+            await _assetRepository.UpdateAsync(consumedAsset);
 
-                var activity = new AssetActivity(
-                    GuidGenerator.Create(),
-                    consumedAsset.Id,
-                    AssetActivityType.Capitalized,
-                    $"Asset consumed in Capitalization #{cap.CapitalizationNumber}",
-                    cap.PostingDate,
-                    $"Consumed into target asset {targetAsset?.AssetName ?? cap.TargetAssetName}",
-                    "AssetCapitalization",
-                    cap.Id.ToString(),
-                    CurrentTenant.Id);
-                await _activityRepository.InsertAsync(activity);
-            }
+            var activity = new AssetActivity(
+                GuidGenerator.Create(),
+                consumedAsset.Id,
+                AssetActivityType.Capitalized,
+                $"Asset consumed in Capitalization #{cap.CapitalizationNumber}",
+                cap.PostingDate,
+                $"Consumed into target asset {targetAsset?.AssetName ?? cap.TargetAssetName}",
+                "AssetCapitalization",
+                cap.Id.ToString(),
+                CurrentTenant.Id);
+            await _activityRepository.InsertAsync(activity);
         }
 
         await _repository.UpdateAsync(cap);
@@ -393,6 +412,14 @@ public class AssetCapitalizationAppService : ApplicationService, IAssetCapitaliz
             await _postingOrchestrator.ValidatePostingPeriodAsync(cap.CompanyId, cap.PostingDate, "AssetCapitalization");
         }
 
+        // ERPNext before_cancel: cannot cancel capitalization once target asset has been disposed
+        var targetAsset = await _assetRepository.FindAsync(cap.TargetAssetId);
+        if (targetAsset != null && targetAsset.Status is AssetStatus.Sold or AssetStatus.Scrapped or AssetStatus.Capitalized)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("detail", $"Cannot cancel Asset Capitalization because target asset '{targetAsset.AssetName}' is already {targetAsset.Status}.");
+        }
+
         cap.Cancel();
 
         if (cap.JournalEntryId.HasValue && _postingOrchestrator != null)
@@ -406,7 +433,6 @@ public class AssetCapitalizationAppService : ApplicationService, IAssetCapitaliz
             await _postingService.ReverseStockAsync(cap, CurrentTenant.Id);
         }
 
-        var targetAsset = await _assetRepository.FindAsync(cap.TargetAssetId);
         if (targetAsset != null)
         {
             targetAsset.ApplyRepairCapitalization(-1 * cap.TotalCapitalizedAmount, 0);

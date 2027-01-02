@@ -828,6 +828,383 @@ public class MigrationParityBatchTests
         poConn.Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("Payment Entry");
     }
 
+    [Fact]
+    public async Task PaymentRequest_Cancel_BlocksPartiallyPaidAndActivePaymentOrder()
+    {
+        var companyId = Guid.NewGuid();
+        var pr = new PaymentRequest(
+            Guid.NewGuid(), companyId, "SalesInvoice", Guid.NewGuid(),
+            Guid.NewGuid(), "Customer", 500m);
+        pr.Submit();
+        pr.ApplyPayment(200m, Guid.NewGuid());
+        pr.Status.ShouldBe(PaymentRequestStatus.PartiallyPaid);
+
+        // Domain guard: PartiallyPaid cannot be cancelled directly
+        Should.Throw<BusinessException>(() => pr.Cancel())
+            .Code.ShouldBe(MyERPDomainErrorCodes.InvalidStatusTransition);
+
+        // AppService guard: Initiated PR referenced by active PaymentOrder cannot be cancelled
+        var pr2 = new PaymentRequest(
+            Guid.NewGuid(), companyId, "PurchaseInvoice", Guid.NewGuid(),
+            Guid.NewGuid(), "Supplier", 300m);
+        pr2.Submit();
+
+        var po = new PaymentOrder(
+            Guid.NewGuid(), companyId, MyERP.Accounting.PaymentOrderType.PaymentRequest,
+            DateTime.Today, Guid.NewGuid());
+        po.AddReference("PaymentRequest", pr2.Id, 300m, pr2.PartyId, "Bank Transfer", Guid.NewGuid());
+
+        var prRepo = Substitute.For<IRepository<PaymentRequest, Guid>>();
+        prRepo.GetAsync(pr2.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(pr2);
+        var poRepo = Substitute.For<IRepository<PaymentOrder, Guid>>();
+        poRepo.WithDetailsAsync().Returns(new[] { po }.AsQueryable());
+        poRepo.WithDetailsAsync(Arg.Any<Expression<Func<PaymentOrder, object>>[]>())
+            .Returns(new[] { po }.AsQueryable());
+
+        var lazy = Substitute.For<IAbpLazyServiceProvider>();
+        lazy.LazyGetService<IRepository<PaymentOrder, Guid>>().Returns(poRepo);
+
+        var service = new MyERP.Accounting.PaymentRequestAppService(prRepo) { LazyServiceProvider = lazy };
+
+        var ex = await Should.ThrowAsync<BusinessException>(() => service.CancelAsync(pr2.Id));
+        ex.Code.ShouldBe(MyERPDomainErrorCodes.CannotCancelWithSubmittedDependents);
+        (ex.Data["dependent"]?.ToString() ?? string.Empty).ShouldContain("Payment Order");
+    }
+
+    [Fact]
+    public async Task PaymentOrderAppService_CancelAsync_BlocksFrozenAccountingPeriod()
+    {
+        var companyId = Guid.NewGuid();
+        var postingDate = new DateTime(2026, 2, 15);
+        var po = new PaymentOrder(
+            Guid.NewGuid(), companyId, MyERP.Accounting.PaymentOrderType.PaymentRequest,
+            postingDate, Guid.NewGuid());
+        po.AddReference("PaymentRequest", Guid.NewGuid(), 100m, Guid.NewGuid(), "Bank Transfer", Guid.NewGuid());
+        po.Submit();
+
+        var poRepo = Substitute.For<IRepository<PaymentOrder, Guid>>();
+        poRepo.WithDetailsAsync().Returns(new[] { po }.AsQueryable());
+        poRepo.WithDetailsAsync(Arg.Any<Expression<Func<PaymentOrder, object>>[]>())
+            .Returns(new[] { po }.AsQueryable());
+
+        var company = new Company(companyId, "Frozen PO Co")
+        {
+            AccountsFrozenTillDate = new DateTime(2026, 2, 28),
+        };
+        var companyRepo = Substitute.For<IRepository<Company, Guid>>();
+        companyRepo.FindAsync(companyId, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(company);
+        companyRepo.GetAsync(companyId, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(company);
+        var periodRepo = Substitute.For<IRepository<AccountingPeriod, Guid>>();
+        periodRepo.GetQueryableAsync().Returns(Array.Empty<AccountingPeriod>().AsQueryable());
+        var fy = new FiscalYear(Guid.NewGuid(), companyId, "FY2026", new DateTime(2026, 1, 1), new DateTime(2026, 12, 31));
+        var fyRepo = Substitute.For<IRepository<FiscalYear, Guid>>();
+        fyRepo.GetQueryableAsync().Returns(new[] { fy }.AsQueryable());
+
+        var settingsCache = CreateCompanySettingsCache(companyRepo);
+        var orchestrator = new DocumentPostingOrchestrator(
+            null!, null!, null!, null!, settingsCache, null!, null!,
+            periodRepo, fyRepo, companyRepo, null!, null!, null!);
+
+        var lazy = Substitute.For<IAbpLazyServiceProvider>();
+        lazy.LazyGetService<DocumentPostingOrchestrator>().Returns(orchestrator);
+
+        var service = new MyERP.Accounting.PaymentOrderAppService(
+            poRepo,
+            Substitute.For<IRepository<Supplier, Guid>>(),
+            Substitute.For<IRepository<BankAccount, Guid>>(),
+            fyRepo,
+            Substitute.For<IRepository<JournalEntry, Guid>>(),
+            Substitute.For<IRepository<PaymentRequest, Guid>>(),
+            Substitute.For<IRepository<PaymentEntry, Guid>>(),
+            Substitute.For<IDocumentNumberGenerator>())
+        {
+            LazyServiceProvider = lazy,
+        };
+
+        var ex = await Should.ThrowAsync<BusinessException>(() => service.CancelAsync(po.Id));
+        ex.Code.ShouldBe(MyERPDomainErrorCodes.AccountingPeriodClosed);
+    }
+
+    [Fact]
+    public async Task AssetRepairAppService_CancelAsync_BlocksDisposedAssetAndFrozenPeriod()
+    {
+        var companyId = Guid.NewGuid();
+        var asset = new MyERP.Assets.Entities.Asset(
+            Guid.NewGuid(), companyId, "AST-001", "Lathe", new DateTime(2025, 1, 1), 10000m);
+        asset.Submit();
+
+        var repair = new MyERP.Assets.Entities.AssetRepair(
+            Guid.NewGuid(), "AR-001", companyId, asset.Id)
+        {
+            FailureDate = new DateTime(2026, 3, 10),
+        };
+        repair.Complete(new DateTime(2026, 3, 12));
+
+        var repairRepo = Substitute.For<IRepository<MyERP.Assets.Entities.AssetRepair, Guid>>();
+        repairRepo.WithDetailsAsync(Arg.Any<Expression<Func<MyERP.Assets.Entities.AssetRepair, object>>[]>())
+            .Returns(new[] { repair }.AsQueryable());
+        var assetRepo = Substitute.For<IRepository<MyERP.Assets.Entities.Asset, Guid>>();
+        assetRepo.FindAsync(asset.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(asset);
+        assetRepo.GetAsync(asset.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(asset);
+
+        var company = new Company(companyId, "Repair Co")
+        {
+            AccountsFrozenTillDate = new DateTime(2026, 3, 31),
+        };
+        var companyRepo = Substitute.For<IRepository<Company, Guid>>();
+        companyRepo.FindAsync(companyId, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(company);
+        companyRepo.GetAsync(companyId, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(company);
+        var periodRepo = Substitute.For<IRepository<AccountingPeriod, Guid>>();
+        periodRepo.GetQueryableAsync().Returns(Array.Empty<AccountingPeriod>().AsQueryable());
+        var fy = new FiscalYear(Guid.NewGuid(), companyId, "FY2026", new DateTime(2026, 1, 1), new DateTime(2026, 12, 31));
+        var fyRepo = Substitute.For<IRepository<FiscalYear, Guid>>();
+        fyRepo.GetQueryableAsync().Returns(new[] { fy }.AsQueryable());
+
+        var settingsCache = CreateCompanySettingsCache(companyRepo);
+        var orchestrator = new DocumentPostingOrchestrator(
+            null!, null!, null!, null!, settingsCache, null!, null!,
+            periodRepo, fyRepo, companyRepo, null!, null!, null!);
+
+        var asyncExecuter = Substitute.For<Volo.Abp.Linq.IAsyncQueryableExecuter>();
+        asyncExecuter.FirstOrDefaultAsync(
+                Arg.Any<IQueryable<MyERP.Assets.Entities.AssetRepair>>(),
+                Arg.Any<Expression<Func<MyERP.Assets.Entities.AssetRepair, bool>>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(ci => Task.FromResult(
+                ci.ArgAt<IQueryable<MyERP.Assets.Entities.AssetRepair>>(0)
+                    .FirstOrDefault(ci.ArgAt<Expression<Func<MyERP.Assets.Entities.AssetRepair, bool>>>(1).Compile())));
+        var lazy = Substitute.For<IAbpLazyServiceProvider>();
+        lazy.LazyGetService<DocumentPostingOrchestrator>().Returns(orchestrator);
+        lazy.LazyGetRequiredService<Volo.Abp.Linq.IAsyncQueryableExecuter>().Returns(asyncExecuter);
+        lazy.LazyGetService<Volo.Abp.Linq.IAsyncQueryableExecuter>(Arg.Any<Func<IServiceProvider, object>>()).Returns(asyncExecuter);
+
+        var service = new MyERP.Assets.AssetRepairAppService(
+            repairRepo,
+            assetRepo,
+            Substitute.For<IRepository<MyERP.Assets.Entities.AssetActivity, Guid>>(),
+            Substitute.For<IRepository<PurchaseInvoice, Guid>>(),
+            Substitute.For<IRepository<JournalEntry, Guid>>(),
+            new AssetRepairMapper(),
+            new MyERP.Assets.DomainServices.AssetLifecycleManager(
+                assetRepo,
+                Substitute.For<IRepository<MyERP.Assets.Entities.AssetCategory, Guid>>(),
+                companyRepo,
+                fyRepo,
+                Substitute.For<IRepository<JournalEntry, Guid>>(),
+                Substitute.For<IDocumentNumberGenerator>()))
+        {
+            LazyServiceProvider = lazy,
+        };
+
+        // 1. Frozen period blocks cancel on active asset
+        var frozenEx = await Should.ThrowAsync<BusinessException>(() => service.CancelAsync(repair.Id));
+        frozenEx.Code.ShouldBe(MyERPDomainErrorCodes.AccountingPeriodClosed);
+
+        // 2. Unfreeze period and dispose asset -> Sold asset blocks cancel
+        company.AccountsFrozenTillDate = null;
+        asset.Sell(new DateTime(2026, 5, 1), 8000m);
+        var disposedEx = await Should.ThrowAsync<BusinessException>(() => service.CancelAsync(repair.Id));
+        disposedEx.Code.ShouldBe(MyERPDomainErrorCodes.InvalidStatusTransition);
+    }
+
+    [Fact]
+    public async Task AssetCapitalizationAppService_SubmitAndCancel_BlocksDisposedAssets()
+    {
+        var companyId = Guid.NewGuid();
+        var target = new MyERP.Assets.Entities.Asset(
+            Guid.NewGuid(), companyId, "AST-TGT", "Composite Machine", new DateTime(2026, 1, 1), 5000m);
+        var consumed = new MyERP.Assets.Entities.Asset(
+            Guid.NewGuid(), companyId, "AST-SRC", "Motor", new DateTime(2025, 1, 1), 1500m);
+        consumed.Submit();
+        consumed.MarkAsCapitalized(new DateTime(2026, 2, 1));
+
+        var cap = new MyERP.Assets.Entities.AssetCapitalization(
+            Guid.NewGuid(), companyId, "ACAP-001", new DateTime(2026, 3, 1), target.Id);
+        cap.AddConsumedAsset(consumed.Id, consumed.AssetName, 1500m);
+
+        var capRepo = Substitute.For<IRepository<MyERP.Assets.Entities.AssetCapitalization, Guid>>();
+        capRepo.WithDetailsAsync(Arg.Any<Expression<Func<MyERP.Assets.Entities.AssetCapitalization, object>>[]>())
+            .Returns(new[] { cap }.AsQueryable());
+        var assetRepo = Substitute.For<IRepository<MyERP.Assets.Entities.Asset, Guid>>();
+        assetRepo.FindAsync(target.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(target);
+        assetRepo.FindAsync(consumed.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(consumed);
+        assetRepo.GetAsync(target.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(target);
+        assetRepo.GetAsync(consumed.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(consumed);
+
+        var company = new Company(companyId, "Cap Co");
+        var companyRepo = Substitute.For<IRepository<Company, Guid>>();
+        companyRepo.FindAsync(companyId, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(company);
+        companyRepo.GetAsync(companyId, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(company);
+        var periodRepo = Substitute.For<IRepository<AccountingPeriod, Guid>>();
+        periodRepo.GetQueryableAsync().Returns(Array.Empty<AccountingPeriod>().AsQueryable());
+        var fy = new FiscalYear(Guid.NewGuid(), companyId, "FY2026", new DateTime(2026, 1, 1), new DateTime(2026, 12, 31));
+        var fyRepo = Substitute.For<IRepository<FiscalYear, Guid>>();
+        fyRepo.GetQueryableAsync().Returns(new[] { fy }.AsQueryable());
+
+        var settingsCache = CreateCompanySettingsCache(companyRepo);
+        var orchestrator = new DocumentPostingOrchestrator(
+            null!, null!, null!, null!, settingsCache, null!, null!,
+            periodRepo, fyRepo, companyRepo, null!, null!, null!);
+
+        var service = new MyERP.Assets.AssetCapitalizationAppService(
+            capRepo,
+            assetRepo,
+            Substitute.For<IRepository<MyERP.Assets.Entities.AssetActivity, Guid>>(),
+            new AssetCapitalizationMapper(),
+            null!,
+            orchestrator);
+
+        // 1. Consumed asset already Capitalized -> SubmitAsync blocked
+        var submitEx = await Should.ThrowAsync<BusinessException>(() => service.SubmitAsync(cap.Id));
+        submitEx.Code.ShouldBe(MyERPDomainErrorCodes.InvalidStatusTransition);
+
+        // 2. Submitted capitalization whose target asset was later Sold -> CancelAsync blocked
+        var submittedCap = new MyERP.Assets.Entities.AssetCapitalization(
+            Guid.NewGuid(), companyId, "ACAP-002", new DateTime(2026, 3, 2), target.Id);
+        submittedCap.AddServiceItem(Guid.NewGuid(), "Install", 500m);
+        submittedCap.Submit();
+        target.Submit();
+        target.Sell(new DateTime(2026, 4, 1), 6000m);
+
+        capRepo.WithDetailsAsync(Arg.Any<Expression<Func<MyERP.Assets.Entities.AssetCapitalization, object>>[]>())
+            .Returns(new[] { submittedCap }.AsQueryable());
+
+        var cancelEx = await Should.ThrowAsync<BusinessException>(() => service.CancelAsync(submittedCap.Id));
+        cancelEx.Code.ShouldBe(MyERPDomainErrorCodes.InvalidStatusTransition);
+    }
+
+    [Fact]
+    public async Task LeaveManager_RestoreOnCancellation_SkipsUnpaidLeave_And_RejectedLeaveCannotBeCancelled()
+    {
+        var companyId = Guid.NewGuid();
+        var employeeId = Guid.NewGuid();
+        var unpaidType = new LeaveType(Guid.NewGuid(), "Unpaid Leave", 30m) { IsPaidLeave = false };
+        var allocation = new LeaveAllocation(
+            Guid.NewGuid(), companyId, employeeId, unpaidType.Id,
+            new DateTime(2026, 1, 1), new DateTime(2026, 12, 31), 10m);
+        allocation.DeductLeave(2m);
+
+        var app = new LeaveApplication(
+            Guid.NewGuid(), companyId, employeeId, unpaidType.Id,
+            new DateTime(2026, 6, 1), new DateTime(2026, 6, 3), 3m);
+
+        var leaveRepo = Substitute.For<IRepository<LeaveApplication, Guid>>();
+        var allocRepo = Substitute.For<IRepository<LeaveAllocation, Guid>>();
+        allocRepo.GetQueryableAsync().Returns(new[] { allocation }.AsQueryable());
+        var typeRepo = Substitute.For<IRepository<LeaveType, Guid>>();
+        typeRepo.FindAsync(unpaidType.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(unpaidType);
+
+        var manager = new MyERP.HumanResources.DomainServices.LeaveManager(leaveRepo, allocRepo, typeRepo);
+        await manager.RestoreOnCancellationAsync(app);
+
+        // Unpaid leave must not inflate allocation balance on cancellation
+        allocation.LeavesUsed.ShouldBe(2m);
+        await allocRepo.DidNotReceive().UpdateAsync(Arg.Any<LeaveAllocation>(), Arg.Any<bool>(), Arg.Any<CancellationToken>());
+
+        // Rejected leave application cannot be cancelled
+        app.Reject();
+        Should.Throw<BusinessException>(() => app.Cancel())
+            .Code.ShouldBe(MyERPDomainErrorCodes.InvalidStatusTransition);
+    }
+
+    [Fact]
+    public async Task DocumentConnectionsAppService_ReturnsConnectionsForBatch3Documents()
+    {
+        var companyId = Guid.NewGuid();
+        var lazy = Substitute.For<IAbpLazyServiceProvider>();
+
+        var customer = new MyERP.Sales.Entities.Customer(Guid.NewGuid(), companyId, "Batch3 Customer");
+        var dn = new MyERP.Sales.Entities.DeliveryNote(Guid.NewGuid(), companyId, customer.Id, Guid.NewGuid(), "DN-300", DateTime.Today);
+        var ps = new MyERP.Sales.Entities.PackingSlip(Guid.NewGuid(), companyId, dn.Id, 1, 2);
+
+        var psRepo = Substitute.For<IRepository<MyERP.Sales.Entities.PackingSlip, Guid>>();
+        psRepo.FindAsync(ps.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(ps);
+        var dnRepo = Substitute.For<IRepository<MyERP.Sales.Entities.DeliveryNote, Guid>>();
+        dnRepo.FindAsync(dn.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(dn);
+        var custRepo = Substitute.For<IRepository<MyERP.Sales.Entities.Customer, Guid>>();
+        custRepo.FindAsync(customer.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(customer);
+
+        var so = new MyERP.Sales.Entities.SalesOrder(Guid.NewGuid(), companyId, customer.Id, "SO-300", DateTime.Today);
+        var pf = new MyERP.Sales.Entities.ProformaInvoice(Guid.NewGuid(), companyId, so.Id, customer.Id, DateTime.Today);
+        var pfRepo = Substitute.For<IRepository<MyERP.Sales.Entities.ProformaInvoice, Guid>>();
+        pfRepo.FindAsync(pf.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(pf);
+        var soRepo = Substitute.For<IRepository<MyERP.Sales.Entities.SalesOrder, Guid>>();
+        soRepo.FindAsync(so.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(so);
+
+        var bo = new MyERP.Sales.Entities.BlanketOrder(
+            Guid.NewGuid(), companyId, "BO-300", "Selling", customer.Id, DateTime.Today, DateTime.Today.AddMonths(3));
+        so.AddItem(Guid.NewGuid(), "Part", 5m, 10m, 0m);
+        so.Items[0].BlanketOrderId = bo.Id;
+        soRepo.GetQueryableAsync().Returns(new[] { so }.AsQueryable());
+        var boRepo = Substitute.For<IRepository<MyERP.Sales.Entities.BlanketOrder, Guid>>();
+        boRepo.FindAsync(bo.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(bo);
+        var poRepo = Substitute.For<IRepository<PurchaseOrder, Guid>>();
+        poRepo.GetQueryableAsync().Returns(Array.Empty<PurchaseOrder>().AsQueryable());
+        var qRepo = Substitute.For<IRepository<MyERP.Sales.Entities.Quotation, Guid>>();
+        qRepo.GetQueryableAsync().Returns(Array.Empty<MyERP.Sales.Entities.Quotation>().AsQueryable());
+
+        var si = new MyERP.Sales.Entities.SalesInvoice(Guid.NewGuid(), companyId, customer.Id, "SI-300", DateTime.Today);
+        var pr = new PaymentRequest(Guid.NewGuid(), companyId, "SalesInvoice", si.Id, customer.Id, "Customer", 100m);
+        var prRepo = Substitute.For<IRepository<PaymentRequest, Guid>>();
+        prRepo.FindAsync(pr.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(pr);
+        var siRepo = Substitute.For<IRepository<MyERP.Sales.Entities.SalesInvoice, Guid>>();
+        siRepo.FindAsync(si.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(si);
+        siRepo.GetQueryableAsync().Returns(new[] { si }.AsQueryable());
+        var payOrderRepo = Substitute.For<IRepository<PaymentOrder, Guid>>();
+        payOrderRepo.GetQueryableAsync().Returns(Array.Empty<PaymentOrder>().AsQueryable());
+
+        var dun = new MyERP.Sales.Entities.Dunning(Guid.NewGuid(), companyId, customer.Id, DateTime.Today, 1);
+        dun.AddOverduePayment(si.Id, 100m, DateTime.Today.AddDays(-10), 10);
+        var dunRepo = Substitute.For<IRepository<MyERP.Sales.Entities.Dunning, Guid>>();
+        dunRepo.WithDetailsAsync(Arg.Any<Expression<Func<MyERP.Sales.Entities.Dunning, object>>[]>())
+            .Returns(new[] { dun }.AsQueryable());
+        var jeRepo = Substitute.For<IRepository<JournalEntry, Guid>>();
+        jeRepo.GetQueryableAsync().Returns(Array.Empty<JournalEntry>().AsQueryable());
+        var peRepo = Substitute.For<IRepository<PaymentEntry, Guid>>();
+        peRepo.GetQueryableAsync().Returns(Array.Empty<PaymentEntry>().AsQueryable());
+
+        var receipt = new PurchaseReceipt(Guid.NewGuid(), companyId, Guid.NewGuid(), Guid.NewGuid(), "PR-300", DateTime.Today);
+        var lcv = new LandedCostVoucher(Guid.NewGuid(), companyId, DateTime.Today);
+        lcv.AddItem(receipt.Id, "PurchaseReceipt", Guid.NewGuid(), 5m, 100m, "Part");
+        var lcvRepo = Substitute.For<IRepository<LandedCostVoucher, Guid>>();
+        lcvRepo.WithDetailsAsync(Arg.Any<Expression<Func<LandedCostVoucher, object>>[]>())
+            .Returns(new[] { lcv }.AsQueryable());
+        var precRepo = Substitute.For<IRepository<PurchaseReceipt, Guid>>();
+        precRepo.GetQueryableAsync().Returns(new[] { receipt }.AsQueryable());
+
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.PackingSlip, Guid>>().Returns(psRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.DeliveryNote, Guid>>().Returns(dnRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.Customer, Guid>>().Returns(custRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.ProformaInvoice, Guid>>().Returns(pfRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.SalesOrder, Guid>>().Returns(soRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.BlanketOrder, Guid>>().Returns(boRepo);
+        lazy.LazyGetRequiredService<IRepository<PurchaseOrder, Guid>>().Returns(poRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.Quotation, Guid>>().Returns(qRepo);
+        lazy.LazyGetRequiredService<IRepository<PaymentRequest, Guid>>().Returns(prRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.SalesInvoice, Guid>>().Returns(siRepo);
+        lazy.LazyGetRequiredService<IRepository<PaymentOrder, Guid>>().Returns(payOrderRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.Dunning, Guid>>().Returns(dunRepo);
+        lazy.LazyGetRequiredService<IRepository<JournalEntry, Guid>>().Returns(jeRepo);
+        lazy.LazyGetRequiredService<IRepository<PaymentEntry, Guid>>().Returns(peRepo);
+        lazy.LazyGetRequiredService<IRepository<LandedCostVoucher, Guid>>().Returns(lcvRepo);
+        lazy.LazyGetRequiredService<IRepository<PurchaseReceipt, Guid>>().Returns(precRepo);
+
+        var service = new DocumentConnectionsAppService { LazyServiceProvider = lazy };
+
+        (await service.GetConnectionsAsync("PackingSlip", ps.Id))
+            .Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("Delivery Note");
+        (await service.GetConnectionsAsync("ProformaInvoice", pf.Id))
+            .Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("Sales Order");
+        (await service.GetConnectionsAsync("BlanketOrder", bo.Id))
+            .Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("Sales Order");
+        (await service.GetConnectionsAsync("PaymentRequest", pr.Id))
+            .Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("Sales Invoice");
+        (await service.GetConnectionsAsync("Dunning", dun.Id))
+            .Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("Sales Invoice");
+        (await service.GetConnectionsAsync("LandedCostVoucher", lcv.Id))
+            .Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("Purchase Receipt");
+    }
+
     private static CompanySettingsCache CreateCompanySettingsCache(IRepository<Company, Guid> companyRepo)
     {
         var cache = Substitute.For<IDistributedCache<CompanySettingsCacheItem>>();

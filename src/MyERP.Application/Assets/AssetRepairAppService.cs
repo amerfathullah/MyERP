@@ -573,6 +573,13 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
         if (repair == null)
             throw new BusinessException(MyERPDomainErrorCodes.EntityNotFound);
 
+        var completePostingDate = repair.CompletionDate ?? repair.FailureDate ?? MalaysiaTime.Today;
+        var completeOrchestrator = LazyServiceProvider?.LazyGetService<DocumentPostingOrchestrator>();
+        if (completeOrchestrator != null)
+        {
+            await completeOrchestrator.ValidatePostingPeriodAsync(repair.CompanyId, completePostingDate, "AssetRepair");
+        }
+
         repair.Complete();
 
         // Re-check the GL allocation cap at completion (ERPNext re-runs validate() on submit): two
@@ -701,6 +708,24 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
             throw new BusinessException(MyERPDomainErrorCodes.EntityNotFound);
 
         var wasCompleted = repair.Status == AssetRepairStatus.Completed;
+        var cancelPostingDate = repair.CompletionDate ?? repair.FailureDate ?? MalaysiaTime.Today;
+        var postingOrchestrator = LazyServiceProvider?.LazyGetService<DocumentPostingOrchestrator>();
+
+        if (wasCompleted)
+        {
+            var assetForGuard = await _assetRepository.FindAsync(repair.AssetId);
+            if (assetForGuard != null && assetForGuard.Status is AssetStatus.Sold or AssetStatus.Scrapped or AssetStatus.Capitalized)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                    .WithData("detail", $"Cannot cancel completed repair for disposed asset '{assetForGuard.AssetName}' (status: {assetForGuard.Status}).");
+            }
+
+            if (postingOrchestrator != null)
+            {
+                await postingOrchestrator.ValidatePostingPeriodAsync(repair.CompanyId, cancelPostingDate, "AssetRepair");
+            }
+        }
+
         repair.Cancel();
 
         var capitalizedCost = wasCompleted
@@ -709,7 +734,7 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
 
         if (wasCompleted)
         {
-            // Reverse consumed stock items with compensating inward SLE + Bin updates
+            // Reverse consumed stock items with compensating inward SLE + Bin updates at repair posting date
             if (repair.StockItems.Any())
             {
                 var valuationService = LazyServiceProvider?.LazyGetService<StockValuationService>();
@@ -725,7 +750,7 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
                             repair.CompanyId,
                             stockItem.ItemId,
                             stockItem.WarehouseId.Value,
-                            MalaysiaTime.Now,
+                            cancelPostingDate,
                             stockItem.Qty,
                             incomingRate: stockItem.ValuationRate,
                             voucherType: "AssetRepair",
@@ -748,7 +773,6 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
             }
 
             // Reverse posted capitalization GL if any was created for this repair
-            var postingOrchestrator = LazyServiceProvider?.LazyGetService<DocumentPostingOrchestrator>();
             if (postingOrchestrator != null)
             {
                 var postedJeIds = (await _journalEntryRepository.GetQueryableAsync())

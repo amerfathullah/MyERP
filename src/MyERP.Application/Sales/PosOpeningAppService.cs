@@ -45,6 +45,12 @@ public class PosOpeningAppService : ApplicationService, IPosOpeningAppService
         if (!string.IsNullOrWhiteSpace(input.Status) && Enum.TryParse<PosOpeningStatus>(input.Status, true, out var status))
             query = query.Where(x => x.Status == status);
 
+        if (input.FromDate.HasValue)
+            query = query.Where(x => x.OpeningDate >= input.FromDate.Value.Date);
+
+        if (input.ToDate.HasValue)
+            query = query.Where(x => x.OpeningDate < input.ToDate.Value.Date.AddDays(1));
+
         var count = query.Count();
         var list = query.OrderByDescending(x => x.OpeningDate)
             .Skip(input.SkipCount).Take(input.MaxResultCount).ToList();

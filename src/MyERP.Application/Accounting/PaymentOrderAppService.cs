@@ -245,10 +245,16 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
     public async Task<PaymentOrderDto> CancelAsync(Guid id)
     {
         var entity = (await _repository.WithDetailsAsync()).First(o => o.Id == id);
+
+        var orchestrator = LazyServiceProvider?.LazyGetService<DocumentPostingOrchestrator>();
+        if (orchestrator != null && entity.Status == DocumentStatus.Submitted)
+        {
+            await orchestrator.ValidatePostingPeriodAsync(entity.CompanyId, entity.PostingDate, "PaymentOrder");
+        }
+
         entity.Cancel();
 
         // Reverse any posted bank/cash Journal Entries created by MakePaymentRecordsAsync
-        var orchestrator = LazyServiceProvider?.LazyGetService<DocumentPostingOrchestrator>();
         if (orchestrator != null)
         {
             await orchestrator.ReverseGlForDocumentAsync("PaymentOrder", entity.Id);
@@ -434,6 +440,12 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
             order.CompanyId, supplier, bankAccount, order.PostingDate);
 
         var postingDate = order.PostingDate.Date;
+        var postOrchestrator = LazyServiceProvider?.LazyGetService<DocumentPostingOrchestrator>();
+        if (postOrchestrator != null)
+        {
+            await postOrchestrator.ValidatePostingPeriodAsync(order.CompanyId, order.PostingDate, "PaymentOrder");
+        }
+
         var fyQuery = await _fiscalYearRepository.GetQueryableAsync();
         var fiscalYear = fyQuery
             .Where(f => f.CompanyId == order.CompanyId && !f.IsClosed)

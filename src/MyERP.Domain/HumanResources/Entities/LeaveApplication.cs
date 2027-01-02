@@ -70,7 +70,7 @@ public class LeaveApplication : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     public void Cancel()
     {
-        if (Status is LeaveApplicationStatus.Cancelled)
+        if (Status is LeaveApplicationStatus.Cancelled or LeaveApplicationStatus.Rejected)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
         Status = LeaveApplicationStatus.Cancelled;
     }

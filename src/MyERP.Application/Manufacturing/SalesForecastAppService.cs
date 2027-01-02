@@ -50,6 +50,21 @@ public class SalesForecastAppService : ApplicationService, ISalesForecastAppServ
         if (input.CompanyId.HasValue)
             query = query.Where(f => f.CompanyId == input.CompanyId.Value);
 
+        if (!string.IsNullOrWhiteSpace(input.Filter))
+        {
+            var filter = input.Filter;
+            query = query.Where(f => f.ForecastNumber.Contains(filter));
+        }
+
+        if (!string.IsNullOrWhiteSpace(input.Status) && Enum.TryParse<DocumentStatus>(input.Status, true, out var status))
+            query = query.Where(f => f.Status == status);
+
+        if (input.FromDate.HasValue)
+            query = query.Where(f => f.FromDate >= input.FromDate.Value.Date);
+
+        if (input.ToDate.HasValue)
+            query = query.Where(f => f.FromDate < input.ToDate.Value.Date.AddDays(1));
+
         var totalCount = query.Count();
         var items = query.OrderByDescending(f => f.CreationTime).Skip(input.SkipCount).Take(input.MaxResultCount).ToList();
         return new PagedResultDto<SalesForecastDto>(totalCount, items.Select(ToDto).ToList());

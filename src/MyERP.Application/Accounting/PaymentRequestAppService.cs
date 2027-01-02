@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using MyERP.Accounting.DomainServices;
 using MyERP.Accounting.Entities;
+using MyERP.Core;
 using MyERP.Permissions;
 using MyERP.Shared;
 using Microsoft.AspNetCore.Authorization;
@@ -477,6 +478,7 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
     public async Task<PaymentRequestDto> CancelAsync(Guid id)
     {
         var pr = await _repository.GetAsync(id);
+        await ValidateNoActivePaymentOrderAsync(pr.Id);
         var previousStatus = pr.Status.ToString();
         pr.Cancel();
         await _repository.UpdateAsync(pr);
@@ -744,8 +746,31 @@ public class PaymentRequestAppService : ApplicationService, IPaymentRequestAppSe
             CanResendEmail = pr.IsOpen && pr.PaymentRequestType == "Inward",
             CanMarkFailed = pr.Status == PaymentRequestStatus.Initiated,
             CanRetry = pr.Status == PaymentRequestStatus.Failed,
-            CanCancel = pr.Status is PaymentRequestStatus.Draft or PaymentRequestStatus.Failed || pr.IsOpen
+            CanCancel = pr.Status is PaymentRequestStatus.Draft or PaymentRequestStatus.Initiated or PaymentRequestStatus.Failed
         };
+    }
+
+    private async Task ValidateNoActivePaymentOrderAsync(Guid paymentRequestId)
+    {
+        var poRepo = LazyServiceProvider?.LazyGetService<IRepository<PaymentOrder, Guid>>();
+        if (poRepo == null) return;
+
+        var hasActiveOrder = (await poRepo.WithDetailsAsync(o => o.References)).Any(o =>
+            o.Status != DocumentStatus.Cancelled
+            && o.References.Any(r => r.ReferenceType == "PaymentRequest" && r.ReferenceId == paymentRequestId));
+        if (!hasActiveOrder)
+        {
+            hasActiveOrder = (await poRepo.GetQueryableAsync()).Any(o =>
+                o.Status != DocumentStatus.Cancelled
+                && o.References.Any(r => r.ReferenceType == "PaymentRequest" && r.ReferenceId == paymentRequestId));
+        }
+
+        if (hasActiveOrder)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.CannotCancelWithSubmittedDependents)
+                .WithData("documentType", "Payment Request")
+                .WithData("dependent", "Payment Order");
+        }
     }
 
     public async Task<PaymentRequestReferenceDefaultsDto> GetReferenceDefaultsAsync(string referenceDoctype, Guid referenceId)

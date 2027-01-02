@@ -368,6 +368,9 @@ public abstract class DocumentAmendmentParityTests<TStartupModule> : MyERPApplic
             var sqService = GetRequiredService<ISupplierQuotationAppService>();
 
             var company = await companyRepo.InsertAsync(new Company(Guid.NewGuid(), "Amend PO SQ Co") { CurrencyCode = "MYR" }, autoSave: true);
+            var fyRepo = GetRequiredService<IRepository<FiscalYear, Guid>>();
+            var year = DateTime.Today.Year;
+            await fyRepo.InsertAsync(new FiscalYear(Guid.NewGuid(), company.Id, $"FY{year}", new DateTime(year, 1, 1), new DateTime(year, 12, 31)), autoSave: true);
             var seriesRepo = GetRequiredService<IRepository<DocumentSeries, Guid>>();
             await seriesRepo.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "PaymentOrder", "PaymentOrder", "PMO-AM-"), autoSave: true);
             await seriesRepo.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "SQ", "SQ", "SQ-AM-"), autoSave: true);

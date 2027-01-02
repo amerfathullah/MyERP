@@ -7,6 +7,7 @@ import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { PaymentRequestService } from '../../proxy/accounting/payment-request.service';
 import type { PaymentRequestDto, PaymentRequestPaymentDto, PaymentRequestSubscriptionPlanDto } from '../../proxy/accounting/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
@@ -14,7 +15,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 @Component({
   selector: 'app-payment-request-detail',
   standalone: true,
-  imports: [CommonModule, RouterLink, PageModule, LocalizationPipe, StatusBadgeComponent, BreadcrumbComponent, ActivityLogComponent],
+  imports: [CommonModule, RouterLink, PageModule, LocalizationPipe, StatusBadgeComponent, BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent],
   template: `
     <app-breadcrumb />
     @if (entity(); as pr) {
@@ -268,6 +269,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
         }
 
         <!-- Activity Log -->
+        <app-document-connections documentType="PaymentRequest" [documentId]="pr.id!" />
         <app-activity-log documentType="PaymentRequest" [documentId]="pr.id!" />
       </div>
     } @else {

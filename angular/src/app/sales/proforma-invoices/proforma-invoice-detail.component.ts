@@ -8,12 +8,13 @@ import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-proforma-invoice-detail',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, LocalizationPipe, StatusBadgeComponent, BreadcrumbComponent, ActivityLogComponent],
+  imports: [CommonModule, FormsModule, RouterModule, LocalizationPipe, StatusBadgeComponent, BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-breadcrumb />
@@ -47,7 +48,11 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
             <div class="row mb-4">
               <div class="col-md-3">
                 <label class="form-label text-muted small mb-0">{{ '::Customer' | abpLocalization }}</label>
-                <div class="fw-semibold">{{ proforma()!.customerName || '—' }}</div>
+                @if (proforma()!.customerId) {
+                  <div class="fw-semibold"><a [routerLink]="['/customers', proforma()!.customerId]">{{ proforma()!.customerName || '—' }}</a></div>
+                } @else {
+                  <div class="fw-semibold">{{ proforma()!.customerName || '—' }}</div>
+                }
               </div>
               <div class="col-md-3">
                 <label class="form-label text-muted small mb-0">{{ '::SalesOrder' | abpLocalization }}</label>
@@ -149,6 +154,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
           </div>
         </div>
 
+        <app-document-connections documentType="ProformaInvoice" [documentId]="proforma()!.id" />
         <app-activity-log documentType="ProformaInvoice" [documentId]="proforma()!.id" />
       }
     </div>

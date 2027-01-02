@@ -7,13 +7,14 @@ import { Confirmation, ToasterService, ConfirmationService } from '@abp/ng.theme
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { PackingSlipService } from '../../proxy/sales/packing-slip.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-packing-slip-detail',
   standalone: true,
-  imports: [CommonModule, RouterModule, PageModule, LocalizationPipe, StatusBadgeComponent, BreadcrumbComponent, ActivityLogComponent],
+  imports: [CommonModule, RouterModule, PageModule, LocalizationPipe, StatusBadgeComponent, BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-breadcrumb />
@@ -113,6 +114,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
         </div>
 
         <!-- Activity Log -->
+        <app-document-connections documentType="PackingSlip" [documentId]="slipId" />
         <app-activity-log documentType="PackingSlip" [documentId]="slipId" />
       }
     </abp-page>

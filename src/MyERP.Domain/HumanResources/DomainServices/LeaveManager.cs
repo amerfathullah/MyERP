@@ -119,6 +119,12 @@ public class LeaveManager : DomainService
     /// </summary>
     public async Task RestoreOnCancellationAsync(LeaveApplication application)
     {
+        var leaveType = await _leaveTypeRepository.FindAsync(application.LeaveTypeId);
+        if (leaveType != null && !leaveType.IsPaidLeave)
+        {
+            return;
+        }
+
         var allocation = await FindAllocationAsync(
             application.EmployeeId, application.LeaveTypeId, application.FromDate);
 

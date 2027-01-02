@@ -76,6 +76,13 @@ public class MasterProductionScheduleAppService : ApplicationService, IMasterPro
         var query = await _repository.GetQueryableAsync();
         if (input.CompanyId.HasValue)
             query = query.Where(s => s.CompanyId == input.CompanyId.Value);
+        if (!string.IsNullOrWhiteSpace(input.Filter))
+        {
+            var filter = input.Filter;
+            query = query.Where(s => s.ScheduleNumber.Contains(filter));
+        }
+        if (!string.IsNullOrWhiteSpace(input.Status) && Enum.TryParse<DocumentStatus>(input.Status, true, out var status))
+            query = query.Where(s => s.Status == status);
         if (input.FromDate.HasValue)
         {
             var fromDate = DateRangeHelper.StartOfDay(input.FromDate.Value);

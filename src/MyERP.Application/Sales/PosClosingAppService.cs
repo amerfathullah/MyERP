@@ -63,6 +63,12 @@ public class PosClosingAppService : ApplicationService, IPosClosingAppService
         if (!string.IsNullOrWhiteSpace(input.Status) && Enum.TryParse<PosClosingStatus>(input.Status, true, out var status))
             query = query.Where(x => x.Status == status);
 
+        if (input.FromDate.HasValue)
+            query = query.Where(x => x.PostingDate >= input.FromDate.Value.Date);
+
+        if (input.ToDate.HasValue)
+            query = query.Where(x => x.PostingDate < input.ToDate.Value.Date.AddDays(1));
+
         var count = query.Count();
         var list = query.OrderByDescending(x => x.PostingDate)
             .Skip(input.SkipCount).Take(input.MaxResultCount).ToList();
