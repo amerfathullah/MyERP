@@ -144,7 +144,8 @@
         [showAccounting]="true" />
     }
 
-    <!-- Activity Log -->
+    <!-- Connections & Activity Log -->
+    <app-document-connections documentType="StockClosingEntry" [documentId]="entry.id!" />
     <app-activity-log documentType="StockClosingEntry" [documentId]="entry.id!" />
   }
 </abp-page>

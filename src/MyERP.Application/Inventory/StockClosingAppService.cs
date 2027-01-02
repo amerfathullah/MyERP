@@ -114,7 +114,11 @@ public class StockClosingAppService : ApplicationService, IStockClosingAppServic
 
         var closing = await _closingService.GenerateClosingAsync(
             input.CompanyId, input.ToDate, CurrentTenant.Id);
-        return ObjectMapper.Map<StockClosingEntry, StockClosingEntryDto>(closing);
+        await TryLogActivityAsync(closing, "Generated", "Draft", closing.Status.ToString(),
+            $"Stock Closing generated up to {closing.ToDate:yyyy-MM-dd} ({closing.TotalEntries} balances)");
+        return LazyServiceProvider != null
+            ? ObjectMapper.Map<StockClosingEntry, StockClosingEntryDto>(closing)
+            : new StockClosingEntryDto { Id = closing.Id, CompanyId = closing.CompanyId, ToDate = closing.ToDate, Status = (int)closing.Status };
     }
 
     /// <summary>
@@ -124,9 +128,21 @@ public class StockClosingAppService : ApplicationService, IStockClosingAppServic
     public async Task<StockClosingEntryDto> SubmitAsync(Guid id)
     {
         var entry = await _repository.GetAsync(id);
+
+        // Re-check coverage at submit time in case another closing covering ToDate was submitted after this draft was generated
+        var isCovered = await _closingService.IsDateCoveredByClosingAsync(entry.CompanyId, entry.ToDate);
+        if (isCovered)
+            throw new BusinessException(MyERPDomainErrorCodes.StockClosingDateAlreadyCovered)
+                .WithData("toDate", entry.ToDate.ToString("dd/MM/yyyy"));
+
+        var previousStatus = entry.Status.ToString();
         entry.Submit();
         await _repository.UpdateAsync(entry);
-        return ObjectMapper.Map<StockClosingEntry, StockClosingEntryDto>(entry);
+        await TryLogActivityAsync(entry, "Submitted", previousStatus, entry.Status.ToString(),
+            $"Stock Closing submitted up to {entry.ToDate:yyyy-MM-dd}");
+        return LazyServiceProvider != null
+            ? ObjectMapper.Map<StockClosingEntry, StockClosingEntryDto>(entry)
+            : new StockClosingEntryDto { Id = entry.Id, CompanyId = entry.CompanyId, ToDate = entry.ToDate, Status = (int)entry.Status };
     }
 
     /// <summary>
@@ -140,9 +156,14 @@ public class StockClosingAppService : ApplicationService, IStockClosingAppServic
         if (hasLater)
             throw new BusinessException(MyERPDomainErrorCodes.StockClosingCannotCancelWithLaterClosing);
 
+        var previousStatus = entry.Status.ToString();
         entry.Cancel();
         await _repository.UpdateAsync(entry);
-        return ObjectMapper.Map<StockClosingEntry, StockClosingEntryDto>(entry);
+        await TryLogActivityAsync(entry, "Cancelled", previousStatus, entry.Status.ToString(),
+            $"Stock Closing cancelled for {entry.ToDate:yyyy-MM-dd}");
+        return LazyServiceProvider != null
+            ? ObjectMapper.Map<StockClosingEntry, StockClosingEntryDto>(entry)
+            : new StockClosingEntryDto { Id = entry.Id, CompanyId = entry.CompanyId, ToDate = entry.ToDate, Status = (int)entry.Status };
     }
 
     /// <summary>
@@ -161,6 +182,27 @@ public class StockClosingAppService : ApplicationService, IStockClosingAppServic
             throw new BusinessException(MyERPDomainErrorCodes.StockClosingCannotRegenerateWithLaterClosing);
 
         var updated = await _closingService.RegenerateClosingAsync(id);
-        return ObjectMapper.Map<StockClosingEntry, StockClosingEntryDto>(updated);
+        await TryLogActivityAsync(updated, "Regenerated", updated.Status.ToString(), updated.Status.ToString(),
+            $"Stock Closing balances regenerated up to {updated.ToDate:yyyy-MM-dd} ({updated.TotalEntries} balances)");
+        return LazyServiceProvider != null
+            ? ObjectMapper.Map<StockClosingEntry, StockClosingEntryDto>(updated)
+            : new StockClosingEntryDto { Id = updated.Id, CompanyId = updated.CompanyId, ToDate = updated.ToDate, Status = (int)updated.Status };
+    }
+
+    private async Task TryLogActivityAsync(
+        StockClosingEntry entry,
+        string action,
+        string fromStatus,
+        string toStatus,
+        string description)
+    {
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo == null) return;
+
+        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+            GuidGenerator.Create(), "StockClosingEntry", entry.Id,
+            action, entry.CompanyId,
+            $"SC-{entry.ToDate:yyyyMMdd}", fromStatus, toStatus, CurrentUser.Id,
+            description, CurrentTenant.Id));
     }
 }

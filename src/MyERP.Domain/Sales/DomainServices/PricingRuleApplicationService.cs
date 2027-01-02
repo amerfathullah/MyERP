@@ -772,6 +772,70 @@ public class PricingRuleApplicationService : DomainService
 
         return existingRowPriceListRate;
     }
+
+    /// <summary>
+    /// Converts a transaction amount into a Pricing Rule's configured currency before comparing against
+    /// <c>MinAmount</c> / <c>MaxAmount</c> per ERPNext PR #71690 (<c>pricing_rule/utils.py: get_amount_in_rule_currency</c>):
+    /// - Returns <paramref name="amount"/> unchanged when currencies match, no min/max amount is set, or currency is missing.
+    /// - Uses <paramref name="documentConversionRate"/> directly when the rule currency is the company currency.
+    /// - Otherwise multiplies by <paramref name="crossCurrencyExchangeRate"/>, returning <c>null</c> when unavailable.
+    /// </summary>
+    public static decimal? GetAmountInRuleCurrency(
+        decimal amount,
+        decimal ruleMinAmount,
+        decimal ruleMaxAmount,
+        string? ruleCurrency,
+        string? documentCurrency,
+        string? companyCurrency = null,
+        decimal documentConversionRate = 0m,
+        decimal? crossCurrencyExchangeRate = null)
+    {
+        if ((ruleMinAmount == 0m && ruleMaxAmount == 0m)
+            || string.IsNullOrWhiteSpace(documentCurrency)
+            || string.IsNullOrWhiteSpace(ruleCurrency)
+            || string.Equals(documentCurrency.Trim(), ruleCurrency.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return amount;
+        }
+
+        if (documentConversionRate > 0m
+            && !string.IsNullOrWhiteSpace(companyCurrency)
+            && string.Equals(ruleCurrency.Trim(), companyCurrency.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return amount * documentConversionRate;
+        }
+
+        if (crossCurrencyExchangeRate.HasValue && crossCurrencyExchangeRate.Value > 0m)
+        {
+            return amount * crossCurrencyExchangeRate.Value;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Determines whether a flat <c>Discount Amount</c> or <c>Rate</c> Pricing Rule may apply to a transaction
+    /// in <paramref name="documentCurrency"/> per ERPNext PR #71690 (<c>pricing_rule.py: apply_price_discount_rule</c>):
+    /// flat currency amounts in another currency are skipped rather than applied numerically across currencies.
+    /// </summary>
+    public static bool ShouldApplyFlatRuleForCurrency(
+        string? rateOrDiscount,
+        string? ruleCurrency,
+        string? documentCurrency)
+    {
+        if (!string.Equals(rateOrDiscount, "Discount Amount", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(rateOrDiscount, "Rate", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (string.IsNullOrWhiteSpace(ruleCurrency) || string.IsNullOrWhiteSpace(documentCurrency))
+        {
+            return true;
+        }
+
+        return string.Equals(ruleCurrency.Trim(), documentCurrency.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
 }
 
 public readonly record struct PricingRuleRequestRow(

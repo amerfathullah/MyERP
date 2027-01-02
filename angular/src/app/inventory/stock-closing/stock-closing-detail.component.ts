@@ -9,6 +9,7 @@ import type { StockClosingEntryDto } from '../../proxy/inventory/models';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { VoucherLedgerComponent } from '../../shared/components/voucher-ledger/voucher-ledger.component';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
@@ -19,7 +20,7 @@ const STATUS_LABELS = ['Draft', 'Submitted', 'Cancelled'] as const;
   standalone: true,
   imports: [
     CommonModule, RouterModule, PageModule, LocalizationPipe,
-    StatusBadgeComponent, BreadcrumbComponent, ActivityLogComponent, VoucherLedgerComponent,
+    StatusBadgeComponent, BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent, VoucherLedgerComponent,
   ],
   templateUrl: './stock-closing-detail.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,

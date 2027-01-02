@@ -2300,6 +2300,387 @@ public class MigrationParityBatchTests
             .Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("Employee");
     }
 
+    [Fact]
+    public async Task EInvoiceAppService_GetConsolidationCandidatesAsync_ExcludesItemlessInvoices()
+    {
+        var companyId = Guid.NewGuid();
+        var custId = Guid.NewGuid();
+        var today = new DateTime(2026, 6, 15);
+
+        var withItem = new MyERP.Sales.Entities.SalesInvoice(Guid.NewGuid(), companyId, custId, "SI-CONS-ITEM", today);
+        withItem.AddItem(Guid.NewGuid(), "Widget", 1m, 500m, 0m);
+        withItem.Submit();
+        withItem.Post();
+
+        var itemless = new MyERP.Sales.Entities.SalesInvoice(Guid.NewGuid(), companyId, custId, "SI-CONS-EMPTY", today);
+        typeof(MyERP.Sales.Entities.SalesInvoice).GetProperty(nameof(MyERP.Sales.Entities.SalesInvoice.Status))!
+            .SetValue(itemless, MyERP.Core.DocumentStatus.Posted);
+
+        var siRepo = Substitute.For<IRepository<MyERP.Sales.Entities.SalesInvoice, Guid>>();
+        siRepo.GetQueryableAsync().Returns(new[] { withItem, itemless }.AsQueryable());
+        var custRepo = Substitute.For<IRepository<MyERP.Sales.Entities.Customer, Guid>>();
+        custRepo.GetQueryableAsync().Returns(Array.Empty<MyERP.Sales.Entities.Customer>().AsQueryable());
+        var consolRepo = Substitute.For<IRepository<MyERP.EInvoice.Entities.EInvoiceConsolidation, Guid>>();
+        consolRepo.GetQueryableAsync().Returns(Array.Empty<MyERP.EInvoice.Entities.EInvoiceConsolidation>().AsQueryable());
+
+        var asyncExec = Substitute.For<Volo.Abp.Linq.IAsyncQueryableExecuter>();
+        asyncExec.ToListAsync(Arg.Any<IQueryable<MyERP.EInvoice.ConsolidationCandidateDto>>(), Arg.Any<CancellationToken>())
+            .Returns(ci => Task.FromResult(ci.ArgAt<IQueryable<MyERP.EInvoice.ConsolidationCandidateDto>>(0).ToList()));
+        var lazy = Substitute.For<IAbpLazyServiceProvider>();
+        lazy.LazyGetRequiredService<Volo.Abp.Linq.IAsyncQueryableExecuter>().Returns(asyncExec);
+
+        var svc = new MyERP.EInvoice.EInvoiceAppService(
+            null!, null!, null!, null!, null!, null!,
+            Substitute.For<IRepository<MyERP.EInvoice.Entities.EInvoiceSubmission, Guid>>(),
+            consolRepo,
+            Substitute.For<IRepository<MyERP.EInvoice.Entities.LhdnSuccessLog, Guid>>(),
+            siRepo,
+            Substitute.For<IRepository<MyERP.Purchasing.Entities.PurchaseInvoice, Guid>>(),
+            custRepo,
+            Substitute.For<IRepository<MyERP.Purchasing.Entities.Supplier, Guid>>(),
+            Substitute.For<IRepository<Company, Guid>>(),
+            Substitute.For<Volo.Abp.Settings.ISettingProvider>())
+        {
+            LazyServiceProvider = lazy,
+        };
+
+        var candidates = await svc.GetConsolidationCandidatesAsync(new MyERP.EInvoice.GetConsolidationCandidatesInputDto
+        {
+            CompanyId = companyId,
+            FromDate = today.AddDays(-1),
+            ToDate = today,
+        });
+
+        candidates.Select(c => c.InvoiceId).ShouldBe(new[] { withItem.Id });
+    }
+
+    [Fact]
+    public async Task HolidayListAppService_EnforcesYearValidationDefaultUniquenessAndDeleteGuards()
+    {
+        var companyId = Guid.NewGuid();
+        var existingDefault = new HolidayList(Guid.NewGuid(), companyId, "MY 2026 Old", 2026) { IsDefault = true };
+        var repo = Substitute.For<IRepository<HolidayList, Guid>>();
+        repo.GetQueryableAsync().Returns(new[] { existingDefault }.AsQueryable());
+
+        var shiftRepo = Substitute.For<IRepository<ShiftType, Guid>>();
+        shiftRepo.GetQueryableAsync().Returns(new[]
+        {
+            new ShiftType(Guid.NewGuid(), companyId, "Day Shift", TimeSpan.FromHours(9), TimeSpan.FromHours(18))
+            {
+                HolidayListId = existingDefault.Id
+            }
+        }.AsQueryable());
+
+        var lazy = Substitute.For<IAbpLazyServiceProvider>();
+        lazy.LazyGetService<IRepository<ShiftType, Guid>>().Returns(shiftRepo);
+        lazy.LazyGetService<IRepository<Workstation, Guid>>().Returns((IRepository<Workstation, Guid>?)null);
+        lazy.LazyGetService<IRepository<MyERP.Support.Entities.ServiceLevelAgreement, Guid>>()
+            .Returns((IRepository<MyERP.Support.Entities.ServiceLevelAgreement, Guid>?)null);
+        lazy.LazyGetService<IRepository<MyERP.CRM.Entities.AppointmentBookingSettings, Guid>>()
+            .Returns((IRepository<MyERP.CRM.Entities.AppointmentBookingSettings, Guid>?)null);
+        lazy.LazyGetService<IRepository<DocumentActivityLog, Guid>>().Returns((IRepository<DocumentActivityLog, Guid>?)null);
+
+        var svcNoLazy = new MyERP.HumanResources.HolidayListAppService(repo);
+
+        // 1. Out-of-year holiday date rejected
+        var wrongYearEx = await Should.ThrowAsync<BusinessException>(() => svcNoLazy.CreateAsync(new MyERP.HumanResources.CreateHolidayListDto
+        {
+            CompanyId = companyId,
+            Name = "MY 2026",
+            Year = 2026,
+            Holidays = new[]
+            {
+                new MyERP.HumanResources.CreateHolidayDto { HolidayDate = new DateTime(2027, 1, 1), Description = "Next Year" }
+            }
+        }));
+        wrongYearEx.Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+
+        // 2. Creating new default unsets previous default for same Company+Year
+        var created = await svcNoLazy.CreateAsync(new MyERP.HumanResources.CreateHolidayListDto
+        {
+            CompanyId = companyId,
+            Name = "MY 2026 New",
+            Year = 2026,
+            IsDefault = true,
+            Holidays = new[]
+            {
+                new MyERP.HumanResources.CreateHolidayDto { HolidayDate = new DateTime(2026, 8, 31), Description = "Merdeka" }
+            }
+        });
+        created.IsDefault.ShouldBeTrue();
+        existingDefault.IsDefault.ShouldBeFalse();
+
+        // 3. Delete blocked when referenced by ShiftType
+        var svcWithLazy = new MyERP.HumanResources.HolidayListAppService(repo) { LazyServiceProvider = lazy };
+        var delEx = await Should.ThrowAsync<BusinessException>(() => svcWithLazy.DeleteAsync(existingDefault.Id));
+        delEx.Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+        (delEx.Data["detail"]?.ToString() ?? string.Empty).ShouldContain("Shift Types");
+    }
+
+    [Fact]
+    public async Task PricingRule_ValidatesMinMaxBoundsAndCurrencyParity()
+    {
+        var repo = Substitute.For<IRepository<MyERP.Sales.Entities.PricingRule, Guid>>();
+        var svc = new MyERP.Sales.PricingRuleAppService(repo);
+
+        // MinQty > MaxQty rejected
+        var qtyEx = await Should.ThrowAsync<BusinessException>(() => svc.CreateAsync(new MyERP.Sales.CreatePricingRuleDto
+        {
+            Title = "Bad Qty Range",
+            ApplyOn = MyERP.Sales.PricingRuleApplyOn.TransactionTotal,
+            RuleType = MyERP.Sales.PricingRuleType.Discount,
+            MinQty = 20m,
+            MaxQty = 10m,
+        }));
+        qtyEx.Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+
+        // MinAmount > MaxAmount rejected
+        var amtEx = await Should.ThrowAsync<BusinessException>(() => svc.CreateAsync(new MyERP.Sales.CreatePricingRuleDto
+        {
+            Title = "Bad Amount Range",
+            ApplyOn = MyERP.Sales.PricingRuleApplyOn.TransactionTotal,
+            RuleType = MyERP.Sales.PricingRuleType.Discount,
+            MinAmount = 500m,
+            MaxAmount = 200m,
+        }));
+        amtEx.Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+
+        // ERPNext PR #71690: convert document amount to rule currency & skip cross-currency flat Discount Amount
+        MyERP.Sales.DomainServices.PricingRuleApplicationService.GetAmountInRuleCurrency(
+            amount: 100m, ruleMinAmount: 400m, ruleMaxAmount: 1000m,
+            ruleCurrency: "MYR", documentCurrency: "USD", companyCurrency: "MYR", documentConversionRate: 4.5m)
+            .ShouldBe(450m);
+        MyERP.Sales.DomainServices.PricingRuleApplicationService.GetAmountInRuleCurrency(
+            amount: 100m, ruleMinAmount: 400m, ruleMaxAmount: 1000m,
+            ruleCurrency: "EUR", documentCurrency: "USD", companyCurrency: "MYR", documentConversionRate: 4.5m, crossCurrencyExchangeRate: null)
+            .ShouldBeNull();
+        MyERP.Sales.DomainServices.PricingRuleApplicationService.ShouldApplyFlatRuleForCurrency("Discount Amount", "MYR", "USD")
+            .ShouldBeFalse();
+        MyERP.Sales.DomainServices.PricingRuleApplicationService.ShouldApplyFlatRuleForCurrency("Discount Percentage", "MYR", "USD")
+            .ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task StockClosingAppService_SubmitAsync_BlocksAlreadyCoveredDate()
+    {
+        var companyId = Guid.NewGuid();
+        var toDate = new DateTime(2026, 3, 31);
+
+        var existingSubmitted = new StockClosingEntry(Guid.NewGuid(), companyId, toDate);
+        existingSubmitted.AddBalance(Guid.NewGuid(), Guid.NewGuid(), 10m, 100m, 10m);
+        existingSubmitted.Submit();
+        var secondDraft = new StockClosingEntry(Guid.NewGuid(), companyId, toDate);
+        secondDraft.AddBalance(Guid.NewGuid(), Guid.NewGuid(), 10m, 100m, 10m);
+
+        var closingRepo = Substitute.For<IRepository<StockClosingEntry, Guid>>();
+        closingRepo.GetAsync(secondDraft.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(secondDraft);
+        closingRepo.GetQueryableAsync().Returns(new[] { existingSubmitted, secondDraft }.AsQueryable());
+
+        var closingSvc = new MyERP.Inventory.DomainServices.StockClosingService(
+            closingRepo,
+            Substitute.For<IRepository<StockLedgerEntry, Guid>>());
+        var appSvc = new MyERP.Inventory.StockClosingAppService(
+            closingSvc,
+            closingRepo,
+            Substitute.For<IRepository<Item, Guid>>(),
+            Substitute.For<IRepository<Warehouse, Guid>>());
+
+        var ex = await Should.ThrowAsync<BusinessException>(() => appSvc.SubmitAsync(secondDraft.Id));
+        ex.Code.ShouldBe(MyERPDomainErrorCodes.StockClosingDateAlreadyCovered);
+    }
+
+    [Fact]
+    public async Task DocumentConnectionsAppService_ReturnsConnectionsForFinal9DetailDoctypes()
+    {
+        var companyId = Guid.NewGuid();
+        var lazy = Substitute.For<IAbpLazyServiceProvider>();
+
+        // 1. CostCenterAllocation
+        var mainCc = new CostCenter(Guid.NewGuid(), companyId, "HQ");
+        var childCc = new CostCenter(Guid.NewGuid(), companyId, "Retail");
+        var cca = new CostCenterAllocation(Guid.NewGuid(), companyId, mainCc.Id, new DateTime(2026, 1, 1));
+        cca.AddEntry(childCc.Id, 100m);
+
+        // 2. StockClosingEntry
+        var prevClosing = new StockClosingEntry(Guid.NewGuid(), companyId, new DateTime(2026, 1, 31));
+        var curClosing = new StockClosingEntry(Guid.NewGuid(), companyId, new DateTime(2026, 2, 28))
+        { PreviousClosingEntryId = prevClosing.Id };
+        var nextClosing = new StockClosingEntry(Guid.NewGuid(), companyId, new DateTime(2026, 3, 31))
+        { PreviousClosingEntryId = curClosing.Id };
+
+        // 3. HolidayList
+        var hlId = Guid.NewGuid();
+        var shift = new ShiftType(Guid.NewGuid(), companyId, "Morning", TimeSpan.FromHours(8), TimeSpan.FromHours(17)) { HolidayListId = hlId };
+        var ws = new Workstation(Guid.NewGuid(), companyId, "CNC-1") { HolidayListId = hlId };
+        var sla = new MyERP.Support.Entities.ServiceLevelAgreement(Guid.NewGuid(), companyId, "Gold SLA", 24, 4) { HolidayListId = hlId };
+
+        // 4. Appointment
+        var lead = new MyERP.CRM.Entities.Lead(Guid.NewGuid(), companyId, "LD-900", "Farah");
+        var apt = new MyERP.CRM.Entities.Appointment(Guid.NewGuid(), companyId, "Farah", DateTime.Today.AddDays(1));
+        apt.LinkParty("Lead", lead.Id);
+
+        // 5. LoyaltyProgram
+        var lpId = Guid.NewGuid();
+        var cust = new MyERP.Sales.Entities.Customer(Guid.NewGuid(), companyId, "Ali") { LoyaltyProgramId = lpId };
+        var lpSi = new MyERP.Sales.Entities.SalesInvoice(Guid.NewGuid(), companyId, cust.Id, "SI-LP-900", DateTime.Today) { LoyaltyProgramId = lpId };
+
+        // 6. PricingRule
+        var scheme = new MyERP.Sales.Entities.PromotionalScheme(Guid.NewGuid(), companyId, "Raya Promo", MyERP.Sales.PricingRuleApplyOn.ItemCode);
+        var item = new Item(Guid.NewGuid(), companyId, "ITEM-900", "Widget", ItemType.Goods);
+        var pr = new MyERP.Sales.Entities.PricingRule(Guid.NewGuid(), "10% Off", MyERP.Sales.PricingRuleApplyOn.ItemCode, MyERP.Sales.PricingRuleType.Discount)
+        {
+            PromotionalSchemeId = scheme.Id,
+            ApplyOnId = item.Id
+        };
+        var coupon = new MyERP.Sales.Entities.CouponCode(Guid.NewGuid(), "RAYA10", "Raya Coupon", MyERP.Sales.CouponType.Promotional, pr.Id);
+
+        // 7. SalesPerson
+        var emp = new Employee(Guid.NewGuid(), companyId, "EMP-900", "Amira");
+        var parentSp = new MyERP.Sales.Entities.SalesPerson(Guid.NewGuid(), "VP Sales");
+        var sp = new MyERP.Sales.Entities.SalesPerson(Guid.NewGuid(), "Amira Sales", parentSp.Id) { EmployeeId = emp.Id };
+        var childSp = new MyERP.Sales.Entities.SalesPerson(Guid.NewGuid(), "Junior Rep", sp.Id);
+        var spSo = new MyERP.Sales.Entities.SalesOrder(Guid.NewGuid(), companyId, cust.Id, "SO-900", DateTime.Today);
+        var teamEntry = new MyERP.Sales.Entities.SalesTeamEntry(Guid.NewGuid(), sp.Id, "SalesOrder", spSo.Id, 100m, 1000m, 5m);
+
+        // 8. ShippingRule
+        var acct = new Account(Guid.NewGuid(), companyId, "5200", "Freight", MyERP.Accounting.AccountType.Expense);
+        var proj = new MyERP.Projects.Entities.Project(Guid.NewGuid(), companyId, "PRJ-900", "Rollout");
+        var shippingRule = new MyERP.Sales.Entities.ShippingRule(
+            Guid.NewGuid(), "Flat MY", MyERP.Sales.ShippingRuleType.Selling, MyERP.Sales.ShippingCalculationMode.Fixed, acct.Id, companyId)
+        {
+            CostCenterId = mainCc.Id,
+            ProjectId = proj.Id
+        };
+
+        // 9. BulkTransactionLog
+        var bulkLog = new MyERP.Automation.Entities.BulkTransactionLog(Guid.NewGuid(), "Batch SI", DateTime.Today);
+        bulkLog.AddDetail(Guid.NewGuid(), "SO-900", "SalesOrder", "SalesInvoice");
+
+        // Wire repos
+        var ccaRepo = Substitute.For<IRepository<CostCenterAllocation, Guid>>();
+        ccaRepo.WithDetailsAsync(Arg.Any<Expression<Func<CostCenterAllocation, object>>[]>()).Returns(new[] { cca }.AsQueryable());
+        var ccRepo = Substitute.For<IRepository<CostCenter, Guid>>();
+        ccRepo.GetQueryableAsync().Returns(new[] { mainCc, childCc }.AsQueryable());
+        ccRepo.FindAsync(mainCc.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(mainCc);
+
+        var scRepo = Substitute.For<IRepository<StockClosingEntry, Guid>>();
+        scRepo.FindAsync(curClosing.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(curClosing);
+        scRepo.FindAsync(prevClosing.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(prevClosing);
+        scRepo.GetQueryableAsync().Returns(new[] { prevClosing, curClosing, nextClosing }.AsQueryable());
+
+        var shiftRepo = Substitute.For<IRepository<ShiftType, Guid>>();
+        shiftRepo.GetQueryableAsync().Returns(new[] { shift }.AsQueryable());
+        var wsRepo = Substitute.For<IRepository<Workstation, Guid>>();
+        wsRepo.GetQueryableAsync().Returns(new[] { ws }.AsQueryable());
+        var slaRepo = Substitute.For<IRepository<MyERP.Support.Entities.ServiceLevelAgreement, Guid>>();
+        slaRepo.GetQueryableAsync().Returns(new[] { sla }.AsQueryable());
+
+        var aptRepo = Substitute.For<IRepository<MyERP.CRM.Entities.Appointment, Guid>>();
+        aptRepo.FindAsync(apt.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(apt);
+        var leadRepo = Substitute.For<IRepository<MyERP.CRM.Entities.Lead, Guid>>();
+        leadRepo.FindAsync(lead.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(lead);
+
+        var custRepo = Substitute.For<IRepository<MyERP.Sales.Entities.Customer, Guid>>();
+        custRepo.GetQueryableAsync().Returns(new[] { cust }.AsQueryable());
+        var siRepo = Substitute.For<IRepository<MyERP.Sales.Entities.SalesInvoice, Guid>>();
+        siRepo.GetQueryableAsync().Returns(new[] { lpSi }.AsQueryable());
+
+        var prRepo = Substitute.For<IRepository<MyERP.Sales.Entities.PricingRule, Guid>>();
+        prRepo.FindAsync(pr.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(pr);
+        var schemeRepo = Substitute.For<IRepository<MyERP.Sales.Entities.PromotionalScheme, Guid>>();
+        schemeRepo.FindAsync(scheme.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(scheme);
+        var couponRepo = Substitute.For<IRepository<MyERP.Sales.Entities.CouponCode, Guid>>();
+        couponRepo.GetQueryableAsync().Returns(new[] { coupon }.AsQueryable());
+        var itemRepo = Substitute.For<IRepository<Item, Guid>>();
+        itemRepo.GetQueryableAsync().Returns(new[] { item }.AsQueryable());
+
+        var spRepo = Substitute.For<IRepository<MyERP.Sales.Entities.SalesPerson, Guid>>();
+        spRepo.FindAsync(sp.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(sp);
+        spRepo.FindAsync(parentSp.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(parentSp);
+        spRepo.GetQueryableAsync().Returns(new[] { parentSp, sp, childSp }.AsQueryable());
+        var empRepo = Substitute.For<IRepository<Employee, Guid>>();
+        empRepo.FindAsync(emp.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(emp);
+        var teamRepo = Substitute.For<IRepository<MyERP.Sales.Entities.SalesTeamEntry, Guid>>();
+        teamRepo.GetQueryableAsync().Returns(new[] { teamEntry }.AsQueryable());
+        var soRepo = Substitute.For<IRepository<MyERP.Sales.Entities.SalesOrder, Guid>>();
+        soRepo.GetQueryableAsync().Returns(new[] { spSo }.AsQueryable());
+
+        var srRepo = Substitute.For<IRepository<MyERP.Sales.Entities.ShippingRule, Guid>>();
+        srRepo.FindAsync(shippingRule.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(shippingRule);
+        var acctRepo = Substitute.For<IRepository<Account, Guid>>();
+        acctRepo.FindAsync(acct.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(acct);
+        var projRepo = Substitute.For<IRepository<MyERP.Projects.Entities.Project, Guid>>();
+        projRepo.FindAsync(proj.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(proj);
+
+        var bulkRepo = Substitute.For<IRepository<MyERP.Automation.Entities.BulkTransactionLog, Guid>>();
+        bulkRepo.WithDetailsAsync(Arg.Any<Expression<Func<MyERP.Automation.Entities.BulkTransactionLog, object>>[]>())
+            .Returns(new[] { bulkLog }.AsQueryable());
+
+        lazy.LazyGetRequiredService<IRepository<CostCenterAllocation, Guid>>().Returns(ccaRepo);
+        lazy.LazyGetRequiredService<IRepository<CostCenter, Guid>>().Returns(ccRepo);
+        lazy.LazyGetRequiredService<IRepository<StockClosingEntry, Guid>>().Returns(scRepo);
+        lazy.LazyGetRequiredService<IRepository<ShiftType, Guid>>().Returns(shiftRepo);
+        lazy.LazyGetRequiredService<IRepository<Workstation, Guid>>().Returns(wsRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Support.Entities.ServiceLevelAgreement, Guid>>().Returns(slaRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.CRM.Entities.Appointment, Guid>>().Returns(aptRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.CRM.Entities.Lead, Guid>>().Returns(leadRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.Customer, Guid>>().Returns(custRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.SalesInvoice, Guid>>().Returns(siRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.PricingRule, Guid>>().Returns(prRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.PromotionalScheme, Guid>>().Returns(schemeRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.CouponCode, Guid>>().Returns(couponRepo);
+        lazy.LazyGetRequiredService<IRepository<Item, Guid>>().Returns(itemRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.SalesPerson, Guid>>().Returns(spRepo);
+        lazy.LazyGetRequiredService<IRepository<Employee, Guid>>().Returns(empRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.SalesTeamEntry, Guid>>().Returns(teamRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.SalesOrder, Guid>>().Returns(soRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.ShippingRule, Guid>>().Returns(srRepo);
+        lazy.LazyGetRequiredService<IRepository<Account, Guid>>().Returns(acctRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Projects.Entities.Project, Guid>>().Returns(projRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Automation.Entities.BulkTransactionLog, Guid>>().Returns(bulkRepo);
+
+        var service = new DocumentConnectionsAppService { LazyServiceProvider = lazy };
+
+        var ccaTypes = (await service.GetConnectionsAsync("CostCenterAllocation", cca.Id)).Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ToList();
+        ccaTypes.ShouldContain("Main Cost Center");
+        ccaTypes.ShouldContain("Child Cost Center");
+
+        var scTypes = (await service.GetConnectionsAsync("StockClosingEntry", curClosing.Id)).Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ToList();
+        scTypes.ShouldContain("Previous Stock Closing");
+        scTypes.ShouldContain("Subsequent Stock Closing");
+
+        var hlTypes = (await service.GetConnectionsAsync("HolidayList", hlId)).Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ToList();
+        hlTypes.ShouldContain("Shift Type");
+        hlTypes.ShouldContain("Workstation");
+        hlTypes.ShouldContain("Service Level Agreement");
+
+        (await service.GetConnectionsAsync("Appointment", apt.Id))
+            .Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("Lead");
+
+        var lpTypes = (await service.GetConnectionsAsync("LoyaltyProgram", lpId)).Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ToList();
+        lpTypes.ShouldContain("Customer");
+        lpTypes.ShouldContain("Sales Invoice");
+
+        var prTypes = (await service.GetConnectionsAsync("PricingRule", pr.Id)).Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ToList();
+        prTypes.ShouldContain("Promotional Scheme");
+        prTypes.ShouldContain("Coupon Code");
+        prTypes.ShouldContain("Item");
+
+        var spTypes = (await service.GetConnectionsAsync("SalesPerson", sp.Id)).Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ToList();
+        spTypes.ShouldContain("Employee");
+        spTypes.ShouldContain("Parent Sales Person");
+        spTypes.ShouldContain("Subordinate Sales Person");
+        spTypes.ShouldContain("Sales Order");
+
+        var srTypes = (await service.GetConnectionsAsync("ShippingRule", shippingRule.Id)).Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ToList();
+        srTypes.ShouldContain("Account");
+        srTypes.ShouldContain("Cost Center");
+        srTypes.ShouldContain("Project");
+
+        (await service.GetConnectionsAsync("BulkTransactionLog", bulkLog.Id))
+            .Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("SalesInvoice");
+    }
+
     private static CompanySettingsCache CreateCompanySettingsCache(IRepository<Company, Guid> companyRepo)
     {
         var cache = Substitute.For<IDistributedCache<CompanySettingsCacheItem>>();

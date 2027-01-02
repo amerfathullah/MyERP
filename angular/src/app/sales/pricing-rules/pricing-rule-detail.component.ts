@@ -5,6 +5,8 @@ import { PageModule } from '@abp/ng.components/page';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { LocalizationPipe } from '@abp/ng.core';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
+import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { PricingRuleService } from '../../proxy/sales/pricing-rule.service';
 import type { PricingRuleDto } from '../../proxy/sales/models';
 import { CompanyCurrencyPipe } from '../../shared/pipes/company-currency.pipe';
@@ -26,7 +28,7 @@ const RULE_TYPE_LABELS: Record<number, string> = {
 @Component({
   selector: 'app-pricing-rule-detail',
   standalone: true,
-  imports: [CommonModule, RouterModule, PageModule, BreadcrumbComponent, LocalizationPipe, CompanyCurrencyPipe],
+  imports: [CommonModule, RouterModule, PageModule, BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent, LocalizationPipe, CompanyCurrencyPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-breadcrumb />
@@ -96,6 +98,9 @@ const RULE_TYPE_LABELS: Record<number, string> = {
             </div>
           </div>
         </div>
+
+        <app-document-connections documentType="PricingRule" [documentId]="rule.id!" />
+        <app-activity-log documentType="PricingRule" [documentId]="rule.id!" />
       }
     </abp-page>
   `

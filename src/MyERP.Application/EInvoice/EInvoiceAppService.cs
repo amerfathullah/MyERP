@@ -2371,13 +2371,13 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
 
         var maxAmount = input.MaxAmount ?? 10000m;
         // LHDN B2C consolidation ceiling (RM 10,000) applies per line item in MYR base currency
-        // (per myinvois consolidate_invoice.py:829 & EInvoiceConsolidationService splitting rule)
+        // (per myinvois consolidate_invoice.py:829 & EInvoiceConsolidationService splitting rule).
+        // Empty-item invoices are excluded because EInvoiceConsolidationService rejects itemless docs.
         salesQuery = salesQuery.Where(x =>
             x.Items.Any()
-                ? x.Items.Any(i =>
-                    (i.Quantity * i.UnitPrice) * (x.ExchangeRate > 0 ? x.ExchangeRate : 1m) <= maxAmount
-                    && (i.Quantity * i.UnitPrice) * (x.ExchangeRate > 0 ? x.ExchangeRate : 1m) >= -maxAmount)
-                : (x.GrandTotal * (x.ExchangeRate > 0 ? x.ExchangeRate : 1m)) <= maxAmount);
+            && x.Items.Any(i =>
+                (i.Quantity * i.UnitPrice) * (x.ExchangeRate > 0 ? x.ExchangeRate : 1m) <= maxAmount
+                && (i.Quantity * i.UnitPrice) * (x.ExchangeRate > 0 ? x.ExchangeRate : 1m) >= -maxAmount));
 
         // B2C consolidation only: LHDN requires B2B invoices (real buyer TIN) to be submitted
         // individually so the buyer's own TIN is on record — never merged into an anonymous

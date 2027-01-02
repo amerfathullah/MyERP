@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using MyERP.HumanResources.Entities;
 using MyERP.Permissions;
 using Microsoft.AspNetCore.Authorization;
+using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Application.Services;
 using Volo.Abp.Domain.Repositories;
@@ -35,7 +36,38 @@ public class HolidayListAppService : ApplicationService, IHolidayListAppService
     [Authorize(MyERPPermissions.Employees.Create)]
     public async Task<HolidayListDto> CreateAsync(CreateHolidayListDto input)
     {
-        var hl = new HolidayList(GuidGenerator.Create(), input.CompanyId, input.Name, input.Year, CurrentTenant.Id)
+        if (input.Year < 1900 || input.Year > 2100)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Holiday list year {input.Year} is out of valid range (1900-2100).");
+        }
+
+        // Per ERPNext holiday_list.py: validate_days() — every holiday date must fall within the list's year
+        foreach (var h in input.Holidays)
+        {
+            if (h.HolidayDate.Year != input.Year)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Holiday date {h.HolidayDate:yyyy-MM-dd} does not fall within Holiday List year {input.Year}.");
+            }
+        }
+
+        // Keep at most one default HolidayList per Company + Year
+        if (input.IsDefault)
+        {
+            var existingDefaults = (await _repository.GetQueryableAsync())
+                .Where(x => x.CompanyId == input.CompanyId && x.Year == input.Year && x.IsDefault)
+                .ToList();
+            foreach (var prev in existingDefaults)
+            {
+                prev.IsDefault = false;
+                await _repository.UpdateAsync(prev);
+            }
+        }
+
+        var id = LazyServiceProvider != null ? GuidGenerator.Create() : Guid.NewGuid();
+        var tenantId = LazyServiceProvider != null ? CurrentTenant.Id : null;
+        var hl = new HolidayList(id, input.CompanyId, input.Name, input.Year, tenantId)
         {
             WeeklyOff = input.WeeklyOff,
             IsDefault = input.IsDefault,
@@ -44,16 +76,61 @@ public class HolidayListAppService : ApplicationService, IHolidayListAppService
             hl.AddHoliday(new Holiday(Guid.NewGuid(), hl.Id, h.HolidayDate, h.Description, h.IsWeeklyOff, h.IsHalfDay));
         await _repository.InsertAsync(hl);
 
-        var activityLogRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
-        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
-            GuidGenerator.Create(), "HolidayList", hl.Id,
-            "Created", hl.CompanyId,
-            hl.Name, "Draft", "Active", CurrentUser.Id,
-            $"Holiday list '{hl.Name}' ({hl.Year}) created with {hl.Holidays.Count} holidays", CurrentTenant.Id));
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null)
+        {
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "HolidayList", hl.Id,
+                "Created", hl.CompanyId,
+                hl.Name, "Draft", "Active", CurrentUser.Id,
+                $"Holiday list '{hl.Name}' ({hl.Year}) created with {hl.Holidays.Count} holidays", CurrentTenant.Id));
+        }
 
-        return ObjectMapper.Map<HolidayList, HolidayListDto>(hl);
+        return LazyServiceProvider != null
+            ? ObjectMapper.Map<HolidayList, HolidayListDto>(hl)
+            : new HolidayListDto
+            {
+                Id = hl.Id,
+                CompanyId = hl.CompanyId,
+                Name = hl.Name,
+                Year = hl.Year,
+                WeeklyOff = hl.WeeklyOff,
+                IsDefault = hl.IsDefault,
+            };
     }
 
     [Authorize(MyERPPermissions.Employees.Delete)]
-    public async Task DeleteAsync(Guid id) => await _repository.DeleteAsync(id);
+    public async Task DeleteAsync(Guid id)
+    {
+        // Per ERPNext link-integrity: block deletion if referenced by ShiftType, Workstation, SLA, or AppointmentBookingSettings
+        var shiftRepo = LazyServiceProvider?.LazyGetService<IRepository<ShiftType, Guid>>();
+        if (shiftRepo != null && (await shiftRepo.GetQueryableAsync()).Any(s => s.HolidayListId == id))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Cannot delete Holiday List because it is linked to one or more Shift Types.");
+        }
+
+        var wsRepo = LazyServiceProvider?.LazyGetService<IRepository<Manufacturing.Entities.Workstation, Guid>>();
+        if (wsRepo != null && (await wsRepo.GetQueryableAsync()).Any(w => w.HolidayListId == id))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Cannot delete Holiday List because it is linked to one or more Workstations.");
+        }
+
+        var slaRepo = LazyServiceProvider?.LazyGetService<IRepository<Support.Entities.ServiceLevelAgreement, Guid>>();
+        if (slaRepo != null && (await slaRepo.GetQueryableAsync()).Any(s => s.HolidayListId == id))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Cannot delete Holiday List because it is linked to one or more Service Level Agreements.");
+        }
+
+        var aptSettingsRepo = LazyServiceProvider?.LazyGetService<IRepository<CRM.Entities.AppointmentBookingSettings, Guid>>();
+        if (aptSettingsRepo != null && (await aptSettingsRepo.GetQueryableAsync()).Any(s => s.HolidayListId == id))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Cannot delete Holiday List because it is linked to Appointment Booking Settings.");
+        }
+
+        await _repository.DeleteAsync(id);
+    }
 }

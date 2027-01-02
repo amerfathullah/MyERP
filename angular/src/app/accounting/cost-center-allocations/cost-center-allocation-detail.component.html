@@ -81,6 +81,7 @@
     <i class="fa fa-arrow-left me-1"></i>{{ '::BackToList' | abpLocalization }}
   </a>
 
+  <app-document-connections documentType="CostCenterAllocation" [documentId]="alloc.id!" />
   <app-activity-log documentType="CostCenterAllocation" [documentId]="alloc.id!" />
 } @else {
   <div class="text-center py-5 text-muted">

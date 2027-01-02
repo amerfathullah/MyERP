@@ -6,12 +6,13 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { BulkTransactionLogService } from '../../proxy/automation/bulk-transaction-log.service';
 import { BulkTransactionLogDto, BulkTransactionLogDetailDto } from '../../proxy/automation/models';
 import { BulkTransactionStatus } from '../../proxy/automation/bulk-transaction-status.enum';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-bulk-transaction-log-detail',
   standalone: true,
-  imports: [CommonModule, RouterModule, LocalizationPipe],
+  imports: [CommonModule, RouterModule, LocalizationPipe, DocumentConnectionsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     @if (log) {
@@ -92,6 +93,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
           </table>
         </div>
       </div>
+      <app-document-connections documentType="BulkTransactionLog" [documentId]="log.id!" />
     }
   `
 })

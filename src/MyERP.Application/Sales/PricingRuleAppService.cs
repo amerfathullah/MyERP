@@ -59,10 +59,37 @@ public class PricingRuleAppService : ApplicationService, IPricingRuleAppService
                 .WithData("field", "Rate");
         }
 
+        // Per ERPNext pricing_rule.py: validate_min_max_qty() & validate_min_max_amt()
+        if (input.MinQty < 0 || input.MaxQty < 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Minimum Qty and Maximum Qty cannot be negative.");
+        }
+
+        if (input.MaxQty > 0 && input.MinQty > input.MaxQty)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Minimum Qty cannot be greater than Maximum Qty.");
+        }
+
+        if (input.MinAmount < 0 || input.MaxAmount < 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Minimum Amount and Maximum Amount cannot be negative.");
+        }
+
+        if (input.MaxAmount > 0 && input.MinAmount > input.MaxAmount)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Minimum Amount cannot be greater than Maximum Amount.");
+        }
+
         // Validate template and its variant in the same Pricing Rule (ERPNext PR #56926)
         await ValidateTemplateWithVariantAsync(input);
 
-        var rule = new PricingRule(GuidGenerator.Create(), input.Title, input.ApplyOn, input.RuleType, CurrentTenant.Id)
+        var id = LazyServiceProvider != null ? GuidGenerator.Create() : Guid.NewGuid();
+        var tenantId = LazyServiceProvider != null ? CurrentTenant.Id : null;
+        var rule = new PricingRule(id, input.Title, input.ApplyOn, input.RuleType, tenantId)
         {
             CompanyId = input.CompanyId,
             ApplicableFor = input.ApplicableFor,
@@ -83,14 +110,43 @@ public class PricingRuleAppService : ApplicationService, IPricingRuleAppService
             OtherItemId = input.OtherItemId,
         };
         await _repository.InsertAsync(rule);
-        return ObjectMapper.Map<PricingRule, PricingRuleDto>(rule);
+
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo != null && rule.CompanyId.HasValue)
+        {
+            await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+                GuidGenerator.Create(), "PricingRule", rule.Id,
+                "Created", rule.CompanyId.Value,
+                rule.Title, "Draft", "Active", CurrentUser.Id,
+                $"Pricing Rule '{rule.Title}' created ({rule.RuleType})", CurrentTenant.Id));
+        }
+
+        return LazyServiceProvider != null
+            ? ObjectMapper.Map<PricingRule, PricingRuleDto>(rule)
+            : new PricingRuleDto
+            {
+                Id = rule.Id,
+                Title = rule.Title,
+                ApplicableFor = rule.ApplicableFor,
+                ApplyOn = (int)rule.ApplyOn,
+                RuleType = (int)rule.RuleType,
+                DiscountPercentage = rule.DiscountPercentage,
+                DiscountAmount = rule.DiscountAmount,
+                Rate = rule.Rate,
+                MinQty = rule.MinQty,
+                MaxQty = rule.MaxQty,
+                MinAmount = rule.MinAmount,
+                MaxAmount = rule.MaxAmount,
+                Priority = rule.Priority,
+            };
     }
 
     private async Task ValidateTemplateWithVariantAsync(CreatePricingRuleDto input)
     {
         if (input.ApplyOn == PricingRuleApplyOn.ItemCode && input.ApplyOnId.HasValue && input.ApplyOnOtherItem && input.OtherItemId.HasValue)
         {
-            var itemRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Inventory.Entities.Item, Guid>>();
+            var itemRepo = LazyServiceProvider?.LazyGetService<IRepository<Inventory.Entities.Item, Guid>>();
+            if (itemRepo == null) return;
             var itemA = await itemRepo.FindAsync(input.ApplyOnId.Value);
             var itemB = await itemRepo.FindAsync(input.OtherItemId.Value);
             if (itemA != null && itemB != null)

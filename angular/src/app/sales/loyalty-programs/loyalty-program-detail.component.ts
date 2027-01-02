@@ -6,6 +6,8 @@ import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
+import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { LoyaltyProgramService } from '../../proxy/sales/loyalty-program.service';
 import { CustomerService } from '../../proxy/sales/customer.service';
 import type { LoyaltyBalanceDto, LoyaltyPointEntryDto, LoyaltyProgramDto } from '../../proxy/sales/models';
@@ -14,7 +16,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 @Component({
   selector: 'app-loyalty-program-detail',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, PageModule, LocalizationPipe, BreadcrumbComponent],
+  imports: [CommonModule, FormsModule, RouterModule, PageModule, LocalizationPipe, BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-breadcrumb />
@@ -203,6 +205,9 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
             }
           </div>
         </div>
+
+        <app-document-connections documentType="LoyaltyProgram" [documentId]="program.id!" />
+        <app-activity-log documentType="LoyaltyProgram" [documentId]="program.id!" />
       }
     </abp-page>
   `

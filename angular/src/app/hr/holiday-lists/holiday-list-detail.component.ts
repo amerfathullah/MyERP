@@ -9,11 +9,13 @@ import type { HolidayListDto } from '../../proxy/human-resources/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
+import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 
 @Component({
   selector: 'app-holiday-list-detail',
   standalone: true,
-  imports: [BreadcrumbComponent, CommonModule, RouterModule, PageModule, LocalizationPipe],
+  imports: [BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent, CommonModule, RouterModule, PageModule, LocalizationPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <abp-page [title]="'::HolidayLists' | abpLocalization">
@@ -33,6 +35,8 @@ import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcru
             </tbody>
           </table>
         </div></div>
+        <app-document-connections documentType="HolidayList" [documentId]="data.id!" />
+        <app-activity-log documentType="HolidayList" [documentId]="data.id!" />
       }
     </abp-page>
   `,

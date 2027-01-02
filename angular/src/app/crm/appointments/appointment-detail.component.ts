@@ -8,6 +8,8 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { AppointmentService } from '../../proxy/crm/appointment.service';
 import type { AppointmentDto } from '../../proxy/crm/models';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
+import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 const STATUS_LABELS = ['Unverified', 'Open', 'Closed'];
@@ -15,7 +17,7 @@ const STATUS_LABELS = ['Unverified', 'Open', 'Closed'];
 @Component({
   selector: 'app-appointment-detail',
   standalone: true,
-  imports: [BreadcrumbComponent, CommonModule, FormsModule, RouterModule, PageModule, LocalizationPipe],
+  imports: [BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent, CommonModule, FormsModule, RouterModule, PageModule, LocalizationPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <abp-page [title]="'::Appointments' | abpLocalization">
@@ -53,6 +55,8 @@ const STATUS_LABELS = ['Unverified', 'Open', 'Closed'];
             }
           </div>
         </div></div>
+        <app-document-connections documentType="Appointment" [documentId]="d.id!" />
+        <app-activity-log documentType="Appointment" [documentId]="d.id!" />
       }
     </abp-page>
   `,

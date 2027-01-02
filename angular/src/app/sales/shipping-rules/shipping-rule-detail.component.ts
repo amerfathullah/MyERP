@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { ShippingRuleService } from '../../proxy/sales/shipping-rule.service';
 import type { CalculatedShippingChargeDto, ShippingRuleDto } from '../../proxy/sales/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
@@ -14,7 +15,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 @Component({
   selector: 'app-shipping-rule-detail',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, PageModule, LocalizationPipe, BreadcrumbComponent, ActivityLogComponent],
+  imports: [CommonModule, FormsModule, RouterModule, PageModule, LocalizationPipe, BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-breadcrumb />
@@ -146,6 +147,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
           </div>
         </div>
 
+        <app-document-connections documentType="ShippingRule" [documentId]="rule.id!" />
         <app-activity-log documentType="ShippingRule" [documentId]="rule.id!" />
       }
     </abp-page>

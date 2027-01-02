@@ -5,6 +5,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { Confirmation, ToasterService, ConfirmationService } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { CostCenterAllocationService } from '../../proxy/accounting/cost-center-allocation.service';
 import { CostCenterService } from '../../proxy/accounting/cost-center.service';
 import type { CostCenterAllocationDto, CostCenterAllocationEntryDto } from '../../proxy/accounting/models';
@@ -18,7 +19,7 @@ interface CostCenterLookup {
 @Component({
   selector: 'app-cost-center-allocation-detail',
   standalone: true,
-  imports: [DatePipe, DecimalPipe, RouterModule, LocalizationPipe, BreadcrumbComponent, ActivityLogComponent],
+  imports: [DatePipe, DecimalPipe, RouterModule, LocalizationPipe, BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent],
   templateUrl: './cost-center-allocation-detail.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./cost-center-allocation-detail.component.scss'],
