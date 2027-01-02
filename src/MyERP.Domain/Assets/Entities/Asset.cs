@@ -1269,39 +1269,111 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     /// <summary>
     /// Scales proportional asset values and quantities when an asset is split.
-    /// Per ERPNext: split_asset() in assets/doctype/asset/mapper.py.
+    /// Per ERPNext PR #71737 (<c>assets/doctype/asset/mapper.py</c>): scales depreciated amounts
+    /// (not remaining book values) and scales booked accumulated depreciation totals so per-row
+    /// rounding does not drift from the depreciable value.
     /// </summary>
     public void ApplySplitScale(decimal scalingFactor, int newQuantity)
     {
-        AssetQuantity = newQuantity;
-        PurchaseAmount = Math.Round(PurchaseAmount * scalingFactor, 2);
-        AdditionalCost = Math.Round(AdditionalCost * scalingFactor, 2);
-        ValueAdjustmentAmount = Math.Round(ValueAdjustmentAmount * scalingFactor, 2);
-        OpeningAccumulatedDepreciation = Math.Round(OpeningAccumulatedDepreciation * scalingFactor, 2);
-        ExpectedValueAfterUsefulLife = Math.Round(ExpectedValueAfterUsefulLife * scalingFactor, 2);
-        ValueAfterDepreciation = Math.Round(ValueAfterDepreciation * scalingFactor, 2);
+        var origDepreciated = GrossAssetValue - ValueAfterDepreciation;
+        var origDetailDepreciated = DepreciationDetails
+            .Select(d => (d.NetPurchaseAmount + d.ValueAdjustmentAmount) - d.ValueAfterDepreciation)
+            .ToList();
 
-        foreach (var detail in DepreciationDetails)
+        AssetQuantity = newQuantity;
+        PurchaseAmount = Math.Round(PurchaseAmount * scalingFactor, 2, MidpointRounding.AwayFromZero);
+        AdditionalCost = Math.Round(AdditionalCost * scalingFactor, 2, MidpointRounding.AwayFromZero);
+        ValueAdjustmentAmount = Math.Round(ValueAdjustmentAmount * scalingFactor, 2, MidpointRounding.AwayFromZero);
+        OpeningAccumulatedDepreciation = Math.Round(OpeningAccumulatedDepreciation * scalingFactor, 2, MidpointRounding.AwayFromZero);
+        ExpectedValueAfterUsefulLife = Math.Round(ExpectedValueAfterUsefulLife * scalingFactor, 2, MidpointRounding.AwayFromZero);
+        ValueAfterDepreciation = Math.Round(
+            GrossAssetValue - Math.Round(origDepreciated * scalingFactor, 2, MidpointRounding.AwayFromZero),
+            2,
+            MidpointRounding.AwayFromZero);
+
+        for (var i = 0; i < DepreciationDetails.Count; i++)
         {
-            detail.NetPurchaseAmount = Math.Round(detail.NetPurchaseAmount * scalingFactor, 2);
-            detail.ValueAdjustmentAmount = Math.Round(detail.ValueAdjustmentAmount * scalingFactor, 2);
-            detail.OpeningAccumulatedDepreciation = Math.Round(detail.OpeningAccumulatedDepreciation * scalingFactor, 2);
-            detail.ValueAfterDepreciation = Math.Round(detail.ValueAfterDepreciation * scalingFactor, 2);
-            detail.ExpectedValueAfterUsefulLife = Math.Round(detail.ExpectedValueAfterUsefulLife * scalingFactor, 2);
+            var detail = DepreciationDetails[i];
+            detail.NetPurchaseAmount = Math.Round(detail.NetPurchaseAmount * scalingFactor, 2, MidpointRounding.AwayFromZero);
+            detail.ValueAdjustmentAmount = Math.Round(detail.ValueAdjustmentAmount * scalingFactor, 2, MidpointRounding.AwayFromZero);
+            detail.OpeningAccumulatedDepreciation = Math.Round(detail.OpeningAccumulatedDepreciation * scalingFactor, 2, MidpointRounding.AwayFromZero);
+            detail.ExpectedValueAfterUsefulLife = Math.Round(detail.ExpectedValueAfterUsefulLife * scalingFactor, 2, MidpointRounding.AwayFromZero);
+            var detailGross = detail.NetPurchaseAmount + detail.ValueAdjustmentAmount;
+            detail.ValueAfterDepreciation = Math.Round(
+                detailGross - Math.Round(origDetailDepreciated[i] * scalingFactor, 2, MidpointRounding.AwayFromZero),
+                2,
+                MidpointRounding.AwayFromZero);
         }
 
-        // Booked rows are already in the ledger: scale them, so only the pending part is rebuilt. Dropping
-        // them would make the depreciation scheduler post the same periods again.
+        // Booked rows are already in the ledger: scale accumulated amounts so per-row rounding
+        // does not pile up, then derive each row's depreciation as delta from previous accumulated.
         foreach (var bookRows in DepreciationSchedule.Where(r => r.IsBooked).GroupBy(r => r.FinanceBookId))
         {
-            var accumulated = DepreciationDetails.FirstOrDefault(d => d.FinanceBookId == bookRows.Key)
+            var previousAccumulated = DepreciationDetails.FirstOrDefault(d => d.FinanceBookId == bookRows.Key)
                 ?.OpeningAccumulatedDepreciation ?? OpeningAccumulatedDepreciation;
             foreach (var row in bookRows.OrderBy(r => r.ScheduleDate))
             {
-                row.DepreciationAmount = Math.Round(row.DepreciationAmount * scalingFactor, 2);
-                row.BaseDepreciationAmount = Math.Round(row.BaseDepreciationAmount * scalingFactor, 2);
-                accumulated += row.DepreciationAmount;
-                row.AccumulatedDepreciation = accumulated;
+                var scaledAccumulated = Math.Round(row.AccumulatedDepreciation * scalingFactor, 2, MidpointRounding.AwayFromZero);
+                row.AccumulatedDepreciation = scaledAccumulated;
+                row.DepreciationAmount = Math.Round(scaledAccumulated - previousAccumulated, 2, MidpointRounding.AwayFromZero);
+                row.BaseDepreciationAmount = row.DepreciationAmount;
+                previousAccumulated = scaledAccumulated;
+            }
+        }
+
+        DepreciationSchedule.RemoveAll(r => !r.IsBooked);
+        GenerateDepreciationSchedule();
+
+        RecalculateStatus();
+    }
+
+    /// <summary>
+    /// Updates the remaining (source) asset after a split by subtracting the exact rounded amounts
+    /// and booked accumulated depreciation taken by <paramref name="splitAsset"/> so both assets sum
+    /// strictly to the original values (ERPNext PR #71737: <c>split_amounts</c>, <c>get_remaining_accumulated_amounts</c>).
+    /// </summary>
+    public void ApplySplitRemainder(Asset splitAsset, int remainingQuantity)
+    {
+        AssetQuantity = remainingQuantity;
+        PurchaseAmount = Math.Round(PurchaseAmount - splitAsset.PurchaseAmount, 2, MidpointRounding.AwayFromZero);
+        AdditionalCost = Math.Round(AdditionalCost - splitAsset.AdditionalCost, 2, MidpointRounding.AwayFromZero);
+        ValueAdjustmentAmount = Math.Round(ValueAdjustmentAmount - splitAsset.ValueAdjustmentAmount, 2, MidpointRounding.AwayFromZero);
+        OpeningAccumulatedDepreciation = Math.Round(OpeningAccumulatedDepreciation - splitAsset.OpeningAccumulatedDepreciation, 2, MidpointRounding.AwayFromZero);
+        ExpectedValueAfterUsefulLife = Math.Round(ExpectedValueAfterUsefulLife - splitAsset.ExpectedValueAfterUsefulLife, 2, MidpointRounding.AwayFromZero);
+        ValueAfterDepreciation = Math.Round(ValueAfterDepreciation - splitAsset.ValueAfterDepreciation, 2, MidpointRounding.AwayFromZero);
+
+        var detailCount = Math.Min(DepreciationDetails.Count, splitAsset.DepreciationDetails.Count);
+        for (var i = 0; i < detailCount; i++)
+        {
+            var detail = DepreciationDetails[i];
+            var splitDetail = splitAsset.DepreciationDetails[i];
+            detail.NetPurchaseAmount = Math.Round(detail.NetPurchaseAmount - splitDetail.NetPurchaseAmount, 2, MidpointRounding.AwayFromZero);
+            detail.ValueAdjustmentAmount = Math.Round(detail.ValueAdjustmentAmount - splitDetail.ValueAdjustmentAmount, 2, MidpointRounding.AwayFromZero);
+            detail.OpeningAccumulatedDepreciation = Math.Round(detail.OpeningAccumulatedDepreciation - splitDetail.OpeningAccumulatedDepreciation, 2, MidpointRounding.AwayFromZero);
+            detail.ExpectedValueAfterUsefulLife = Math.Round(detail.ExpectedValueAfterUsefulLife - splitDetail.ExpectedValueAfterUsefulLife, 2, MidpointRounding.AwayFromZero);
+            detail.ValueAfterDepreciation = Math.Round(detail.ValueAfterDepreciation - splitDetail.ValueAfterDepreciation, 2, MidpointRounding.AwayFromZero);
+        }
+
+        foreach (var bookRows in DepreciationSchedule.Where(r => r.IsBooked).GroupBy(r => r.FinanceBookId))
+        {
+            var orderedExisting = bookRows.OrderBy(r => r.ScheduleDate).ToList();
+            var orderedSplit = splitAsset.DepreciationSchedule
+                .Where(r => r.IsBooked && r.FinanceBookId == bookRows.Key)
+                .OrderBy(r => r.ScheduleDate)
+                .ToList();
+
+            var previousAccumulated = DepreciationDetails.FirstOrDefault(d => d.FinanceBookId == bookRows.Key)
+                ?.OpeningAccumulatedDepreciation ?? OpeningAccumulatedDepreciation;
+
+            for (var i = 0; i < orderedExisting.Count; i++)
+            {
+                var row = orderedExisting[i];
+                var splitAcc = i < orderedSplit.Count ? orderedSplit[i].AccumulatedDepreciation : 0m;
+                var remainingAccumulated = Math.Round(row.AccumulatedDepreciation - splitAcc, 2, MidpointRounding.AwayFromZero);
+                row.AccumulatedDepreciation = remainingAccumulated;
+                row.DepreciationAmount = Math.Round(remainingAccumulated - previousAccumulated, 2, MidpointRounding.AwayFromZero);
+                row.BaseDepreciationAmount = row.DepreciationAmount;
+                previousAccumulated = remainingAccumulated;
             }
         }
 

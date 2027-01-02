@@ -252,6 +252,7 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
         doc.SetInvoices(lines);
 
         await _repository.InsertAsync(doc, autoSave: true);
+        await LogDocumentActivityAsync(doc, "Created", string.Empty, doc.Status.ToString(), $"Created Invoice Discounting ({doc.Invoices.Count} invoice(s), total {doc.TotalAmount:N2})");
         return await ToDetailedDtoAsync(doc);
     }
 
@@ -376,6 +377,7 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
         doc.MarkSanctionPosted(je.Id);
 
         await _repository.UpdateAsync(doc, autoSave: true);
+        await LogDocumentActivityAsync(doc, "Submitted", "Draft", doc.Status.ToString(), $"Submitted Invoice Discounting (Sanctioned {doc.TotalAmount:N2})");
         return await ToDetailedDtoAsync(doc);
     }
 
@@ -456,6 +458,7 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
 
         doc.MarkDisbursed(je.Id, input.BankCharges);
         await _repository.UpdateAsync(doc, autoSave: true);
+        await LogDocumentActivityAsync(doc, "Disbursed", "Sanctioned", doc.Status.ToString(), $"Disbursed Invoice Discounting (Bank charges: {input.BankCharges:N2})");
         return await ToDetailedDtoAsync(doc);
     }
 
@@ -534,6 +537,7 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
 
         doc.MarkSettled(je.Id);
         await _repository.UpdateAsync(doc, autoSave: true);
+        await LogDocumentActivityAsync(doc, "Settled", "Disbursed", doc.Status.ToString(), $"Settled Invoice Discounting ({doc.TotalAmount:N2})");
         return await ToDetailedDtoAsync(doc);
     }
 
@@ -577,7 +581,35 @@ public class InvoiceDiscountingAppService : ApplicationService, IInvoiceDiscount
             }
         }
 
+        await LogDocumentActivityAsync(doc, "Cancelled", string.Empty, doc.Status.ToString(), "Cancelled Invoice Discounting");
         return await ToDetailedDtoAsync(doc);
+    }
+
+    private async Task LogDocumentActivityAsync(
+        InvoiceDiscounting doc,
+        string action,
+        string fromStatus,
+        string toStatus,
+        string description)
+    {
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo == null) return;
+
+        var id = LazyServiceProvider?.LazyGetService<Volo.Abp.Guids.IGuidGenerator>()?.Create() ?? Guid.NewGuid();
+        var userId = LazyServiceProvider?.LazyGetService<Volo.Abp.Users.ICurrentUser>()?.Id;
+        var tenantId = LazyServiceProvider?.LazyGetService<Volo.Abp.MultiTenancy.ICurrentTenant>()?.Id;
+        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+            id,
+            "InvoiceDiscounting",
+            doc.Id,
+            action,
+            doc.CompanyId,
+            doc.Id.ToString(),
+            fromStatus,
+            toStatus,
+            userId,
+            description,
+            tenantId));
     }
 
     public async Task<Guid?> GetPartyAccountForSalesInvoiceAsync(Guid salesInvoiceId)

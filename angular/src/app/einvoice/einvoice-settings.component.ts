@@ -38,6 +38,11 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
               <div class="col-auto">
                 <span class="badge bg-secondary">{{ status()!.environment || ('::Unknown' | abpLocalization) }}</span>
               </div>
+              @if (status()!.documentVersion) {
+                <div class="col-auto">
+                  <span class="badge bg-info text-dark">v{{ status()!.documentVersion }}</span>
+                </div>
+              }
               @if (status()!.tokenExpiresAt) {
                 <div class="col-auto small text-muted">
                   {{ '::TokenExpires' | abpLocalization }}: {{ status()!.tokenExpiresAt | date:'dd/MM/yyyy HH:mm' }}
@@ -89,6 +94,11 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
                 </select>
               </div>
             </div>
+            @if (isMissingCertificateForSignedVersion()) {
+              <div class="alert alert-warning py-2 px-3 small mt-3 mb-0">
+                <i class="fa fa-triangle-exclamation me-1"></i>{{ '::CertificateRequiredForV11' | abpLocalization }}
+              </div>
+            }
             <div class="mt-3">
               <button type="submit" class="btn btn-primary btn-sm" [disabled]="credForm.invalid || savingCreds()">
                 @if (savingCreds()) { <i class="fa fa-spinner fa-spin me-1"></i> }
@@ -259,6 +269,11 @@ export class EInvoiceSettingsComponent implements OnInit {
   });
 
   ngOnInit(): void { this.loadStatus(); }
+
+  isMissingCertificateForSignedVersion(): boolean {
+    const version = this.credForm.get('documentVersion')?.value ?? this.status()?.documentVersion;
+    return version === '1.1' && !this.status()?.isCertificateConfigured;
+  }
 
   loadStatus(): void {
     this.statusLoading.set(true);

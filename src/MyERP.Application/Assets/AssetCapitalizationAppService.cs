@@ -169,6 +169,7 @@ public class AssetCapitalizationAppService : ApplicationService, IAssetCapitaliz
         }
 
         await _repository.InsertAsync(cap);
+        await LogDocumentActivityAsync(cap, "Created", string.Empty, cap.Status.ToString(), $"Created Asset Capitalization {cap.CapitalizationNumber}");
         return _mapper.Map(cap);
     }
 
@@ -395,6 +396,12 @@ public class AssetCapitalizationAppService : ApplicationService, IAssetCapitaliz
         }
 
         await _repository.UpdateAsync(cap);
+        await LogDocumentActivityAsync(
+            cap,
+            "Submitted",
+            "Draft",
+            cap.Status.ToString(),
+            $"Submitted Asset Capitalization {cap.CapitalizationNumber} (Total: {cap.TotalCapitalizedAmount:N2})");
         return _mapper.Map(cap);
     }
 
@@ -476,6 +483,34 @@ public class AssetCapitalizationAppService : ApplicationService, IAssetCapitaliz
         }
 
         await _repository.UpdateAsync(cap);
+        await LogDocumentActivityAsync(cap, "Cancelled", "Submitted", cap.Status.ToString(), $"Cancelled Asset Capitalization {cap.CapitalizationNumber}");
         return _mapper.Map(cap);
+    }
+
+    private async Task LogDocumentActivityAsync(
+        AssetCapitalization cap,
+        string action,
+        string fromStatus,
+        string toStatus,
+        string description)
+    {
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo == null) return;
+
+        var id = LazyServiceProvider?.LazyGetService<Volo.Abp.Guids.IGuidGenerator>()?.Create() ?? Guid.NewGuid();
+        var userId = LazyServiceProvider?.LazyGetService<Volo.Abp.Users.ICurrentUser>()?.Id;
+        var tenantId = LazyServiceProvider?.LazyGetService<Volo.Abp.MultiTenancy.ICurrentTenant>()?.Id;
+        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+            id,
+            "AssetCapitalization",
+            cap.Id,
+            action,
+            cap.CompanyId,
+            cap.CapitalizationNumber,
+            fromStatus,
+            toStatus,
+            userId,
+            description,
+            tenantId));
     }
 }

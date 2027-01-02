@@ -124,6 +124,7 @@ public class AssetMaintenanceLogAppService :
 
         entity.CheckOverdue(MalaysiaTime.Now);
         await Repository.InsertAsync(entity, autoSave: true);
+        await LogDocumentActivityAsync(entity, "Created", string.Empty, entity.Status.ToString(), $"Created Asset Maintenance Log for {entity.MaintenanceTask}");
         return ObjectMapper.Map<AssetMaintenanceLog, AssetMaintenanceLogDto>(entity);
     }
 
@@ -253,6 +254,7 @@ public class AssetMaintenanceLogAppService :
             }
         }
 
+        await LogDocumentActivityAsync(log, "Completed", "Planned", log.Status.ToString(), $"Completed Asset Maintenance Log for {log.MaintenanceTask}");
         return ObjectMapper.Map<AssetMaintenanceLog, AssetMaintenanceLogDto>(log);
     }
 
@@ -345,7 +347,35 @@ public class AssetMaintenanceLogAppService :
             }
         }
 
+        await LogDocumentActivityAsync(entity, "Cancelled", wasCompleted ? "Completed" : "Planned", entity.Status.ToString(), $"Cancelled Asset Maintenance Log for {entity.MaintenanceTask}");
         return ObjectMapper.Map<AssetMaintenanceLog, AssetMaintenanceLogDto>(entity);
+    }
+
+    private async Task LogDocumentActivityAsync(
+        AssetMaintenanceLog log,
+        string action,
+        string fromStatus,
+        string toStatus,
+        string description)
+    {
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo == null) return;
+
+        var id = LazyServiceProvider?.LazyGetService<Volo.Abp.Guids.IGuidGenerator>()?.Create() ?? Guid.NewGuid();
+        var userId = LazyServiceProvider?.LazyGetService<Volo.Abp.Users.ICurrentUser>()?.Id;
+        var tenantId = LazyServiceProvider?.LazyGetService<Volo.Abp.MultiTenancy.ICurrentTenant>()?.Id;
+        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+            id,
+            "AssetMaintenanceLog",
+            log.Id,
+            action,
+            log.CompanyId,
+            log.MaintenanceTask,
+            fromStatus,
+            toStatus,
+            userId,
+            description,
+            tenantId));
     }
 
     public async Task<List<AssetMaintenanceLogDto>> GetLogsByAssetAsync(Guid assetId)

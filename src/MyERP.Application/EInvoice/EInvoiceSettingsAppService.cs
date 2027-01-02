@@ -205,10 +205,8 @@ public class EInvoiceSettingsAppService : ApplicationService, IEInvoiceSettingsA
 
         await SetEInvoiceSettingAsync("EInvoice.CertificatePfxBase64", trimmedBase64);
 
-        if (!string.IsNullOrEmpty(input.CertificatePassword))
-        {
-            await SetEInvoiceSettingAsync("EInvoice.CertificatePassword", input.CertificatePassword);
-        }
+        // Always update certificate password (clearing stale password when uploading a passwordless PFX)
+        await SetEInvoiceSettingAsync("EInvoice.CertificatePassword", input.CertificatePassword ?? string.Empty);
 
         if (LazyServiceProvider != null)
         {

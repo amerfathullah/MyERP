@@ -101,6 +101,12 @@ public class AssetShiftAllocationAppService : ApplicationService, IAssetShiftAll
         }
 
         await _repository.InsertAsync(allocation);
+        await LogDocumentActivityAsync(
+            allocation,
+            "Created",
+            string.Empty,
+            allocation.Status.ToString(),
+            $"Created Asset Shift Allocation {allocation.AllocationNumber} ({allocation.Lines.Count} period(s))");
         return await MapToDtoAsync(allocation);
     }
 
@@ -112,13 +118,26 @@ public class AssetShiftAllocationAppService : ApplicationService, IAssetShiftAll
         if (allocation == null) throw new BusinessException(MyERPDomainErrorCodes.EntityNotFound);
 
         var scheduleQuery = await _scheduleRepository.GetQueryableAsync();
-        var unbookedEntries = scheduleQuery
-            .Where(e => e.AssetId == allocation.AssetId && e.FinanceBookId == allocation.FinanceBookId && !e.IsBooked)
+        var assetSchedule = scheduleQuery
+            .Where(e => e.AssetId == allocation.AssetId && e.FinanceBookId == allocation.FinanceBookId)
             .OrderBy(e => e.ScheduleDate)
             .ToList();
 
-        var lastBooked = scheduleQuery
-            .Where(e => e.AssetId == allocation.AssetId && e.FinanceBookId == allocation.FinanceBookId && e.IsBooked)
+        // Per ERPNext asset_shift_allocation.py (set_booked_journal_entries / validate_invalid_shift_change):
+        // re-check at submit time because depreciation may have been booked after the draft was saved.
+        var lineEntryIds = allocation.Lines.Select(l => l.ScheduleEntryId).ToHashSet();
+        if (assetSchedule.Any(e => lineEntryIds.Contains(e.Id) && e.IsBooked))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("reason", "Shift cannot be changed because depreciation has already been processed for one or more periods.");
+        }
+
+        var unbookedEntries = assetSchedule
+            .Where(e => !e.IsBooked)
+            .ToList();
+
+        var lastBooked = assetSchedule
+            .Where(e => e.IsBooked)
             .OrderByDescending(e => e.ScheduleDate)
             .FirstOrDefault();
 
@@ -142,6 +161,12 @@ public class AssetShiftAllocationAppService : ApplicationService, IAssetShiftAll
 
         allocation.Submit();
         await _repository.UpdateAsync(allocation);
+        await LogDocumentActivityAsync(
+            allocation,
+            "Submitted",
+            "Draft",
+            allocation.Status.ToString(),
+            $"Submitted Asset Shift Allocation {allocation.AllocationNumber}");
 
         return await MapToDtoAsync(allocation);
     }
@@ -153,9 +178,61 @@ public class AssetShiftAllocationAppService : ApplicationService, IAssetShiftAll
         var allocation = await AsyncExecuter.FirstOrDefaultAsync(query, a => a.Id == id);
         if (allocation == null) throw new BusinessException(MyERPDomainErrorCodes.EntityNotFound);
 
+        // Per ERPNext asset_shift_allocation.py (validate_previous_depr_schedule_restorable):
+        // block cancellation if depreciation has already been posted on any allocated period.
+        var lineEntryIds = allocation.Lines.Select(l => l.ScheduleEntryId).ToHashSet();
+        if (lineEntryIds.Count > 0)
+        {
+            var scheduleQuery = await _scheduleRepository.GetQueryableAsync();
+            var hasBookedAllocatedEntry = scheduleQuery.Any(e =>
+                e.AssetId == allocation.AssetId
+                && e.FinanceBookId == allocation.FinanceBookId
+                && lineEntryIds.Contains(e.Id)
+                && e.IsBooked);
+
+            if (hasBookedAllocatedEntry)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                    .WithData("reason", "Cannot cancel Asset Shift Allocation because depreciation has been posted after this allocation was submitted.");
+            }
+        }
+
         allocation.Cancel();
         await _repository.UpdateAsync(allocation);
+        await LogDocumentActivityAsync(
+            allocation,
+            "Cancelled",
+            "Submitted",
+            allocation.Status.ToString(),
+            $"Cancelled Asset Shift Allocation {allocation.AllocationNumber}");
         return await MapToDtoAsync(allocation);
+    }
+
+    private async Task LogDocumentActivityAsync(
+        AssetShiftAllocation allocation,
+        string action,
+        string fromStatus,
+        string toStatus,
+        string description)
+    {
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo == null) return;
+
+        var id = LazyServiceProvider?.LazyGetService<Volo.Abp.Guids.IGuidGenerator>()?.Create() ?? Guid.NewGuid();
+        var userId = LazyServiceProvider?.LazyGetService<Volo.Abp.Users.ICurrentUser>()?.Id;
+        var tenantId = LazyServiceProvider?.LazyGetService<Volo.Abp.MultiTenancy.ICurrentTenant>()?.Id;
+        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+            id,
+            "AssetShiftAllocation",
+            allocation.Id,
+            action,
+            Guid.Empty,
+            allocation.AllocationNumber,
+            fromStatus,
+            toStatus,
+            userId,
+            description,
+            tenantId));
     }
 
     private async Task<AssetShiftAllocationDto> MapToDtoAsync(AssetShiftAllocation a)

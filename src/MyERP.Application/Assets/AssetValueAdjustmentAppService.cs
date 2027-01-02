@@ -120,6 +120,7 @@ public class AssetValueAdjustmentAppService : ApplicationService, IAssetValueAdj
         adj.EnsureHasDifference();
 
         await _repository.InsertAsync(adj);
+        await LogDocumentActivityAsync(adj, "Created", string.Empty, adj.Status.ToString(), $"Created Asset Value Adjustment {adj.AdjustmentNumber}");
         return MapWithAsset(adj, asset);
     }
 
@@ -227,6 +228,12 @@ public class AssetValueAdjustmentAppService : ApplicationService, IAssetValueAdj
 
         await _activityRepository.InsertAsync(activity);
         await _repository.UpdateAsync(adj);
+        await LogDocumentActivityAsync(
+            adj,
+            "Submitted",
+            "Draft",
+            adj.Status.ToString(),
+            $"Submitted Asset Value Adjustment {adj.AdjustmentNumber} ({adj.CurrentAssetValue:N2} to {adj.NewAssetValue:N2})");
         return MapWithAsset(adj, asset);
     }
 
@@ -275,7 +282,40 @@ public class AssetValueAdjustmentAppService : ApplicationService, IAssetValueAdj
 
         await _activityRepository.InsertAsync(activity);
         await _repository.UpdateAsync(adj);
+        await LogDocumentActivityAsync(
+            adj,
+            "Cancelled",
+            "Submitted",
+            adj.Status.ToString(),
+            $"Cancelled Asset Value Adjustment {adj.AdjustmentNumber}");
         return MapWithAsset(adj, asset);
+    }
+
+    private async Task LogDocumentActivityAsync(
+        AssetValueAdjustment adj,
+        string action,
+        string fromStatus,
+        string toStatus,
+        string description)
+    {
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo == null) return;
+
+        var id = LazyServiceProvider?.LazyGetService<Volo.Abp.Guids.IGuidGenerator>()?.Create() ?? Guid.NewGuid();
+        var userId = LazyServiceProvider?.LazyGetService<Volo.Abp.Users.ICurrentUser>()?.Id;
+        var tenantId = LazyServiceProvider?.LazyGetService<Volo.Abp.MultiTenancy.ICurrentTenant>()?.Id;
+        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+            id,
+            "AssetValueAdjustment",
+            adj.Id,
+            action,
+            adj.CompanyId,
+            adj.AdjustmentNumber,
+            fromStatus,
+            toStatus,
+            userId,
+            description,
+            tenantId));
     }
 
     private async Task<Asset> GetAssetWithDepreciationDetailsAsync(Guid assetId)

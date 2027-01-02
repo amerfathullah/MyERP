@@ -8171,6 +8171,7 @@
     "EInvoiceDocumentVersion": "Document Version",
     "EInvoiceVersion10": "1.0 (Unsigned)",
     "EInvoiceVersion11": "1.1 (Signed XAdES)",
+    "CertificateRequiredForV11": "Document version 1.1 requires an uploaded X.509 digital signing certificate (.pfx/.p12) before submitting to LHDN.",
     "SelectInvoicesForSameParty": "Please select invoices belonging to the same party for a batch payment.",
     "EnableLhdnInvoice": "Enable LHDN e-Invoice",
     "AllowCreditNoteWithoutOriginalInvoice": "Allow LHDN Credit/Debit Note without original invoice",

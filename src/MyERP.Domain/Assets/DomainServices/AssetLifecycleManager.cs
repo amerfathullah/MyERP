@@ -386,7 +386,6 @@ public class AssetLifecycleManager : DomainService
         var totalQty = existingAsset.AssetQuantity;
         var remainingQty = totalQty - splitQty;
         var splitScale = (decimal)splitQty / totalQty;
-        var remainingScale = (decimal)remainingQty / totalQty;
 
         // Generate new asset number
         var newAssetNumber = await _numberGenerator.GenerateAsync("Asset", existingAsset.CompanyId);
@@ -481,8 +480,8 @@ public class AssetLifecycleManager : DomainService
 
         newAsset.ApplySplitScale(splitScale, splitQty);
 
-        // Scale existing asset
-        existingAsset.ApplySplitScale(remainingScale, remainingQty);
+        // Remaining asset keeps exact remainder so split + remaining strictly equals original (ERPNext PR #71737)
+        existingAsset.ApplySplitRemainder(newAsset, remainingQty);
 
         await _assetRepository.InsertAsync(newAsset);
         await _assetRepository.UpdateAsync(existingAsset);

@@ -23,6 +23,7 @@ using MyERP.Purchasing.DomainServices;
 using MyERP.Purchasing.DTOs;
 using MyERP.Purchasing.Entities;
 using NSubstitute;
+using Volo.Abp.SettingManagement;
 using Shouldly;
 using Volo.Abp;
 using Volo.Abp.Authorization;
@@ -3119,6 +3120,167 @@ public class MigrationParityBatchTests
         await lhdnClient.DidNotReceive().SearchTaxpayerAsync(
             Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<string?>(),
             Arg.Any<MyERP.EInvoice.LhdnEnvironment>(), Arg.Any<string?>());
+    }
+
+    [Fact]
+    public async Task AssetSplit_PreservesExactTotalsAndEliminatesPerRowRoundingDrift_PR71737()
+    {
+        var companyId = Guid.NewGuid();
+        var assetId = Guid.NewGuid();
+        var existingAsset = new MyERP.Assets.Entities.Asset(
+            assetId, companyId, "AST-PR71737", "3x CNC Machine", new DateTime(2026, 1, 1), 100.00m)
+        {
+            AssetQuantity = 3,
+            CalculateDepreciation = true,
+            DepreciationMethod = MyERP.Assets.DepreciationMethod.StraightLine,
+            UsefulLifeMonths = 9,
+            FrequencyMonths = 1,
+            ExpectedValueAfterUsefulLife = 10.00m,
+            AvailableForUseDate = new DateTime(2026, 1, 1),
+        };
+        existingAsset.Submit();
+        existingAsset.GenerateDepreciationSchedule();
+
+        // Book first 3 periods (10.00 each -> accumulated 10, 20, 30; ValueAfterDepreciation = 70.00)
+        var ordered = existingAsset.DepreciationSchedule.OrderBy(r => r.ScheduleDate).ToList();
+        for (var i = 0; i < 3; i++)
+        {
+            ordered[i].Book(Guid.NewGuid());
+        }
+        existingAsset.ValueAfterDepreciation = 70.00m;
+
+        var assetRepo = Substitute.For<IRepository<MyERP.Assets.Entities.Asset, Guid>>();
+        assetRepo.WithDetailsAsync(Arg.Any<Expression<Func<MyERP.Assets.Entities.Asset, object>>[]>())
+            .Returns(new[] { existingAsset }.AsQueryable());
+        var numGen = Substitute.For<MyERP.Core.DomainServices.IDocumentNumberGenerator>();
+        numGen.GenerateAsync("Asset", companyId, Arg.Any<DateTime?>()).Returns("AST-PR71737-SPLIT");
+
+        var manager = new MyERP.Assets.DomainServices.AssetLifecycleManager(
+            assetRepo,
+            Substitute.For<IRepository<MyERP.Assets.Entities.AssetCategory, Guid>>(),
+            Substitute.For<IRepository<Company, Guid>>(),
+            Substitute.For<IRepository<FiscalYear, Guid>>(),
+            Substitute.For<IRepository<JournalEntry, Guid>>(),
+            numGen);
+
+        var splitAsset = await manager.SplitAssetAsync(assetId, 1);
+
+        // Exact conservation across split + remaining
+        (splitAsset.PurchaseAmount + existingAsset.PurchaseAmount).ShouldBe(100.00m);
+        (splitAsset.ExpectedValueAfterUsefulLife + existingAsset.ExpectedValueAfterUsefulLife).ShouldBe(10.00m);
+        (splitAsset.ValueAfterDepreciation + existingAsset.ValueAfterDepreciation).ShouldBe(70.00m);
+        splitAsset.ValueAfterDepreciation.ShouldBe(23.33m);
+        existingAsset.ValueAfterDepreciation.ShouldBe(46.67m);
+
+        // Booked rows scaled by accumulated total (no 3.33*3 = 9.99 drift) and paired rows sum to 10.00
+        var splitBooked = splitAsset.DepreciationSchedule.Where(r => r.IsBooked).OrderBy(r => r.ScheduleDate).ToList();
+        var remBooked = existingAsset.DepreciationSchedule.Where(r => r.IsBooked).OrderBy(r => r.ScheduleDate).ToList();
+        splitBooked.Count.ShouldBe(3);
+        remBooked.Count.ShouldBe(3);
+        splitBooked.Sum(r => r.DepreciationAmount).ShouldBe(10.00m);
+        remBooked.Sum(r => r.DepreciationAmount).ShouldBe(20.00m);
+        for (var i = 0; i < 3; i++)
+        {
+            (splitBooked[i].DepreciationAmount + remBooked[i].DepreciationAmount).ShouldBe(10.00m);
+        }
+
+        // Final schedule accumulated matches each asset's depreciable value exactly
+        splitAsset.DepreciationSchedule.OrderBy(r => r.ScheduleDate).Last().AccumulatedDepreciation
+            .ShouldBe(splitAsset.GrossAssetValue - splitAsset.ExpectedValueAfterUsefulLife);
+        existingAsset.DepreciationSchedule.OrderBy(r => r.ScheduleDate).Last().AccumulatedDepreciation
+            .ShouldBe(existingAsset.GrossAssetValue - existingAsset.ExpectedValueAfterUsefulLife);
+    }
+
+    [Fact]
+    public async Task AssetShiftAllocation_SubmitAndCancel_BlockBookedPeriodsAndLogActivity()
+    {
+        var assetId = Guid.NewGuid();
+        var factorId = Guid.NewGuid();
+        var entry1 = new MyERP.Assets.Entities.DepreciationScheduleEntry(
+            Guid.NewGuid(), assetId, new DateTime(2026, 2, 1), 100m, 100m);
+        var entry2 = new MyERP.Assets.Entities.DepreciationScheduleEntry(
+            Guid.NewGuid(), assetId, new DateTime(2026, 3, 1), 100m, 200m);
+        var factor = new MyERP.Assets.Entities.AssetShiftFactor(factorId, "Double", 2.0m);
+
+        var draftAlloc = new MyERP.Assets.Entities.AssetShiftAllocation(Guid.NewGuid(), "AST-SHIFT-001", assetId);
+        draftAlloc.AssignShift(Guid.NewGuid(), entry1.Id, factorId, entry1.ScheduleDate);
+
+        var repo = Substitute.For<IRepository<MyERP.Assets.Entities.AssetShiftAllocation, Guid>>();
+        repo.WithDetailsAsync(Arg.Any<Expression<Func<MyERP.Assets.Entities.AssetShiftAllocation, object>>[]>())
+            .Returns(_ => new[] { draftAlloc }.AsQueryable());
+
+        var scheduleRepo = Substitute.For<IRepository<MyERP.Assets.Entities.DepreciationScheduleEntry, Guid>>();
+        scheduleRepo.GetQueryableAsync().Returns(_ => new[] { entry1, entry2 }.AsQueryable());
+
+        var factorRepo = Substitute.For<IRepository<MyERP.Assets.Entities.AssetShiftFactor, Guid>>();
+        factorRepo.GetQueryableAsync().Returns(_ => new[] { factor }.AsQueryable());
+
+        var activityLogRepo = Substitute.For<IRepository<MyERP.Core.Entities.DocumentActivityLog, Guid>>();
+        var asyncExecuter = Substitute.For<Volo.Abp.Linq.IAsyncQueryableExecuter>();
+        asyncExecuter.FirstOrDefaultAsync(
+                Arg.Any<IQueryable<MyERP.Assets.Entities.AssetShiftAllocation>>(),
+                Arg.Any<Expression<Func<MyERP.Assets.Entities.AssetShiftAllocation, bool>>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(ci => ci.ArgAt<IQueryable<MyERP.Assets.Entities.AssetShiftAllocation>>(0)
+                .FirstOrDefault(ci.ArgAt<Expression<Func<MyERP.Assets.Entities.AssetShiftAllocation, bool>>>(1)));
+
+        var lazy = Substitute.For<IAbpLazyServiceProvider>();
+        lazy.LazyGetRequiredService<Volo.Abp.Linq.IAsyncQueryableExecuter>().Returns(asyncExecuter);
+        lazy.LazyGetService<IRepository<MyERP.Core.Entities.DocumentActivityLog, Guid>>().Returns(activityLogRepo);
+
+        var svc = new MyERP.Assets.AssetShiftAllocationAppService(
+            repo, scheduleRepo, factorRepo, new MyERP.Assets.DomainServices.AssetShiftReallocationService())
+        {
+            LazyServiceProvider = lazy,
+        };
+
+        // 1. Booking entry1 after draft creation blocks SubmitAsync
+        entry1.Book(Guid.NewGuid());
+        var submitEx = await Should.ThrowAsync<BusinessException>(() => svc.SubmitAsync(draftAlloc.Id));
+        submitEx.Code.ShouldBe(MyERPDomainErrorCodes.InvalidStatusTransition);
+
+        // 2. Booking an allocated period after submission blocks CancelAsync
+        var submittedAlloc = new MyERP.Assets.Entities.AssetShiftAllocation(Guid.NewGuid(), "AST-SHIFT-002", assetId);
+        submittedAlloc.AssignShift(Guid.NewGuid(), entry1.Id, factorId, entry1.ScheduleDate);
+        submittedAlloc.Submit();
+        repo.WithDetailsAsync(Arg.Any<Expression<Func<MyERP.Assets.Entities.AssetShiftAllocation, object>>[]>())
+            .Returns(_ => new[] { submittedAlloc }.AsQueryable());
+
+        var cancelEx = await Should.ThrowAsync<BusinessException>(() => svc.CancelAsync(submittedAlloc.Id));
+        cancelEx.Code.ShouldBe(MyERPDomainErrorCodes.InvalidStatusTransition);
+
+        // 3. Cancelling a submitted allocation with only unbooked periods succeeds and logs DocumentActivityLog
+        var unbookedAlloc = new MyERP.Assets.Entities.AssetShiftAllocation(Guid.NewGuid(), "AST-SHIFT-003", assetId);
+        unbookedAlloc.AssignShift(Guid.NewGuid(), entry2.Id, factorId, entry2.ScheduleDate);
+        unbookedAlloc.Submit();
+        repo.WithDetailsAsync(Arg.Any<Expression<Func<MyERP.Assets.Entities.AssetShiftAllocation, object>>[]>())
+            .Returns(_ => new[] { unbookedAlloc }.AsQueryable());
+
+        var cancelled = await svc.CancelAsync(unbookedAlloc.Id);
+        cancelled.Status.ShouldBe(MyERP.Core.DocumentStatus.Cancelled);
+        await activityLogRepo.Received(1).InsertAsync(
+            Arg.Is<MyERP.Core.Entities.DocumentActivityLog>(l =>
+                l.DocumentType == "AssetShiftAllocation" && l.DocumentId == unbookedAlloc.Id && l.ActivityType == "Cancelled"),
+            Arg.Any<bool>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task EInvoiceSettings_SaveCertificate_ClearsStalePasswordWhenEmpty()
+    {
+        var settingProvider = Substitute.For<Volo.Abp.Settings.ISettingProvider>();
+        var settingManager = Substitute.For<Volo.Abp.SettingManagement.ISettingManager>();
+        var apiClient = Substitute.For<MyERP.EInvoice.Services.ILhdnApiClient>();
+        var svc = new MyERP.EInvoice.EInvoiceSettingsAppService(settingProvider, settingManager, apiClient);
+
+        var validBase64 = Convert.ToBase64String(new byte[] { 0x30, 0x82, 0x01, 0x02 });
+        await svc.SaveCertificateAsync(new MyERP.EInvoice.SaveEInvoiceCertificateDto
+        {
+            CertificateBase64 = validBase64,
+            CertificatePassword = null,
+        });
+
+        await settingManager.Received(1).SetGlobalAsync("EInvoice.CertificatePfxBase64", validBase64);
+        await settingManager.Received(1).SetGlobalAsync("EInvoice.CertificatePassword", string.Empty);
     }
 
     private static CompanySettingsCache CreateCompanySettingsCache(IRepository<Company, Guid> companyRepo)
