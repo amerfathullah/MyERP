@@ -1245,11 +1245,17 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
         if (Status is AssetStatus.Sold or AssetStatus.Scrapped or AssetStatus.Cancelled or AssetStatus.Draft or AssetStatus.Capitalized or AssetStatus.WorkInProgress)
             return;
 
-        // Per ERPNext Asset.get_status: nothing is left to depreciate once the salvage value is reached.
+        // Per ERPNext PR #71735 & PR #73121 (Asset.get_status):
+        // - Nothing is left to depreciate once salvage value is reached.
+        // - Compare against max(TotalAssetCost, GrossAssetValue) so capitalized repairs and upward
+        //   revaluations keep PartiallyDepreciated status while downward impairments also mark PartiallyDepreciated.
+        // - Allow 2 units of currency precision drift (0.02) from asset splits.
         var floor = CalculateDepreciation ? Math.Max(ExpectedValueAfterUsefulLife, 0m) : 0m;
+        var referenceValue = Math.Max(TotalAssetCost, GrossAssetValue);
+        var depreciatedAmount = Math.Round(referenceValue - ValueAfterDepreciation, 2, MidpointRounding.AwayFromZero);
         if (ValueAfterDepreciation <= floor)
             Status = AssetStatus.FullyDepreciated;
-        else if (ValueAfterDepreciation < TotalAssetCost)
+        else if (depreciatedAmount > 0.02m)
             Status = AssetStatus.PartiallyDepreciated;
         else
             Status = AssetStatus.Submitted;

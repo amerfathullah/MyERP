@@ -104,6 +104,15 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                 </div>
                 <small class="text-muted">{{ 'MyERP::AutoRepostIncorrectValuationEntriesHint' | abpLocalization }}</small>
               </div>
+              <div class="col-md-8 mt-3">
+                <div class="form-check form-switch">
+                  <input type="checkbox" class="form-check-input" id="allowEditStockQtyPurchase"
+                    [ngModel]="settings['MyERP.Stock.AllowToEditStockUomQtyForPurchase'] === 'true'"
+                    (ngModelChange)="settings['MyERP.Stock.AllowToEditStockUomQtyForPurchase'] = $event ? 'true' : 'false'" name="allowEditStockQtyPurchase" />
+                  <label class="form-check-label" for="allowEditStockQtyPurchase">{{ 'MyERP::AllowToEditStockUomQtyForPurchase' | abpLocalization }}</label>
+                </div>
+                <small class="text-muted">{{ 'MyERP::AllowToEditStockUomQtyForPurchaseHint' | abpLocalization }}</small>
+              </div>
             </div>
 
             <h6 class="text-muted mb-3 mt-4">{{ 'MyERP::QualityInspection' | abpLocalization }}</h6>

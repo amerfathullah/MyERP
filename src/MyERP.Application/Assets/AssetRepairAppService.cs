@@ -113,9 +113,37 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
 
         var invoiceIds = claims.Select(c => c.PurchaseInvoiceId).Distinct().ToArray();
 
+        // Per ERPNext PR #71736 (get_total_expense_amount): net posted Debit Notes / Returns
+        // against the original Purchase Invoice so returned expense is not available for repair allocation.
+        var debitNotesByOriginal = new Dictionary<Guid, List<Guid>>();
+        var piQuery = await _purchaseInvoiceRepository.GetQueryableAsync();
+        if (piQuery != null)
+        {
+            var postedDebitNotes = piQuery
+                .Where(p => p.ReturnAgainstId.HasValue
+                    && invoiceIds.Contains(p.ReturnAgainstId.Value)
+                    && (p.Status == Core.DocumentStatus.Submitted || p.Status == Core.DocumentStatus.Posted))
+                .Select(p => new { p.Id, OriginalId = p.ReturnAgainstId!.Value })
+                .ToList();
+            foreach (var dn in postedDebitNotes)
+            {
+                if (!debitNotesByOriginal.TryGetValue(dn.OriginalId, out var list))
+                {
+                    list = new List<Guid>();
+                    debitNotesByOriginal[dn.OriginalId] = list;
+                }
+                list.Add(dn.Id);
+            }
+        }
+
+        var allVoucherIds = invoiceIds
+            .Concat(debitNotesByOriginal.Values.SelectMany(v => v))
+            .Distinct()
+            .ToArray();
+
         var jeQuery = await _journalEntryRepository.GetQueryableAsync();
         var journals = jeQuery
-            .Where(je => je.ReferenceType == "PurchaseInvoice" && je.ReferenceId.HasValue && invoiceIds.Contains(je.ReferenceId.Value))
+            .Where(je => je.ReferenceType == "PurchaseInvoice" && je.ReferenceId.HasValue && allVoucherIds.Contains(je.ReferenceId.Value))
             .Where(je => je.Status == Core.DocumentStatus.Posted)
             .ToList();
 
@@ -126,8 +154,14 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
 
         foreach (var claim in claims)
         {
+            var relatedIds = new HashSet<Guid> { claim.PurchaseInvoiceId };
+            if (debitNotesByOriginal.TryGetValue(claim.PurchaseInvoiceId, out var dnIds))
+            {
+                foreach (var dnId in dnIds) relatedIds.Add(dnId);
+            }
+
             var glTotal = journals
-                .Where(je => je.ReferenceId == claim.PurchaseInvoiceId)
+                .Where(je => je.ReferenceId.HasValue && relatedIds.Contains(je.ReferenceId.Value))
                 .SelectMany(je => je.Lines)
                 .Where(l => l.AccountId == claim.ExpenseAccountId)
                 .Sum(l => l.IsDebit ? l.Amount : -l.Amount);
@@ -1034,10 +1068,25 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
             return new List<AssetRepairExpenseAccountDto>();
         }
 
+        // Per ERPNext PR #71736 (get_total_expense_amount): include posted debit notes/returns
+        // referencing this Purchase Invoice when computing available unallocated expense.
+        var relatedPiIds = new HashSet<Guid> { purchaseInvoiceId };
+        var allPiQuery = await _purchaseInvoiceRepository.GetQueryableAsync();
+        if (allPiQuery != null)
+        {
+            var debitNoteIds = allPiQuery
+                .Where(p => p.ReturnAgainstId == purchaseInvoiceId
+                    && (p.Status == Core.DocumentStatus.Submitted || p.Status == Core.DocumentStatus.Posted))
+                .Select(p => p.Id)
+                .ToList();
+            foreach (var dnId in debitNoteIds) relatedPiIds.Add(dnId);
+        }
+
         var jeQuery = await _journalEntryRepository.WithDetailsAsync(je => je.Lines);
         var journals = jeQuery
             .Where(je => je.ReferenceType == "PurchaseInvoice"
-                && je.ReferenceId == purchaseInvoiceId
+                && je.ReferenceId.HasValue
+                && relatedPiIds.Contains(je.ReferenceId.Value)
                 && je.Status == Core.DocumentStatus.Posted)
             .ToList();
 

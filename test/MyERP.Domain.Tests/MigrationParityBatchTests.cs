@@ -3520,6 +3520,158 @@ public class MigrationParityBatchTests
             newQty: 5m)).Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
     }
 
+    [Fact]
+    public void Asset_RecalculateStatus_KeepsPartiallyDepreciatedAfterRevaluationAndIgnoresSplitDrift_PR71735_PR73121()
+    {
+        var companyId = Guid.NewGuid();
+        var asset = new MyERP.Assets.Entities.Asset(
+            Guid.NewGuid(), companyId, "AST-ST-1", "Lathe", DateTime.Today, 1000m)
+        {
+            CalculateDepreciation = true,
+            ExpectedValueAfterUsefulLife = 100m,
+        };
+        asset.Submit();
+
+        // Depreciated 200 (ValueAfterDepreciation = 800), then revalued +300 -> GrossAssetValue = 1300, Value = 1100
+        asset.ValueAfterDepreciation = 1100m;
+        asset.ValueAdjustmentAmount = 300m;
+        asset.RecalculateStatus();
+        asset.Status.ShouldBe(MyERP.Assets.AssetStatus.PartiallyDepreciated);
+
+        // Un-depreciated split asset with 0.02 rounding drift stays Submitted (PR #73121)
+        var splitAsset = new MyERP.Assets.Entities.Asset(
+            Guid.NewGuid(), companyId, "AST-ST-2", "Split Asset", DateTime.Today, 33.34m)
+        {
+            CalculateDepreciation = true,
+            ExpectedValueAfterUsefulLife = 0m,
+        };
+        splitAsset.Submit();
+        splitAsset.ValueAfterDepreciation = 33.32m;
+        splitAsset.RecalculateStatus();
+        splitAsset.Status.ShouldBe(MyERP.Assets.AssetStatus.Submitted);
+
+        // 0.03 depreciated crosses the 2-cent drift threshold -> PartiallyDepreciated
+        splitAsset.ValueAfterDepreciation = 33.31m;
+        splitAsset.RecalculateStatus();
+        splitAsset.Status.ShouldBe(MyERP.Assets.AssetStatus.PartiallyDepreciated);
+    }
+
+    [Fact]
+    public async Task AssetRepair_GetExpenseAccountsForPurchaseInvoice_NetsPostedDebitNotes_PR71736()
+    {
+        var companyId = Guid.NewGuid();
+        var supplierId = Guid.NewGuid();
+        var expenseAccId = Guid.NewGuid();
+        var apAccId = Guid.NewGuid();
+
+        var origPi = new PurchaseInvoice(Guid.NewGuid(), companyId, supplierId, "PI-ORIG-1", DateTime.Today);
+        origPi.AddItem(Guid.NewGuid(), "Repair Service", 1m, 1000m, 0m);
+        origPi.Submit();
+        origPi.Post();
+
+        var debitNote = new PurchaseInvoice(Guid.NewGuid(), companyId, supplierId, "PI-DN-1", DateTime.Today)
+        {
+            IsReturn = true,
+            ReturnAgainstId = origPi.Id,
+        };
+        debitNote.AddItem(Guid.NewGuid(), "Repair Service", -1m, 400m, 0m);
+        debitNote.Submit();
+        debitNote.Post();
+
+        var jeOrig = new JournalEntry(Guid.NewGuid(), companyId, Guid.NewGuid(), DateTime.Today)
+        {
+            ReferenceType = "PurchaseInvoice",
+            ReferenceId = origPi.Id,
+        };
+        jeOrig.AddLine(expenseAccId, 1000m, isDebit: true);
+        jeOrig.AddLine(apAccId, 1000m, isDebit: false);
+        jeOrig.Post();
+
+        var jeDn = new JournalEntry(Guid.NewGuid(), companyId, Guid.NewGuid(), DateTime.Today)
+        {
+            ReferenceType = "PurchaseInvoice",
+            ReferenceId = debitNote.Id,
+        };
+        jeDn.AddLine(apAccId, 400m, isDebit: true);
+        jeDn.AddLine(expenseAccId, 400m, isDebit: false);
+        jeDn.Post();
+
+        var piRepo = Substitute.For<IRepository<PurchaseInvoice, Guid>>();
+        piRepo.WithDetailsAsync(Arg.Any<Expression<Func<PurchaseInvoice, object>>[]>())
+            .Returns(new[] { origPi, debitNote }.AsQueryable());
+        piRepo.GetQueryableAsync().Returns(new[] { origPi, debitNote }.AsQueryable());
+
+        var jeRepo = Substitute.For<IRepository<JournalEntry, Guid>>();
+        jeRepo.WithDetailsAsync(Arg.Any<Expression<Func<JournalEntry, object>>[]>())
+            .Returns(new[] { jeOrig, jeDn }.AsQueryable());
+        jeRepo.GetQueryableAsync().Returns(new[] { jeOrig, jeDn }.AsQueryable());
+
+        var repairRepo = Substitute.For<IRepository<MyERP.Assets.Entities.AssetRepair, Guid>>();
+        repairRepo.WithDetailsAsync(Arg.Any<Expression<Func<MyERP.Assets.Entities.AssetRepair, object>>[]>())
+            .Returns(Array.Empty<MyERP.Assets.Entities.AssetRepair>().AsQueryable());
+
+        var accRepo = Substitute.For<IRepository<Account, Guid>>();
+        var expenseAcc = new Account(expenseAccId, companyId, "5200", "Repairs Expense", MyERP.Accounting.AccountType.Expense);
+        accRepo.GetQueryableAsync().Returns(new[] { expenseAcc }.AsQueryable());
+
+        var asyncExecuter = Substitute.For<Volo.Abp.Linq.IAsyncQueryableExecuter>();
+        asyncExecuter.FirstOrDefaultAsync(
+                Arg.Any<IQueryable<PurchaseInvoice>>(),
+                Arg.Any<Expression<Func<PurchaseInvoice, bool>>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(ci => ci.ArgAt<IQueryable<PurchaseInvoice>>(0)
+                .FirstOrDefault(ci.ArgAt<Expression<Func<PurchaseInvoice, bool>>>(1)));
+
+        var authService = Substitute.For<Volo.Abp.Authorization.IAbpAuthorizationService>();
+        authService.AuthorizeAsync(
+                Arg.Any<System.Security.Claims.ClaimsPrincipal>(),
+                Arg.Any<object?>(),
+                Arg.Any<string>())
+            .Returns(Microsoft.AspNetCore.Authorization.AuthorizationResult.Success());
+        authService.AuthorizeAsync(
+                Arg.Any<System.Security.Claims.ClaimsPrincipal>(),
+                Arg.Any<object?>(),
+                Arg.Any<IEnumerable<Microsoft.AspNetCore.Authorization.IAuthorizationRequirement>>())
+            .Returns(Microsoft.AspNetCore.Authorization.AuthorizationResult.Success());
+        authService.CurrentPrincipal.Returns(new System.Security.Claims.ClaimsPrincipal());
+
+        var lazy = Substitute.For<IAbpLazyServiceProvider>();
+        lazy.LazyGetRequiredService<Volo.Abp.Linq.IAsyncQueryableExecuter>().Returns(asyncExecuter);
+        lazy.LazyGetRequiredService<Microsoft.AspNetCore.Authorization.IAuthorizationService>().Returns(authService);
+
+        var svc = new MyERP.Assets.AssetRepairAppService(
+            repairRepo,
+            Substitute.For<IRepository<MyERP.Assets.Entities.Asset, Guid>>(),
+            Substitute.For<IRepository<MyERP.Assets.Entities.AssetActivity, Guid>>(),
+            piRepo,
+            jeRepo,
+            new MyERP.AssetRepairMapper(),
+            null!,
+            accountRepository: accRepo)
+        {
+            LazyServiceProvider = lazy,
+        };
+
+        var accounts = await svc.GetExpenseAccountsForPurchaseInvoiceAsync(origPi.Id);
+        accounts.Count.ShouldBe(1);
+        accounts[0].AccountId.ShouldBe(expenseAccId);
+        accounts[0].UnallocatedAmount.ShouldBe(600.00m);
+    }
+
+    [Fact]
+    public async Task ErpSettings_StockGroup_IncludesAllowToEditStockUomQtyForPurchase_PR73141()
+    {
+        var settingProvider = Substitute.For<Volo.Abp.Settings.ISettingProvider>();
+        settingProvider.GetOrNullAsync(MyERP.Settings.MyERPSettings.Stock.AllowToEditStockUomQtyForPurchase).Returns("true");
+        var svc = new MyERP.Settings.ErpSettingsAppService(
+            settingProvider,
+            Substitute.For<ISettingManager>());
+
+        var group = await svc.GetGroupAsync("Stock");
+        group.ShouldContainKey(MyERP.Settings.MyERPSettings.Stock.AllowToEditStockUomQtyForPurchase);
+        group[MyERP.Settings.MyERPSettings.Stock.AllowToEditStockUomQtyForPurchase].ShouldBe("true");
+    }
+
     private static CompanySettingsCache CreateCompanySettingsCache(IRepository<Company, Guid> companyRepo)
     {
         var cache = Substitute.For<IDistributedCache<CompanySettingsCacheItem>>();

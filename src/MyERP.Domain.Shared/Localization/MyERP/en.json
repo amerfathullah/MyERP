@@ -7341,6 +7341,8 @@
     "EnableStockReservation": "Enable Stock Reservation",
     "AutoRepostIncorrectValuationEntries": "Auto Repost Incorrect Valuation Entries",
     "AutoRepostIncorrectValuationEntriesHint": "Audit stock ledger entries weekly and queue reposts for incorrect valuations.",
+    "AllowToEditStockUomQtyForPurchase": "Allow Editing Stock UOM Qty on Purchase Orders",
+    "AllowToEditStockUomQtyForPurchaseHint": "Allow changing conversion factor (stock qty) on partially received Purchase Order rows via Update Items when UOM is unchanged.",
     "ActionIfQiNotSubmitted": "Action if QI Not Submitted",
     "ActionIfQiRejected": "Action if QI Rejected",
     "StopBlockSubmission": "Stop (Block Submission)",

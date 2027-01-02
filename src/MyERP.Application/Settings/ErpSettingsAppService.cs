@@ -136,6 +136,7 @@ public class ErpSettingsAppService : ApplicationService, IErpSettingsAppService
             MyERPSettings.Stock.AllowUomWithConversionRateDefinedInItem,
             MyERPSettings.Stock.AutoCreateSerialAndBatchBundleForOutward,
             MyERPSettings.Stock.AutoRepostIncorrectValuationEntries,
+            MyERPSettings.Stock.AllowToEditStockUomQtyForPurchase,
         ],
         "Selling" => [
             MyERPSettings.Selling.DefaultPriceList,
