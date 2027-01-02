@@ -504,7 +504,7 @@ export class SalesInvoiceDetailComponent implements OnInit, OnDestroy {
 
   confirmCancelLhdn(): void {
     const reason = this.cancelLhdnReason().trim();
-    if (!this.invoice?.id || !reason || this.isCancellingLhdn()) return;
+    if (!this.invoice?.id || !reason || reason.length > 300 || this.isCancellingLhdn()) return;
     this.isCancellingLhdn.set(true);
     this.eInvoiceService.cancel({
       submissionId: this.invoice.lhdnSubmissionId ?? this.invoice.id,

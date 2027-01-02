@@ -149,6 +149,7 @@ public class RepostAccountingLedgerAppService : ApplicationService, IRepostAccou
         entity.SetVouchers(vouchers);
 
         await _repository.InsertAsync(entity);
+        await LogDocumentActivityAsync(entity, "Created", string.Empty, entity.Status.ToString(), $"Created Repost Accounting Ledger ({entity.Vouchers.Count} voucher(s))");
         return ToDto(entity);
     }
 
@@ -221,6 +222,7 @@ public class RepostAccountingLedgerAppService : ApplicationService, IRepostAccou
             TenantId = entity.TenantId,
         });
 
+        await LogDocumentActivityAsync(entity, "Submitted", "Draft", entity.Status.ToString(), $"Submitted Repost Accounting Ledger ({entity.Vouchers.Count} voucher(s))");
         return ToDto(entity);
     }
 
@@ -228,9 +230,38 @@ public class RepostAccountingLedgerAppService : ApplicationService, IRepostAccou
     public async Task<RepostAccountingLedgerDto> CancelAsync(Guid id)
     {
         var entity = await LoadWithVouchersAsync(id);
+        var fromStatus = entity.Status.ToString();
         entity.Cancel();
         await _repository.UpdateAsync(entity, autoSave: true);
+        await LogDocumentActivityAsync(entity, "Cancelled", fromStatus, entity.Status.ToString(), "Cancelled Repost Accounting Ledger");
         return ToDto(entity);
+    }
+
+    private async Task LogDocumentActivityAsync(
+        Entities.RepostAccountingLedger entity,
+        string action,
+        string fromStatus,
+        string toStatus,
+        string description)
+    {
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo == null) return;
+
+        var id = LazyServiceProvider?.LazyGetService<Volo.Abp.Guids.IGuidGenerator>()?.Create() ?? Guid.NewGuid();
+        var userId = LazyServiceProvider?.LazyGetService<Volo.Abp.Users.ICurrentUser>()?.Id;
+        var tenantId = LazyServiceProvider?.LazyGetService<Volo.Abp.MultiTenancy.ICurrentTenant>()?.Id;
+        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+            id,
+            "RepostAccountingLedger",
+            entity.Id,
+            action,
+            entity.CompanyId,
+            entity.Id.ToString(),
+            fromStatus,
+            toStatus,
+            userId,
+            description,
+            tenantId));
     }
 
     private static RepostAccountingLedgerDto ToDto(Entities.RepostAccountingLedger entity) => new()

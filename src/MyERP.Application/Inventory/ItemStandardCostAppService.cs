@@ -142,6 +142,7 @@ public class ItemStandardCostAppService : ApplicationService, IItemStandardCostA
         entity.PreviousRate = previousRate;
 
         await _repository.InsertAsync(entity);
+        await LogDocumentActivityAsync(entity, "Created", string.Empty, entity.Status.ToString(), $"Created Item Standard Cost ({entity.StandardRate:N4}, effective {entity.EffectiveDate:yyyy-MM-dd})");
         return ObjectMapper.Map<ItemStandardCost, ItemStandardCostDto>(entity);
     }
 
@@ -189,6 +190,7 @@ public class ItemStandardCostAppService : ApplicationService, IItemStandardCostA
             await _repository.UpdateAsync(entity, autoSave: true);
         }
 
+        await LogDocumentActivityAsync(entity, "Submitted", "Draft", entity.Status.ToString(), $"Submitted Item Standard Cost ({entity.StandardRate:N4})");
         return ObjectMapper.Map<ItemStandardCost, ItemStandardCostDto>(entity);
     }
 
@@ -288,11 +290,36 @@ public class ItemStandardCostAppService : ApplicationService, IItemStandardCostA
         // than a stale rate.
         await SyncItemStandardBuyingPriceAsync(entity.ItemId, entity.CompanyId, fallbackToNull: false);
 
+        await LogDocumentActivityAsync(entity, "Cancelled", "Submitted", entity.Status.ToString(), $"Cancelled Item Standard Cost ({entity.StandardRate:N4})");
         return ObjectMapper.Map<ItemStandardCost, ItemStandardCostDto>(entity);
     }
 
-    /// <summary>
-    /// Keeps Item.StandardBuyingPrice — the field StockValuationService.CalculateStandardCost
+    private async Task LogDocumentActivityAsync(
+        ItemStandardCost entity,
+        string action,
+        string fromStatus,
+        string toStatus,
+        string description)
+    {
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo == null) return;
+
+        var id = LazyServiceProvider?.LazyGetService<Volo.Abp.Guids.IGuidGenerator>()?.Create() ?? Guid.NewGuid();
+        var userId = LazyServiceProvider?.LazyGetService<Volo.Abp.Users.ICurrentUser>()?.Id;
+        var tenantId = LazyServiceProvider?.LazyGetService<Volo.Abp.MultiTenancy.ICurrentTenant>()?.Id;
+        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+            id,
+            "ItemStandardCost",
+            entity.Id,
+            action,
+            entity.CompanyId,
+            entity.Id.ToString(),
+            fromStatus,
+            toStatus,
+            userId,
+            description,
+            tenantId));
+    }
     /// actually reads for Standard Cost valuation — in sync with the latest submitted,
     /// currently-effective Item Standard Cost record. The Submit/Cancel workflow otherwise had
     /// no effect on valuation at all: it validated and tracked PreviousRate for PPV, but never

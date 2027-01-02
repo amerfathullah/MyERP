@@ -632,15 +632,19 @@
               <textarea
                 class="form-control form-control-sm"
                 rows="3"
+                maxlength="300"
                 [ngModel]="cancelLhdnReason()"
                 (ngModelChange)="cancelLhdnReason.set($event)"
                 [placeholder]="'::LhdnCancelReasonPlaceholder' | abpLocalization"></textarea>
+              <div class="text-end small mt-1" [class.text-danger]="cancelLhdnReason().trim().length > 300" [class.text-muted]="cancelLhdnReason().trim().length <= 300">
+                {{ cancelLhdnReason().trim().length }}/300
+              </div>
             </div>
             <div class="modal-footer py-2">
               <button type="button" class="btn btn-sm btn-secondary" (click)="closeCancelLhdnDialog()" [disabled]="isCancellingLhdn()">
                 {{ '::Close' | abpLocalization }}
               </button>
-              <button type="button" class="btn btn-sm btn-danger" (click)="confirmCancelLhdn()" [disabled]="!cancelLhdnReason().trim() || isCancellingLhdn()">
+              <button type="button" class="btn btn-sm btn-danger" (click)="confirmCancelLhdn()" [disabled]="!cancelLhdnReason().trim() || cancelLhdnReason().trim().length > 300 || isCancellingLhdn()">
                 @if (isCancellingLhdn()) { <span class="spinner-border spinner-border-sm me-1"></span> }
                 {{ '::ConfirmCancel' | abpLocalization }}
               </button>
@@ -676,15 +680,19 @@
               <textarea
                 class="form-control form-control-sm"
                 rows="3"
+                maxlength="300"
                 [ngModel]="rejectLhdnReason()"
                 (ngModelChange)="rejectLhdnReason.set($event)"
                 [placeholder]="'::LhdnCancelReasonPlaceholder' | abpLocalization"></textarea>
+              <div class="text-end small mt-1" [class.text-danger]="rejectLhdnReason().trim().length > 300" [class.text-muted]="rejectLhdnReason().trim().length <= 300">
+                {{ rejectLhdnReason().trim().length }}/300
+              </div>
             </div>
             <div class="modal-footer py-2">
               <button type="button" class="btn btn-sm btn-secondary" (click)="closeRejectLhdnDialog()" [disabled]="isRejectingLhdn()">
                 {{ '::Close' | abpLocalization }}
               </button>
-              <button type="button" class="btn btn-sm btn-warning" (click)="confirmRejectLhdn()" [disabled]="!rejectLhdnReason().trim() || isRejectingLhdn()">
+              <button type="button" class="btn btn-sm btn-warning" (click)="confirmRejectLhdn()" [disabled]="!rejectLhdnReason().trim() || rejectLhdnReason().trim().length > 300 || isRejectingLhdn()">
                 @if (isRejectingLhdn()) { <span class="spinner-border spinner-border-sm me-1"></span> }
                 {{ '::ConfirmReject' | abpLocalization }}
               </button>

@@ -165,6 +165,7 @@ public class RepostItemValuationAppService : ApplicationService, IRepostItemValu
         }
 
         await _repository.InsertAsync(entity);
+        await LogDocumentActivityAsync(entity, "Created", string.Empty, entity.Status.ToString(), $"Created Repost Item Valuation ({entity.BasedOn}, {entity.PostingDate:yyyy-MM-dd})");
         return ObjectMapper.Map<RepostItemValuation, RepostItemValuationDto>(entity);
     }
 
@@ -182,9 +183,11 @@ public class RepostItemValuationAppService : ApplicationService, IRepostItemValu
     public async Task<RepostItemValuationDto> RestartAsync(Guid id)
     {
         var entity = await _repository.GetAsync(id);
+        var fromStatus = entity.Status.ToString();
         entity.Restart();
 
         await _repository.UpdateAsync(entity);
+        await LogDocumentActivityAsync(entity, "Restarted", fromStatus, entity.Status.ToString(), "Restarted Repost Item Valuation");
         return MapToDto(entity);
     }
 
@@ -195,10 +198,39 @@ public class RepostItemValuationAppService : ApplicationService, IRepostItemValu
     public async Task<RepostItemValuationDto> CancelAsync(Guid id)
     {
         var entity = await _repository.GetAsync(id);
+        var fromStatus = entity.Status.ToString();
         entity.Cancel();
 
         await _repository.UpdateAsync(entity);
+        await LogDocumentActivityAsync(entity, "Cancelled", fromStatus, entity.Status.ToString(), "Cancelled Repost Item Valuation");
         return MapToDto(entity);
+    }
+
+    private async Task LogDocumentActivityAsync(
+        RepostItemValuation entity,
+        string action,
+        string fromStatus,
+        string toStatus,
+        string description)
+    {
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo == null) return;
+
+        var id = LazyServiceProvider?.LazyGetService<Volo.Abp.Guids.IGuidGenerator>()?.Create() ?? Guid.NewGuid();
+        var userId = LazyServiceProvider?.LazyGetService<Volo.Abp.Users.ICurrentUser>()?.Id;
+        var tenantId = LazyServiceProvider?.LazyGetService<Volo.Abp.MultiTenancy.ICurrentTenant>()?.Id;
+        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+            id,
+            "RepostItemValuation",
+            entity.Id,
+            action,
+            entity.CompanyId,
+            entity.Id.ToString(),
+            fromStatus,
+            toStatus,
+            userId,
+            description,
+            tenantId));
     }
 
     /// <summary>

@@ -342,6 +342,7 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
             repair.Id.ToString(),
             CurrentTenant.Id);
         await _activityRepository.InsertAsync(activity);
+        await LogDocumentActivityAsync(repair, "Created", string.Empty, repair.Status.ToString(), $"Created Asset Repair {repair.RepairNumber}");
 
         return _mapper.Map(repair);
     }
@@ -695,6 +696,7 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
         await _activityRepository.InsertAsync(completeActivity);
 
         await _repository.UpdateAsync(repair);
+        await LogDocumentActivityAsync(repair, "Completed", "Pending", repair.Status.ToString(), $"Completed Asset Repair {repair.RepairNumber}");
         return _mapper.Map(repair);
     }
 
@@ -810,7 +812,35 @@ public class AssetRepairAppService : ApplicationService, IAssetRepairAppService
         await _activityRepository.InsertAsync(cancelActivity);
 
         await _repository.UpdateAsync(repair);
+        await LogDocumentActivityAsync(repair, "Cancelled", wasCompleted ? "Completed" : "Pending", repair.Status.ToString(), $"Cancelled Asset Repair {repair.RepairNumber}");
         return _mapper.Map(repair);
+    }
+
+    private async Task LogDocumentActivityAsync(
+        AssetRepair repair,
+        string action,
+        string fromStatus,
+        string toStatus,
+        string description)
+    {
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo == null) return;
+
+        var id = LazyServiceProvider?.LazyGetService<Volo.Abp.Guids.IGuidGenerator>()?.Create() ?? Guid.NewGuid();
+        var userId = LazyServiceProvider?.LazyGetService<Volo.Abp.Users.ICurrentUser>()?.Id;
+        var tenantId = LazyServiceProvider?.LazyGetService<Volo.Abp.MultiTenancy.ICurrentTenant>()?.Id;
+        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+            id,
+            "AssetRepair",
+            repair.Id,
+            action,
+            repair.CompanyId,
+            repair.RepairNumber,
+            fromStatus,
+            toStatus,
+            userId,
+            description,
+            tenantId));
     }
 
     private async Task<Asset> GetAssetWithDepreciationAsync(Guid assetId)

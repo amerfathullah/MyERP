@@ -646,6 +646,11 @@ describe('SalesInvoiceDetailComponent Logic', () => {
       comp.confirmCancelLhdn();
       expect(eInvoiceMock.cancel).not.toHaveBeenCalled();
 
+      // Reason exceeding LHDN 300-char limit must not invoke API
+      comp.cancelLhdnReason.set('x'.repeat(301));
+      comp.confirmCancelLhdn();
+      expect(eInvoiceMock.cancel).not.toHaveBeenCalled();
+
       // Explicit user reason cancels via API and closes modal
       comp.cancelLhdnReason.set('Wrong buyer details');
       comp.confirmCancelLhdn();

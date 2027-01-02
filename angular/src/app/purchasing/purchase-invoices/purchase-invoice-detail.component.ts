@@ -496,7 +496,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit, OnDestroy {
 
   confirmCancelLhdn(): void {
     const reason = this.cancelLhdnReason().trim();
-    if (!this.invoice?.id || !reason || this.isCancellingLhdn()) return;
+    if (!this.invoice?.id || !reason || reason.length > 300 || this.isCancellingLhdn()) return;
     this.isCancellingLhdn.set(true);
     const submissionId = (this.invoice as any).lhdnSubmissionId ?? this.invoice.id;
     this.eInvoiceService.cancel({ submissionId, reason }).subscribe({
@@ -527,7 +527,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit, OnDestroy {
 
   confirmRejectLhdn(): void {
     const reason = this.rejectLhdnReason().trim();
-    if (!this.invoice?.id || !reason || this.isRejectingLhdn()) return;
+    if (!this.invoice?.id || !reason || reason.length > 300 || this.isRejectingLhdn()) return;
     this.isRejectingLhdn.set(true);
     const submissionId = (this.invoice as any).lhdnSubmissionId ?? this.invoice.id;
     this.eInvoiceService.reject({ submissionId, reason }).subscribe({

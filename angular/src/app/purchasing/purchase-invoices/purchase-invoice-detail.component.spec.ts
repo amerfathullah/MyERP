@@ -592,6 +592,11 @@ describe('PurchaseInvoiceDetailComponent', () => {
       comp.onWorkflowAction('rejectLhdn');
       expect(comp.showRejectLhdnDialog()).toBe(true);
 
+      // Reason exceeding LHDN 300-char limit must not invoke API
+      comp.rejectLhdnReason.set('r'.repeat(301));
+      comp.confirmRejectLhdn();
+      expect(rejectSpy).not.toHaveBeenCalled();
+
       comp.rejectLhdnReason.set('Incorrect invoice amount');
       comp.confirmRejectLhdn();
 

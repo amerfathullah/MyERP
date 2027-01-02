@@ -3283,6 +3283,103 @@ public class MigrationParityBatchTests
         await settingManager.Received(1).SetGlobalAsync("EInvoice.CertificatePassword", string.Empty);
     }
 
+    [Fact]
+    public void PricingRule_GetAmountInRuleCurrency_HandlesMaterialRequestCompanyCurrencyAndInverseRate_PR73253()
+    {
+        // Material Request has no document currency -> defaults to companyCurrency ("MYR"), converts to "USD" via inverse stored rate (1 / 4.5)
+        var converted = MyERP.Sales.DomainServices.PricingRuleApplicationService.GetAmountInRuleCurrency(
+            amount: 900m,
+            ruleMinAmount: 100m,
+            ruleMaxAmount: 500m,
+            ruleCurrency: "USD",
+            documentCurrency: null,
+            companyCurrency: "MYR",
+            reverseCrossCurrencyExchangeRate: 4.5m);
+        converted.ShouldNotBeNull();
+        Math.Round(converted.Value, 2).ShouldBe(200.00m);
+
+        // Material Request whose companyCurrency matches ruleCurrency returns amount unchanged
+        var sameAsCompany = MyERP.Sales.DomainServices.PricingRuleApplicationService.GetAmountInRuleCurrency(
+            amount: 900m,
+            ruleMinAmount: 100m,
+            ruleMaxAmount: 0m,
+            ruleCurrency: "MYR",
+            documentCurrency: null,
+            companyCurrency: "MYR");
+        sameAsCompany.ShouldBe(900m);
+
+        // Direct stored rate takes precedence over inverse stored rate
+        var direct = MyERP.Sales.DomainServices.PricingRuleApplicationService.GetAmountInRuleCurrency(
+            amount: 100m,
+            ruleMinAmount: 50m,
+            ruleMaxAmount: 0m,
+            ruleCurrency: "EUR",
+            documentCurrency: "USD",
+            companyCurrency: "MYR",
+            crossCurrencyExchangeRate: 0.92m,
+            reverseCrossCurrencyExchangeRate: 1.25m);
+        direct.ShouldBe(92.00m);
+    }
+
+    [Fact]
+    public async Task ProcessPaymentReconciliation_And_RepostAccountingLedger_LogDocumentActivity()
+    {
+        var companyId = Guid.NewGuid();
+        var pprRepo = Substitute.For<IRepository<MyERP.Accounting.Entities.ProcessPaymentReconciliation, Guid>>();
+        var jobMgr = Substitute.For<Volo.Abp.BackgroundJobs.IBackgroundJobManager>();
+        var activityLogRepo = Substitute.For<IRepository<MyERP.Core.Entities.DocumentActivityLog, Guid>>();
+        var guidGen = Substitute.For<Volo.Abp.Guids.IGuidGenerator>();
+        guidGen.Create().Returns(_ => Guid.NewGuid());
+        var currentTenant = Substitute.For<Volo.Abp.MultiTenancy.ICurrentTenant>();
+
+        var lazy = Substitute.For<IAbpLazyServiceProvider>();
+        lazy.LazyGetService<IRepository<MyERP.Core.Entities.DocumentActivityLog, Guid>>().Returns(activityLogRepo);
+        lazy.LazyGetService<Volo.Abp.Guids.IGuidGenerator>().Returns(guidGen);
+        lazy.LazyGetRequiredService<Volo.Abp.Guids.IGuidGenerator>().Returns(guidGen);
+        lazy.LazyGetRequiredService<Volo.Abp.MultiTenancy.ICurrentTenant>().Returns(currentTenant);
+
+        var pprSvc = new MyERP.Accounting.ProcessPaymentReconciliationAppService(pprRepo, jobMgr)
+        {
+            LazyServiceProvider = lazy,
+        };
+
+        var created = await pprSvc.CreateAsync(new MyERP.Accounting.CreateProcessPaymentReconciliationDto
+        {
+            CompanyId = companyId,
+            PartyType = "Customer",
+            PartyId = Guid.NewGuid(),
+            ReceivablePayableAccountId = Guid.NewGuid(),
+        });
+
+        await activityLogRepo.Received(1).InsertAsync(
+            Arg.Is<MyERP.Core.Entities.DocumentActivityLog>(l =>
+                l.DocumentType == "ProcessPaymentReconciliation" && l.DocumentId == created.Id && l.ActivityType == "Created"),
+            Arg.Any<bool>(), Arg.Any<CancellationToken>());
+
+        var repost = new MyERP.Accounting.Entities.RepostAccountingLedger(Guid.NewGuid(), companyId);
+        var repostRepo = Substitute.For<IRepository<MyERP.Accounting.Entities.RepostAccountingLedger, Guid>>();
+        repostRepo.WithDetailsAsync(Arg.Any<Expression<Func<MyERP.Accounting.Entities.RepostAccountingLedger, object>>[]>())
+            .Returns(new[] { repost }.AsQueryable());
+
+        var repostSvc = new MyERP.Accounting.RepostAccountingLedgerAppService(
+            repostRepo,
+            Substitute.For<IRepository<MyERP.Sales.Entities.SalesInvoice, Guid>>(),
+            Substitute.For<IRepository<MyERP.Purchasing.Entities.PurchaseInvoice, Guid>>(),
+            Substitute.For<IRepository<MyERP.Inventory.Entities.StockEntry, Guid>>(),
+            null!,
+            jobMgr)
+        {
+            LazyServiceProvider = lazy,
+        };
+
+        await repostSvc.CancelAsync(repost.Id);
+
+        await activityLogRepo.Received(1).InsertAsync(
+            Arg.Is<MyERP.Core.Entities.DocumentActivityLog>(l =>
+                l.DocumentType == "RepostAccountingLedger" && l.DocumentId == repost.Id && l.ActivityType == "Cancelled"),
+            Arg.Any<bool>(), Arg.Any<CancellationToken>());
+    }
+
     private static CompanySettingsCache CreateCompanySettingsCache(IRepository<Company, Guid> companyRepo)
     {
         var cache = Substitute.For<IDistributedCache<CompanySettingsCacheItem>>();

@@ -446,4 +446,29 @@ describe('EInvoiceListComponent', () => {
     comp.confirmReject();
     expect(rejectSpy).not.toHaveBeenCalled();
   });
+
+  it('blocks portal buyer rejection after 72-hour LHDN window', () => {
+    const { comp } = createComponent();
+    const expiredDoc = {
+      uuid: 'UUID-OLD-1',
+      direction: 'Received',
+      status: 'Valid',
+      dateTimeReceived: new Date(Date.now() - 73 * 60 * 60 * 1000).toISOString(),
+    } as any;
+    const recentDoc = {
+      uuid: 'UUID-NEW-1',
+      direction: 'Received',
+      status: 'Valid',
+      dateTimeReceived: new Date(Date.now() - 10 * 60 * 60 * 1000).toISOString(),
+    } as any;
+
+    expect(comp.isPortalRejectionWindowExpired(expiredDoc)).toBe(true);
+    expect(comp.isPortalRejectionWindowExpired(recentDoc)).toBe(false);
+
+    comp.openPortalRejectModal(expiredDoc);
+    expect(comp.rejectTarget()).toBeNull();
+
+    comp.openPortalRejectModal(recentDoc);
+    expect(comp.rejectPortalUuid()).toBe('UUID-NEW-1');
+  });
 });

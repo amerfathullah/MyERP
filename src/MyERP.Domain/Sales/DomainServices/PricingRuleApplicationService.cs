@@ -775,10 +775,13 @@ public class PricingRuleApplicationService : DomainService
 
     /// <summary>
     /// Converts a transaction amount into a Pricing Rule's configured currency before comparing against
-    /// <c>MinAmount</c> / <c>MaxAmount</c> per ERPNext PR #71690 (<c>pricing_rule/utils.py: get_amount_in_rule_currency</c>):
+    /// <c>MinAmount</c> / <c>MaxAmount</c> per ERPNext PR #71690 &amp; PR #73253
+    /// (<c>pricing_rule/utils.py: get_amount_in_rule_currency</c>, <c>setup/utils.py: get_stored_rate_either_way</c>):
+    /// - Documents without their own currency (e.g. Material Request) default to <paramref name="companyCurrency"/>.
     /// - Returns <paramref name="amount"/> unchanged when currencies match, no min/max amount is set, or currency is missing.
     /// - Uses <paramref name="documentConversionRate"/> directly when the rule currency is the company currency.
-    /// - Otherwise multiplies by <paramref name="crossCurrencyExchangeRate"/>, returning <c>null</c> when unavailable.
+    /// - Otherwise uses stored <paramref name="crossCurrencyExchangeRate"/>, falling back to the inverse of
+    ///   <paramref name="reverseCrossCurrencyExchangeRate"/>, returning <c>null</c> when unavailable.
     /// </summary>
     public static decimal? GetAmountInRuleCurrency(
         decimal amount,
@@ -788,12 +791,17 @@ public class PricingRuleApplicationService : DomainService
         string? documentCurrency,
         string? companyCurrency = null,
         decimal documentConversionRate = 0m,
-        decimal? crossCurrencyExchangeRate = null)
+        decimal? crossCurrencyExchangeRate = null,
+        decimal? reverseCrossCurrencyExchangeRate = null)
     {
+        var effectiveDocCurrency = !string.IsNullOrWhiteSpace(documentCurrency)
+            ? documentCurrency.Trim()
+            : companyCurrency?.Trim();
+
         if ((ruleMinAmount == 0m && ruleMaxAmount == 0m)
-            || string.IsNullOrWhiteSpace(documentCurrency)
+            || string.IsNullOrWhiteSpace(effectiveDocCurrency)
             || string.IsNullOrWhiteSpace(ruleCurrency)
-            || string.Equals(documentCurrency.Trim(), ruleCurrency.Trim(), StringComparison.OrdinalIgnoreCase))
+            || string.Equals(effectiveDocCurrency, ruleCurrency.Trim(), StringComparison.OrdinalIgnoreCase))
         {
             return amount;
         }
@@ -808,6 +816,11 @@ public class PricingRuleApplicationService : DomainService
         if (crossCurrencyExchangeRate.HasValue && crossCurrencyExchangeRate.Value > 0m)
         {
             return amount * crossCurrencyExchangeRate.Value;
+        }
+
+        if (reverseCrossCurrencyExchangeRate.HasValue && reverseCrossCurrencyExchangeRate.Value > 0m)
+        {
+            return amount * (1m / reverseCrossCurrencyExchangeRate.Value);
         }
 
         return null;

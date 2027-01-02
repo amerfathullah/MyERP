@@ -177,7 +177,8 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
                             }
                             @if (canCancelEInvoice() && doc.direction === 'Received' && doc.status === 'Valid' && doc.uuid) {
                               <button type="button" class="btn btn-outline-warning"
-                                [title]="'::RejectEInvoice' | abpLocalization"
+                                [disabled]="isPortalRejectionWindowExpired(doc)"
+                                [title]="(isPortalRejectionWindowExpired(doc) ? '::CancellationNotAllowedAfter72Hours' : '::RejectEInvoice') | abpLocalization"
                                 (click)="openPortalRejectModal(doc)">
                                 <i class="fa fa-ban"></i>
                               </button>
@@ -828,8 +829,16 @@ export class EInvoiceListComponent implements OnInit {
     });
   }
 
+  isPortalRejectionWindowExpired(doc: LhdnRecentDocumentDto): boolean {
+    const ref = doc?.dateTimeReceived || doc?.dateTimeValidated || doc?.dateTimeIssued;
+    if (!ref) return false;
+    const refMs = Date.parse(ref);
+    if (Number.isNaN(refMs)) return false;
+    return Date.now() - refMs > 72 * 60 * 60 * 1000;
+  }
+
   openPortalRejectModal(doc: LhdnRecentDocumentDto): void {
-    if (!doc.uuid) return;
+    if (!doc.uuid || this.isPortalRejectionWindowExpired(doc)) return;
     this.rejectPortalUuid.set(doc.uuid);
     this.rejectTarget.set({
       id: doc.uuid,

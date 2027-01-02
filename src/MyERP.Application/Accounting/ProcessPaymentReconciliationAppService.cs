@@ -62,6 +62,7 @@ public class ProcessPaymentReconciliationAppService : ApplicationService, IProce
             input.ReceivablePayableAccountId, input.DefaultAdvanceAccountId, CurrentTenant.Id);
 
         await _repository.InsertAsync(entity);
+        await LogDocumentActivityAsync(entity, "Created", string.Empty, entity.Status.ToString(), $"Created Process Payment Reconciliation for {entity.PartyType}");
         return ToDto(entity);
     }
 
@@ -137,6 +138,7 @@ public class ProcessPaymentReconciliationAppService : ApplicationService, IProce
             TenantId = entity.TenantId,
         });
 
+        await LogDocumentActivityAsync(entity, "Submitted", "Draft", entity.Status.ToString(), "Submitted Process Payment Reconciliation");
         return ToDto(entity);
     }
 
@@ -144,8 +146,10 @@ public class ProcessPaymentReconciliationAppService : ApplicationService, IProce
     public async Task<ProcessPaymentReconciliationDto> CancelAsync(Guid id)
     {
         var entity = await _repository.GetAsync(id);
+        var fromStatus = entity.Status.ToString();
         entity.Cancel();
         await _repository.UpdateAsync(entity, autoSave: true);
+        await LogDocumentActivityAsync(entity, "Cancelled", fromStatus, entity.Status.ToString(), "Cancelled Process Payment Reconciliation");
         return ToDto(entity);
     }
 
@@ -156,8 +160,10 @@ public class ProcessPaymentReconciliationAppService : ApplicationService, IProce
     public async Task<ProcessPaymentReconciliationDto> PauseAsync(Guid id)
     {
         var entity = await _repository.GetAsync(id);
+        var fromStatus = entity.Status.ToString();
         entity.Pause();
         await _repository.UpdateAsync(entity, autoSave: true);
+        await LogDocumentActivityAsync(entity, "Paused", fromStatus, entity.Status.ToString(), "Paused Process Payment Reconciliation");
         return ToDto(entity);
     }
 
@@ -168,6 +174,7 @@ public class ProcessPaymentReconciliationAppService : ApplicationService, IProce
     public async Task<ProcessPaymentReconciliationDto> ResumeAsync(Guid id)
     {
         var entity = await _repository.GetAsync(id);
+        var fromStatus = entity.Status.ToString();
         entity.Resume();
         await _repository.UpdateAsync(entity, autoSave: true);
 
@@ -177,7 +184,35 @@ public class ProcessPaymentReconciliationAppService : ApplicationService, IProce
             TenantId = entity.TenantId,
         });
 
+        await LogDocumentActivityAsync(entity, "Resumed", fromStatus, entity.Status.ToString(), "Resumed Process Payment Reconciliation");
         return ToDto(entity);
+    }
+
+    private async Task LogDocumentActivityAsync(
+        Entities.ProcessPaymentReconciliation entity,
+        string action,
+        string fromStatus,
+        string toStatus,
+        string description)
+    {
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo == null) return;
+
+        var id = LazyServiceProvider?.LazyGetService<Volo.Abp.Guids.IGuidGenerator>()?.Create() ?? Guid.NewGuid();
+        var userId = LazyServiceProvider?.LazyGetService<Volo.Abp.Users.ICurrentUser>()?.Id;
+        var tenantId = LazyServiceProvider?.LazyGetService<Volo.Abp.MultiTenancy.ICurrentTenant>()?.Id;
+        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+            id,
+            "ProcessPaymentReconciliation",
+            entity.Id,
+            action,
+            entity.CompanyId,
+            entity.Id.ToString(),
+            fromStatus,
+            toStatus,
+            userId,
+            description,
+            tenantId));
     }
 
     /// <summary>
