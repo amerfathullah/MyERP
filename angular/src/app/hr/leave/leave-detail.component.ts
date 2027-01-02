@@ -6,13 +6,14 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { Confirmation, ToasterService, ConfirmationService } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { LeaveService } from '../../proxy/human-resources/leave.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-leave-detail',
   standalone: true,
-  imports: [CommonModule, RouterModule, PageModule, LocalizationPipe, BreadcrumbComponent, ActivityLogComponent],
+  imports: [CommonModule, RouterModule, PageModule, LocalizationPipe, BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-breadcrumb />
@@ -93,6 +94,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
         </div>
 
         <!-- Activity Log -->
+        <app-document-connections documentType="LeaveApplication" [documentId]="leaveId" />
         <app-activity-log documentType="LeaveApplication" [documentId]="leaveId" />
       }
     </abp-page>

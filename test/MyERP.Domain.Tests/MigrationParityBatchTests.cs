@@ -2140,6 +2140,166 @@ public class MigrationParityBatchTests
             .Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("Sales Order");
     }
 
+    [Fact]
+    public async Task EInvoiceConsolidationService_BlocksRejectedEmptyAndEInvoiceOnlyDocuments()
+    {
+        var companyId = Guid.NewGuid();
+        var customerId = Guid.NewGuid();
+
+        var normal = new MyERP.Sales.Entities.SalesInvoice(Guid.NewGuid(), companyId, customerId, "SI-800-A", DateTime.Today);
+        normal.AddItem(Guid.NewGuid(), "Widget", 1m, 100m, 0m);
+        normal.Submit();
+
+        var emptyInv = new MyERP.Sales.Entities.SalesInvoice(Guid.NewGuid(), companyId, customerId, "SI-800-EMPTY", DateTime.Today);
+        var eInvOnly = new MyERP.Sales.Entities.SalesInvoice(Guid.NewGuid(), companyId, customerId, "SI-800-ONLY", DateTime.Today);
+        eInvOnly.AddItem(Guid.NewGuid(), "Split Item", 1m, 100m, 0m);
+        eInvOnly.SubmitAsEInvoiceOnly();
+
+        var invoices = new[] { normal, emptyInv, eInvOnly };
+        var siRepo = Substitute.For<IRepository<MyERP.Sales.Entities.SalesInvoice, Guid>>();
+        siRepo.WithDetailsAsync(Arg.Any<Expression<Func<MyERP.Sales.Entities.SalesInvoice, object>>[]>())
+            .Returns(invoices.AsQueryable());
+        var consolRepo = Substitute.For<IRepository<MyERP.EInvoice.Entities.EInvoiceConsolidation, Guid>>();
+        consolRepo.GetListAsync(Arg.Any<Expression<Func<MyERP.EInvoice.Entities.EInvoiceConsolidation, bool>>>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(new List<MyERP.EInvoice.Entities.EInvoiceConsolidation>());
+        var custRepo = Substitute.For<IRepository<MyERP.Sales.Entities.Customer, Guid>>();
+        custRepo.GetQueryableAsync().Returns(Array.Empty<MyERP.Sales.Entities.Customer>().AsQueryable());
+
+        var guidGen = Substitute.For<IGuidGenerator>();
+        guidGen.Create().Returns(_ => Guid.NewGuid());
+        var svc = new EInvoiceConsolidationService(
+            siRepo, consolRepo, custRepo, guidGen, Substitute.For<IDocumentNumberGenerator>());
+
+        // 1. Empty-items invoice rejected
+        var emptyEx = await Should.ThrowAsync<BusinessException>(() =>
+            svc.ConsolidateInvoicesAsync(new List<Guid> { normal.Id, emptyInv.Id }, companyId));
+        emptyEx.Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+
+        // 2. E-Invoice-only split document rejected from re-consolidation
+        var onlyEx = await Should.ThrowAsync<BusinessException>(() =>
+            svc.ConsolidateInvoicesAsync(new List<Guid> { normal.Id, eInvOnly.Id }, companyId));
+        onlyEx.Code.ShouldBe(MyERPDomainErrorCodes.EInvoiceConsolidationAlreadyConsolidated);
+    }
+
+    [Fact]
+    public async Task CashierClosingAppService_SubmitAsync_BlocksOverlappingSubmittedShift()
+    {
+        var userId = Guid.NewGuid();
+        var shiftDate = new DateTime(2026, 6, 15);
+        var existing = new CashierClosing(
+            Guid.NewGuid(), "POS-CLO-1", userId, "Cashier", shiftDate,
+            TimeSpan.FromHours(9), TimeSpan.FromHours(17));
+        existing.Submit();
+
+        var overlapping = new CashierClosing(
+            Guid.NewGuid(), "POS-CLO-2", userId, "Cashier", shiftDate,
+            TimeSpan.FromHours(14), TimeSpan.FromHours(20));
+
+        var repo = Substitute.For<IRepository<CashierClosing, Guid>>();
+        repo.GetAsync(overlapping.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(overlapping);
+        repo.GetQueryableAsync().Returns(new[] { existing, overlapping }.AsQueryable());
+
+        var asyncExecuter = Substitute.For<Volo.Abp.Linq.IAsyncQueryableExecuter>();
+        asyncExecuter.ToListAsync(Arg.Any<IQueryable<CashierClosing>>(), Arg.Any<CancellationToken>())
+            .Returns(ci => Task.FromResult(ci.ArgAt<IQueryable<CashierClosing>>(0).ToList()));
+        var lazy = Substitute.For<IAbpLazyServiceProvider>();
+        lazy.LazyGetRequiredService<Volo.Abp.Linq.IAsyncQueryableExecuter>().Returns(asyncExecuter);
+        lazy.LazyGetService<Volo.Abp.Linq.IAsyncQueryableExecuter>(Arg.Any<Func<IServiceProvider, object>>()).Returns(asyncExecuter);
+
+        var svc = new MyERP.Accounting.CashierClosingAppService(
+            repo, Substitute.For<IRepository<MyERP.Sales.Entities.SalesInvoice, Guid>>())
+        { LazyServiceProvider = lazy };
+
+        var ex = await Should.ThrowAsync<BusinessException>(() => svc.SubmitAsync(overlapping.Id));
+        ex.Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+        (ex.Data["detail"]?.ToString() ?? string.Empty).ShouldContain("overlaps");
+    }
+
+    [Fact]
+    public async Task CostCenterAllocationAppService_GetListAsync_AppliesStatusAndDateRangeFilters()
+    {
+        var companyId = Guid.NewGuid();
+        var activeEarly = new CostCenterAllocation(Guid.NewGuid(), companyId, Guid.NewGuid(), new DateTime(2026, 1, 1))
+        { IsActive = true };
+        var inactiveMid = new CostCenterAllocation(Guid.NewGuid(), companyId, Guid.NewGuid(), new DateTime(2026, 6, 1))
+        { IsActive = false };
+        var activeLate = new CostCenterAllocation(Guid.NewGuid(), companyId, Guid.NewGuid(), new DateTime(2026, 11, 1))
+        { IsActive = true };
+
+        var repo = Substitute.For<IRepository<CostCenterAllocation, Guid>>();
+        repo.GetQueryableAsync().Returns(new[] { activeEarly, inactiveMid, activeLate }.AsQueryable());
+
+        var svc = new MyERP.Accounting.CostCenterAllocationAppService(repo, null!);
+
+        var inactiveResult = await svc.GetListAsync(new MyERP.Shared.CompanyFilteredPagedRequestDto
+        {
+            CompanyId = companyId,
+            Status = "Inactive",
+        });
+        inactiveResult.TotalCount.ShouldBe(1);
+        inactiveResult.Items.Single().Id.ShouldBe(inactiveMid.Id);
+
+        var rangeResult = await svc.GetListAsync(new MyERP.Shared.CompanyFilteredPagedRequestDto
+        {
+            CompanyId = companyId,
+            Status = "Active",
+            FromDate = new DateTime(2026, 5, 1),
+            ToDate = new DateTime(2026, 12, 31),
+        });
+        rangeResult.TotalCount.ShouldBe(1);
+        rangeResult.Items.Single().Id.ShouldBe(activeLate.Id);
+    }
+
+    [Fact]
+    public async Task DocumentConnectionsAppService_ReturnsConnectionsForBatch8WorkstationProspectAndLeave()
+    {
+        var companyId = Guid.NewGuid();
+        var lazy = Substitute.For<IAbpLazyServiceProvider>();
+
+        var wsId = Guid.NewGuid();
+        var jc = new JobCard(Guid.NewGuid(), companyId, Guid.NewGuid(), Guid.NewGuid(), 5m, 1) { WorkstationId = wsId };
+        var bom = new BillOfMaterials(Guid.NewGuid(), companyId, "BOM-800", Guid.NewGuid());
+        bom.AddOperation(new BomOperation(Guid.NewGuid(), bom.Id, Guid.NewGuid(), 1, 10m, workstationId: wsId));
+
+        var lead = new MyERP.CRM.Entities.Lead(Guid.NewGuid(), companyId, "LD-800", "Siti");
+        var prospect = new MyERP.CRM.Entities.Prospect(Guid.NewGuid(), companyId, "Acme Holdings");
+        prospect.AddLead(Guid.NewGuid(), lead.Id);
+
+        var emp = new Employee(Guid.NewGuid(), companyId, "EMP-800", "Hafiz");
+        var leave = new LeaveApplication(Guid.NewGuid(), companyId, emp.Id, Guid.NewGuid(), DateTime.Today, DateTime.Today.AddDays(1), 2m);
+
+        var jcRepo = Substitute.For<IRepository<JobCard, Guid>>();
+        jcRepo.GetQueryableAsync().Returns(new[] { jc }.AsQueryable());
+        var bomRepo = Substitute.For<IRepository<BillOfMaterials, Guid>>();
+        bomRepo.GetQueryableAsync().Returns(new[] { bom }.AsQueryable());
+        var prospectRepo = Substitute.For<IRepository<MyERP.CRM.Entities.Prospect, Guid>>();
+        prospectRepo.WithDetailsAsync(Arg.Any<Expression<Func<MyERP.CRM.Entities.Prospect, object>>[]>())
+            .Returns(new[] { prospect }.AsQueryable());
+        var leadRepo = Substitute.For<IRepository<MyERP.CRM.Entities.Lead, Guid>>();
+        leadRepo.GetQueryableAsync().Returns(new[] { lead }.AsQueryable());
+        var leaveRepo = Substitute.For<IRepository<LeaveApplication, Guid>>();
+        leaveRepo.FindAsync(leave.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(leave);
+        var empRepo = Substitute.For<IRepository<Employee, Guid>>();
+        empRepo.FindAsync(emp.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(emp);
+
+        lazy.LazyGetRequiredService<IRepository<JobCard, Guid>>().Returns(jcRepo);
+        lazy.LazyGetRequiredService<IRepository<BillOfMaterials, Guid>>().Returns(bomRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.CRM.Entities.Prospect, Guid>>().Returns(prospectRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.CRM.Entities.Lead, Guid>>().Returns(leadRepo);
+        lazy.LazyGetRequiredService<IRepository<LeaveApplication, Guid>>().Returns(leaveRepo);
+        lazy.LazyGetRequiredService<IRepository<Employee, Guid>>().Returns(empRepo);
+
+        var service = new DocumentConnectionsAppService { LazyServiceProvider = lazy };
+
+        var wsConn = await service.GetConnectionsAsync("Workstation", wsId);
+        wsConn.Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("Job Card");
+        wsConn.Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("BOM");
+        (await service.GetConnectionsAsync("Prospect", prospect.Id))
+            .Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("Lead");
+        (await service.GetConnectionsAsync("LeaveApplication", leave.Id))
+            .Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("Employee");
+    }
+
     private static CompanySettingsCache CreateCompanySettingsCache(IRepository<Company, Guid> companyRepo)
     {
         var cache = Substitute.For<IDistributedCache<CompanySettingsCacheItem>>();

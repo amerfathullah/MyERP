@@ -7,6 +7,7 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { PageModule } from '@abp/ng.components/page';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
+import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
 import { SupplierScorecardService } from '../../proxy/purchasing/supplier-scorecard.service';
 import type { ScorecardDto, ScorecardPeriodDto, ScorecardStandingDto } from '../../proxy/purchasing/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
@@ -14,7 +15,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 @Component({
   selector: 'app-supplier-scorecard-detail',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, PageModule, BreadcrumbComponent, DocumentConnectionsComponent, LocalizationPipe],
+  imports: [CommonModule, FormsModule, RouterModule, PageModule, BreadcrumbComponent, DocumentConnectionsComponent, ActivityLogComponent, LocalizationPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-breadcrumb />
@@ -168,6 +169,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
         @if (scorecard.id) {
           <app-document-connections [documentType]="'SupplierScorecard'" [documentId]="scorecard.id" />
+          <app-activity-log documentType="SupplierScorecard" [documentId]="scorecard.id" />
         }
       }
     </abp-page>

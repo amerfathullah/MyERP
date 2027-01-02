@@ -11,13 +11,14 @@ import type { CustomerDto } from '../../proxy/sales/models';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   standalone: true,
   selector: 'app-prospect-detail',
-  imports: [CommonModule, FormsModule, LocalizationPipe, BreadcrumbComponent, ActivityLogComponent],
+  imports: [CommonModule, FormsModule, LocalizationPipe, BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-breadcrumb />
@@ -104,6 +105,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
         </div>
       </div>
 
+      <app-document-connections documentType="Prospect" [documentId]="p.id!" />
       <app-activity-log documentType="Prospect" [documentId]="p.id!" />
     }
   `,

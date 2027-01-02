@@ -176,9 +176,40 @@ public class CashierClosingAppService : MyERPAppService, ICashierClosingAppServi
             throw new BusinessException("MyERP:CashierClosing:AlreadySubmitted", "Cashier Closing is already submitted.");
         }
 
+        // Prevent overlapping submitted Cashier Closings for the same user and date
+        var dayStart = entity.Date.Date;
+        var dayEnd = dayStart.AddDays(1);
+        var query = await _repository.GetQueryableAsync();
+        var sameDaySubmitted = (await AsyncExecuter.ToListAsync(query.Where(x =>
+            x.Id != entity.Id
+            && x.IsSubmitted
+            && x.UserId == entity.UserId
+            && x.Date >= dayStart
+            && x.Date < dayEnd)));
+        var overlap = sameDaySubmitted.FirstOrDefault(other =>
+            other.FromTime < entity.ToTime && entity.FromTime < other.ToTime);
+        if (overlap != null)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Shift window overlaps with already-submitted Cashier Closing '{overlap.ClosingNumber}' ({overlap.FromTime:hh\\:mm}-{overlap.ToTime:hh\\:mm}).");
+        }
+
         entity.Submit();
         await _repository.UpdateAsync(entity);
+        await TryLogActivityAsync(entity, "Submitted", "Draft", "Submitted",
+            $"Cashier Closing {entity.ClosingNumber} submitted (Net: {entity.NetAmount:N2})");
         return new CashierClosingMapper().Map(entity);
+    }
+
+    private async Task TryLogActivityAsync(
+        CashierClosing entity, string action, string prevStatus, string newStatus, string details)
+    {
+        var repo = LazyServiceProvider?.LazyGetService<IRepository<MyERP.Core.Entities.DocumentActivityLog, Guid>>();
+        if (repo == null) return;
+        await repo.InsertAsync(new MyERP.Core.Entities.DocumentActivityLog(
+            GuidGenerator.Create(), "CashierClosing", entity.Id, action,
+            Guid.Empty, entity.ClosingNumber, prevStatus, newStatus,
+            CurrentUser?.Id, details, CurrentTenant?.Id));
     }
 
     public async Task<CalculateCashierClosingTotalsResponseDto> CalculateShiftTotalsAsync(CalculateCashierClosingTotalsRequestDto input)

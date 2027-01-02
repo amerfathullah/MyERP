@@ -7,12 +7,14 @@ import { ToasterService } from '@abp/ng.theme.shared';
 import { ManufacturingService } from '../../proxy/controllers/manufacturing.service';
 import type { WorkstationDto } from '../../proxy/manufacturing/models';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
+import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-workstation-detail',
   standalone: true,
-  imports: [CommonModule, RouterModule, PageModule, LocalizationPipe, BreadcrumbComponent],
+  imports: [CommonModule, RouterModule, PageModule, LocalizationPipe, BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-breadcrumb />
@@ -85,6 +87,10 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
               </table>
             </div>
           </div>
+        }
+        @if (ws.id) {
+          <app-document-connections documentType="Workstation" [documentId]="ws.id" />
+          <app-activity-log documentType="Workstation" [documentId]="ws.id" />
         }
       }
     </abp-page>

@@ -74,11 +74,27 @@ public class EInvoiceConsolidationService : DomainService
                 .WithData("detail", $"Cannot consolidate cancelled invoices: {string.Join(", ", cancelled.Select(i => i.InvoiceNumber))}");
         }
 
-        var alreadyConsolidatedInvoices = invoices.Where(i => i.IsConsolidated || i.ConsolidatedSalesInvoiceId.HasValue).ToList();
+        var rejected = invoices.Where(i => i.Status == Core.DocumentStatus.Rejected).ToList();
+        if (rejected.Count > 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Cannot consolidate rejected invoices: {string.Join(", ", rejected.Select(i => i.InvoiceNumber))}");
+        }
+
+        var alreadyConsolidatedInvoices = invoices
+            .Where(i => i.IsConsolidated || i.IsEInvoiceOnly || i.ConsolidatedSalesInvoiceId.HasValue)
+            .ToList();
         if (alreadyConsolidatedInvoices.Count > 0)
         {
             throw new BusinessException(MyERPDomainErrorCodes.EInvoiceConsolidationAlreadyConsolidated,
                 $"Some invoices are already consolidated: {string.Join(", ", alreadyConsolidatedInvoices.Select(i => i.InvoiceNumber))}");
+        }
+
+        var emptyItemInvoices = invoices.Where(i => i.Items.Count == 0).ToList();
+        if (emptyItemInvoices.Count > 0)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", $"Cannot consolidate invoices with no line items: {string.Join(", ", emptyItemInvoices.Select(i => i.InvoiceNumber))}");
         }
 
         var alreadySubmitted = invoices

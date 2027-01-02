@@ -34,6 +34,18 @@ public class CostCenterAllocationAppService : ApplicationService, ICostCenterAll
 
         if (input.CompanyId.HasValue)
             queryable = queryable.Where(a => a.CompanyId == input.CompanyId.Value);
+        if (!string.IsNullOrWhiteSpace(input.Status))
+        {
+            var s = input.Status.Trim();
+            if (string.Equals(s, "Active", StringComparison.OrdinalIgnoreCase) || string.Equals(s, "True", StringComparison.OrdinalIgnoreCase))
+                queryable = queryable.Where(a => a.IsActive);
+            else if (string.Equals(s, "Inactive", StringComparison.OrdinalIgnoreCase) || string.Equals(s, "False", StringComparison.OrdinalIgnoreCase))
+                queryable = queryable.Where(a => !a.IsActive);
+        }
+        if (input.FromDate.HasValue)
+            queryable = queryable.Where(a => a.ValidFrom >= input.FromDate.Value.Date);
+        if (input.ToDate.HasValue)
+            queryable = queryable.Where(a => a.ValidFrom <= input.ToDate.Value.Date);
 
         var totalCount = queryable.Count();
         var items = queryable
@@ -83,6 +95,8 @@ public class CostCenterAllocationAppService : ApplicationService, ICostCenterAll
         allocation.ValidatePercentages();
 
         await _repository.InsertAsync(allocation);
+        await TryLogActivityAsync(allocation, "Created", "Draft", "Active",
+            $"Cost Center Allocation created (valid from {allocation.ValidFrom:yyyy-MM-dd})");
         return MapToDto(allocation);
     }
 
@@ -90,6 +104,7 @@ public class CostCenterAllocationAppService : ApplicationService, ICostCenterAll
     public async Task ToggleActiveAsync(Guid id)
     {
         var entity = await _repository.GetAsync(id);
+        var prevStatus = entity.IsActive ? "Active" : "Inactive";
         if (!entity.IsActive)
         {
             var childIds = entity.Entries.Select(e => e.ChildCostCenterId).ToList();
@@ -100,6 +115,20 @@ public class CostCenterAllocationAppService : ApplicationService, ICostCenterAll
         }
         entity.IsActive = !entity.IsActive;
         await _repository.UpdateAsync(entity);
+        var newStatus = entity.IsActive ? "Active" : "Inactive";
+        await TryLogActivityAsync(entity, entity.IsActive ? "Activated" : "Deactivated", prevStatus, newStatus,
+            $"Cost Center Allocation status changed from {prevStatus} to {newStatus}");
+    }
+
+    private async Task TryLogActivityAsync(
+        CostCenterAllocation entity, string action, string prevStatus, string newStatus, string details)
+    {
+        var repo = LazyServiceProvider?.LazyGetService<IRepository<MyERP.Core.Entities.DocumentActivityLog, Guid>>();
+        if (repo == null) return;
+        await repo.InsertAsync(new MyERP.Core.Entities.DocumentActivityLog(
+            GuidGenerator.Create(), "CostCenterAllocation", entity.Id, action,
+            entity.CompanyId, entity.ValidFrom.ToString("yyyy-MM-dd"), prevStatus, newStatus,
+            CurrentUser?.Id, details, CurrentTenant?.Id));
     }
 
     [Authorize(MyERPPermissions.Accounts.Delete)]
