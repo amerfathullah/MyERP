@@ -8,6 +8,7 @@ import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import type { BatchDto, BatchStockBalanceDto, BatchMovementHistoryDto } from '../../proxy/inventory/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
@@ -15,7 +16,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 @Component({
   selector: 'app-batch-detail',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, LocalizationPipe, BreadcrumbComponent, ActivityLogComponent],
+  imports: [CommonModule, FormsModule, RouterModule, LocalizationPipe, BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="container-fluid">
@@ -239,6 +240,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
           </div>
         }
 
+        <app-document-connections documentType="Batch" [documentId]="b.id!" />
         <app-activity-log documentType="Batch" [documentId]="b.id!" />
       } @else {
         <div class="text-center py-5">

@@ -83,6 +83,12 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
             "StockReconciliation" => await GetStockReconciliationConnectionsAsync(documentId),
             "PosOpeningEntry" => await GetPosOpeningEntryConnectionsAsync(documentId),
             "PosClosingEntry" => await GetPosClosingEntryConnectionsAsync(documentId),
+            "BankAccount" => await GetBankAccountConnectionsAsync(documentId),
+            "StockReservationEntry" => await GetStockReservationEntryConnectionsAsync(documentId),
+            "MaintenanceVisit" => await GetMaintenanceVisitConnectionsAsync(documentId),
+            "Issue" => await GetIssueConnectionsAsync(documentId),
+            "Shipment" => await GetShipmentConnectionsAsync(documentId),
+            "Batch" => await GetBatchConnectionsAsync(documentId),
             _ => new DocumentConnectionsDto()
         };
     }
@@ -4508,6 +4514,400 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
             });
         }
 
+        return result;
+    }
+
+    private async Task<DocumentConnectionsDto> GetBankAccountConnectionsAsync(Guid id)
+    {
+        var result = new DocumentConnectionsDto();
+        var baRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<BankAccount, Guid>>();
+        var ba = await baRepo.FindAsync(id);
+        if (ba == null) return result;
+
+        var payGroup = new ConnectionGroupDto { Label = "Payments", Items = new() };
+
+        if (ba.AccountId != Guid.Empty)
+        {
+            var peRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<PaymentEntry, Guid>>();
+            var pes = (await peRepo.GetQueryableAsync())
+                .Where(p => p.PaidFromAccountId == ba.AccountId || p.PaidToAccountId == ba.AccountId)
+                .OrderByDescending(p => p.PostingDate)
+                .Take(20)
+                .Select(p => new { p.Id, p.PaymentNumber, p.Status, p.PaidAmount, p.SourceExchangeRate, p.TargetExchangeRate, p.ExchangeRate, p.PostingDate })
+                .ToList()
+                .Select(p => new ConnectionDocumentDto
+                {
+                    Id = p.Id,
+                    DocumentNumber = p.PaymentNumber,
+                    Status = p.Status.ToString(),
+                    Amount = ToBasePaymentAmount(p.PaidAmount, p.SourceExchangeRate, p.TargetExchangeRate, p.ExchangeRate),
+                    Date = p.PostingDate,
+                    Route = "/accounting/payments/" + p.Id
+                }).ToList();
+            if (pes.Count > 0)
+                payGroup.Items.Add(new ConnectionItemDto { DocumentType = "Payment Entry", Count = pes.Count, Route = "/accounting/payments", Documents = pes });
+        }
+
+        var poOrderRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<PaymentOrder, Guid>>();
+        var poOrders = (await poOrderRepo.GetQueryableAsync())
+            .Where(o => o.CompanyBankAccountId == id)
+            .OrderByDescending(o => o.PostingDate)
+            .Take(20)
+            .Select(o => new ConnectionDocumentDto
+            {
+                Id = o.Id,
+                DocumentNumber = o.OrderNumber ?? o.Id.ToString(),
+                Status = o.Status.ToString(),
+                Date = o.PostingDate,
+                Route = "/accounting/payment-orders/" + o.Id
+            }).ToList();
+        if (poOrders.Count > 0)
+            payGroup.Items.Add(new ConnectionItemDto { DocumentType = "Payment Order", Count = poOrders.Count, Route = "/accounting/payment-orders", Documents = poOrders });
+
+        var prRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<PaymentRequest, Guid>>();
+        var prs = (await prRepo.GetQueryableAsync())
+            .Where(r => r.BankAccountId == id)
+            .OrderByDescending(r => r.CreationTime)
+            .Take(20)
+            .Select(r => new ConnectionDocumentDto
+            {
+                Id = r.Id,
+                DocumentNumber = r.ReferenceNumber ?? r.Id.ToString(),
+                Status = r.Status.ToString(),
+                Amount = r.GrandTotal,
+                Date = r.CreationTime,
+                Route = "/accounting/payment-requests/" + r.Id
+            }).ToList();
+        if (prs.Count > 0)
+            payGroup.Items.Add(new ConnectionItemDto { DocumentType = "Payment Request", Count = prs.Count, Route = "/accounting/payment-requests", Documents = prs });
+
+        if (payGroup.Items.Count > 0) result.Groups.Add(payGroup);
+        return result;
+    }
+
+    private async Task<DocumentConnectionsDto> GetStockReservationEntryConnectionsAsync(Guid id)
+    {
+        var result = new DocumentConnectionsDto();
+        var sreRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<StockReservationEntry, Guid>>();
+        var sre = await sreRepo.FindAsync(id);
+        if (sre == null) return result;
+
+        var refGroup = new ConnectionGroupDto { Label = "Reference", Items = new() };
+
+        if (string.Equals(sre.VoucherType, "SalesOrder", StringComparison.OrdinalIgnoreCase))
+        {
+            var soRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<SalesOrder, Guid>>();
+            var so = await soRepo.FindAsync(sre.VoucherId);
+            if (so != null)
+            {
+                refGroup.Items.Add(new ConnectionItemDto
+                {
+                    DocumentType = "Sales Order",
+                    Count = 1,
+                    Route = "/sales/orders",
+                    Documents = new List<ConnectionDocumentDto>
+                    {
+                        new() { Id = so.Id, DocumentNumber = so.OrderNumber, Status = so.Status.ToString(), Amount = ToBaseAmount(so.GrandTotal, so.ExchangeRate), Date = so.OrderDate, Route = "/sales/orders/" + so.Id }
+                    }
+                });
+            }
+        }
+
+        var itemRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Item, Guid>>();
+        var item = await itemRepo.FindAsync(sre.ItemId);
+        if (item != null)
+        {
+            refGroup.Items.Add(new ConnectionItemDto
+            {
+                DocumentType = "Item",
+                Count = 1,
+                Route = "/inventory/items",
+                Documents = new List<ConnectionDocumentDto>
+                {
+                    new() { Id = item.Id, DocumentNumber = item.ItemCode, Status = item.IsActive ? "Active" : "Inactive", Date = item.CreationTime, Route = "/inventory/items/" + item.Id }
+                }
+            });
+        }
+
+        var whRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Warehouse, Guid>>();
+        var wh = await whRepo.FindAsync(sre.WarehouseId);
+        if (wh != null)
+        {
+            refGroup.Items.Add(new ConnectionItemDto
+            {
+                DocumentType = "Warehouse",
+                Count = 1,
+                Route = "/inventory/warehouses",
+                Documents = new List<ConnectionDocumentDto>
+                {
+                    new() { Id = wh.Id, DocumentNumber = wh.Name, Status = wh.IsActive ? "Active" : "Inactive", Date = wh.CreationTime, Route = "/inventory/warehouses" }
+                }
+            });
+        }
+
+        if (refGroup.Items.Count > 0) result.Groups.Add(refGroup);
+        return result;
+    }
+
+    private async Task<DocumentConnectionsDto> GetMaintenanceVisitConnectionsAsync(Guid id)
+    {
+        var result = new DocumentConnectionsDto();
+        var visitRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MaintenanceVisit, Guid>>();
+        var visit = await visitRepo.FindAsync(id);
+        if (visit == null) return result;
+
+        var refGroup = new ConnectionGroupDto { Label = "Reference", Items = new() };
+
+        if (visit.CustomerId.HasValue)
+        {
+            var custRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Customer, Guid>>();
+            var cust = await custRepo.FindAsync(visit.CustomerId.Value);
+            if (cust != null)
+            {
+                refGroup.Items.Add(new ConnectionItemDto
+                {
+                    DocumentType = "Customer",
+                    Count = 1,
+                    Route = "/customers",
+                    Documents = new List<ConnectionDocumentDto>
+                    {
+                        new() { Id = cust.Id, DocumentNumber = cust.Name, Status = cust.IsActive ? "Active" : "Inactive", Date = cust.CreationTime, Route = "/customers/" + cust.Id }
+                    }
+                });
+            }
+        }
+
+        if (visit.MaintenanceScheduleId.HasValue)
+        {
+            var schedRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MaintenanceSchedule, Guid>>();
+            var sched = await schedRepo.FindAsync(visit.MaintenanceScheduleId.Value);
+            if (sched != null)
+            {
+                refGroup.Items.Add(new ConnectionItemDto
+                {
+                    DocumentType = "Maintenance Schedule",
+                    Count = 1,
+                    Route = "/maintenance/schedules",
+                    Documents = new List<ConnectionDocumentDto>
+                    {
+                        new() { Id = sched.Id, DocumentNumber = sched.StartDate.ToString("yyyy-MM-dd") + " - " + sched.EndDate.ToString("yyyy-MM-dd"), Status = sched.Status.ToString(), Date = sched.StartDate, Route = "/maintenance/schedules/" + sched.Id }
+                    }
+                });
+            }
+        }
+
+        if (visit.WarrantyClaimId.HasValue)
+        {
+            var wcRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<WarrantyClaim, Guid>>();
+            var wc = await wcRepo.FindAsync(visit.WarrantyClaimId.Value);
+            if (wc != null)
+            {
+                refGroup.Items.Add(new ConnectionItemDto
+                {
+                    DocumentType = "Warranty Claim",
+                    Count = 1,
+                    Route = "/maintenance/warranty-claims",
+                    Documents = new List<ConnectionDocumentDto>
+                    {
+                        new() { Id = wc.Id, DocumentNumber = wc.ClaimNumber, Status = wc.Status.ToString(), Date = wc.ComplaintDate, Route = "/maintenance/warranty-claims/" + wc.Id }
+                    }
+                });
+            }
+        }
+
+        if (refGroup.Items.Count > 0) result.Groups.Add(refGroup);
+        return result;
+    }
+
+    private async Task<DocumentConnectionsDto> GetIssueConnectionsAsync(Guid id)
+    {
+        var result = new DocumentConnectionsDto();
+        var issueRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Support.Entities.Issue, Guid>>();
+        var issue = await issueRepo.FindAsync(id);
+        if (issue == null) return result;
+
+        var refGroup = new ConnectionGroupDto { Label = "Reference", Items = new() };
+        if (issue.CustomerId.HasValue)
+        {
+            var custRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Customer, Guid>>();
+            var cust = await custRepo.FindAsync(issue.CustomerId.Value);
+            if (cust != null)
+            {
+                refGroup.Items.Add(new ConnectionItemDto
+                {
+                    DocumentType = "Customer",
+                    Count = 1,
+                    Route = "/customers",
+                    Documents = new List<ConnectionDocumentDto>
+                    {
+                        new() { Id = cust.Id, DocumentNumber = cust.Name, Status = cust.IsActive ? "Active" : "Inactive", Date = cust.CreationTime, Route = "/customers/" + cust.Id }
+                    }
+                });
+            }
+
+            var wcRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<WarrantyClaim, Guid>>();
+            var wcs = (await wcRepo.GetQueryableAsync())
+                .Where(w => w.CustomerId == issue.CustomerId.Value)
+                .OrderByDescending(w => w.ComplaintDate)
+                .Take(10)
+                .Select(w => new ConnectionDocumentDto
+                {
+                    Id = w.Id,
+                    DocumentNumber = w.ClaimNumber,
+                    Status = w.Status.ToString(),
+                    Date = w.ComplaintDate,
+                    Route = "/maintenance/warranty-claims/" + w.Id
+                }).ToList();
+            if (wcs.Count > 0)
+                refGroup.Items.Add(new ConnectionItemDto { DocumentType = "Warranty Claim", Count = wcs.Count, Route = "/maintenance/warranty-claims", Documents = wcs });
+        }
+
+        if (refGroup.Items.Count > 0) result.Groups.Add(refGroup);
+        return result;
+    }
+
+    private async Task<DocumentConnectionsDto> GetShipmentConnectionsAsync(Guid id)
+    {
+        var result = new DocumentConnectionsDto();
+        var shipRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Shipment, Guid>>();
+        var ship = (await shipRepo.WithDetailsAsync(s => s.DeliveryNotes)).FirstOrDefault(s => s.Id == id)
+            ?? await shipRepo.FindAsync(id);
+        if (ship == null) return result;
+
+        var refGroup = new ConnectionGroupDto { Label = "Deliveries", Items = new() };
+
+        var dnIds = ship.DeliveryNotes.Select(d => d.DeliveryNoteId).Distinct().ToList();
+        if (dnIds.Count > 0)
+        {
+            var dnRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<DeliveryNote, Guid>>();
+            var dns = (await dnRepo.GetQueryableAsync())
+                .Where(d => dnIds.Contains(d.Id))
+                .Select(d => new ConnectionDocumentDto
+                {
+                    Id = d.Id,
+                    DocumentNumber = d.DeliveryNumber,
+                    Status = d.Status.ToString(),
+                    Date = d.PostingDate,
+                    Route = "/sales/deliveries/" + d.Id
+                }).ToList();
+            if (dns.Count > 0)
+                refGroup.Items.Add(new ConnectionItemDto { DocumentType = "Delivery Note", Count = dns.Count, Route = "/sales/deliveries", Documents = dns });
+        }
+
+        if (ship.DeliveryToId.HasValue && string.Equals(ship.DeliveryToType, "Customer", StringComparison.OrdinalIgnoreCase))
+        {
+            var custRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Customer, Guid>>();
+            var cust = await custRepo.FindAsync(ship.DeliveryToId.Value);
+            if (cust != null)
+            {
+                refGroup.Items.Add(new ConnectionItemDto
+                {
+                    DocumentType = "Customer",
+                    Count = 1,
+                    Route = "/customers",
+                    Documents = new List<ConnectionDocumentDto>
+                    {
+                        new() { Id = cust.Id, DocumentNumber = cust.Name, Status = cust.IsActive ? "Active" : "Inactive", Date = cust.CreationTime, Route = "/customers/" + cust.Id }
+                    }
+                });
+            }
+        }
+
+        if (refGroup.Items.Count > 0) result.Groups.Add(refGroup);
+        return result;
+    }
+
+    private async Task<DocumentConnectionsDto> GetBatchConnectionsAsync(Guid id)
+    {
+        var result = new DocumentConnectionsDto();
+        var batchRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Batch, Guid>>();
+        var batch = await batchRepo.FindAsync(id);
+        if (batch == null) return result;
+
+        var refGroup = new ConnectionGroupDto { Label = "Reference", Items = new() };
+
+        var itemRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Item, Guid>>();
+        var item = await itemRepo.FindAsync(batch.ItemId);
+        if (item != null)
+        {
+            refGroup.Items.Add(new ConnectionItemDto
+            {
+                DocumentType = "Item",
+                Count = 1,
+                Route = "/inventory/items",
+                Documents = new List<ConnectionDocumentDto>
+                {
+                    new() { Id = item.Id, DocumentNumber = item.ItemCode, Status = item.IsActive ? "Active" : "Inactive", Date = item.CreationTime, Route = "/inventory/items/" + item.Id }
+                }
+            });
+        }
+
+        if (refGroup.Items.Count > 0) result.Groups.Add(refGroup);
+
+        var sleRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<StockLedgerEntry, Guid>>();
+        var batchSles = (await sleRepo.GetQueryableAsync())
+            .Where(s => s.BatchId == id && !s.IsCancelled)
+            .Select(s => new { s.VoucherType, s.VoucherId })
+            .Distinct()
+            .ToList();
+
+        var stockGroup = new ConnectionGroupDto { Label = "Stock Transactions", Items = new() };
+
+        var prIds = batchSles.Where(s => s.VoucherType == "PurchaseReceipt").Select(s => s.VoucherId).Distinct().ToList();
+        if (prIds.Count > 0)
+        {
+            var prRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<PurchaseReceipt, Guid>>();
+            var prs = (await prRepo.GetQueryableAsync())
+                .Where(p => prIds.Contains(p.Id))
+                .Select(p => new ConnectionDocumentDto
+                {
+                    Id = p.Id,
+                    DocumentNumber = p.ReceiptNumber,
+                    Status = p.Status.ToString(),
+                    Date = p.PostingDate,
+                    Route = "/purchasing/receipts/" + p.Id
+                }).ToList();
+            if (prs.Count > 0)
+                stockGroup.Items.Add(new ConnectionItemDto { DocumentType = "Purchase Receipt", Count = prs.Count, Route = "/purchasing/receipts", Documents = prs });
+        }
+
+        var dnIds = batchSles.Where(s => s.VoucherType == "DeliveryNote").Select(s => s.VoucherId).Distinct().ToList();
+        if (dnIds.Count > 0)
+        {
+            var dnRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<DeliveryNote, Guid>>();
+            var dns = (await dnRepo.GetQueryableAsync())
+                .Where(d => dnIds.Contains(d.Id))
+                .Select(d => new ConnectionDocumentDto
+                {
+                    Id = d.Id,
+                    DocumentNumber = d.DeliveryNumber,
+                    Status = d.Status.ToString(),
+                    Date = d.PostingDate,
+                    Route = "/sales/deliveries/" + d.Id
+                }).ToList();
+            if (dns.Count > 0)
+                stockGroup.Items.Add(new ConnectionItemDto { DocumentType = "Delivery Note", Count = dns.Count, Route = "/sales/deliveries", Documents = dns });
+        }
+
+        var seIds = batchSles.Where(s => s.VoucherType == "StockEntry").Select(s => s.VoucherId).Distinct().ToList();
+        if (seIds.Count > 0)
+        {
+            var seRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<StockEntry, Guid>>();
+            var ses = (await seRepo.GetQueryableAsync())
+                .Where(s => seIds.Contains(s.Id))
+                .Select(s => new ConnectionDocumentDto
+                {
+                    Id = s.Id,
+                    DocumentNumber = s.EntryNumber ?? s.Id.ToString(),
+                    Status = s.Status.ToString(),
+                    Date = s.PostingDate,
+                    Route = "/inventory/stock-entries/" + s.Id
+                }).ToList();
+            if (ses.Count > 0)
+                stockGroup.Items.Add(new ConnectionItemDto { DocumentType = "Stock Entry", Count = ses.Count, Route = "/inventory/stock-entries", Documents = ses });
+        }
+
+        if (stockGroup.Items.Count > 0) result.Groups.Add(stockGroup);
         return result;
     }
 }

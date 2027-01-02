@@ -55,8 +55,34 @@ public class ItemStandardCostAppService : ApplicationService, IItemStandardCostA
             query = query.Where(x => x.CompanyId == input.CompanyId.Value);
         if (input.ItemId.HasValue)
             query = query.Where(x => x.ItemId == input.ItemId.Value);
+        if (!string.IsNullOrWhiteSpace(input.Status) && Enum.TryParse<DocumentStatus>(input.Status.Trim(), true, out var parsedStatus))
+            query = query.Where(x => x.Status == parsedStatus);
+        if (input.FromDate.HasValue)
+            query = query.Where(x => x.EffectiveDate >= input.FromDate.Value.Date);
+        if (input.ToDate.HasValue)
+            query = query.Where(x => x.EffectiveDate <= input.ToDate.Value.Date);
         if (!string.IsNullOrWhiteSpace(input.Filter))
-            query = query.Where(x => x.Status == DocumentStatus.Submitted);
+        {
+            var f = input.Filter.Trim();
+            if (Enum.TryParse<DocumentStatus>(f, true, out var filterStatus))
+            {
+                query = query.Where(x => x.Status == filterStatus);
+            }
+            else if (decimal.TryParse(f, out var rateFilter))
+            {
+                query = query.Where(x => x.StandardRate == rateFilter);
+            }
+            else
+            {
+                var itemQuery = await _itemRepository.GetQueryableAsync();
+                var lower = f.ToLower();
+                var matchingItemIds = itemQuery
+                    .Where(i => i.ItemCode.ToLower().Contains(lower) || i.ItemName.ToLower().Contains(lower))
+                    .Select(i => i.Id)
+                    .ToList();
+                query = query.Where(x => matchingItemIds.Contains(x.ItemId));
+            }
+        }
 
         var count = query.Count();
         var items = query.OrderByDescending(x => x.EffectiveDate)
@@ -92,10 +118,10 @@ public class ItemStandardCostAppService : ApplicationService, IItemStandardCostA
         await companyRestriction.ValidateTransactionCompanyAsync(
             "ItemStandardCost", input.CompanyId, itemIds: new[] { input.ItemId });
 
-        // Validate against last SLE
+        // Validate against last non-cancelled SLE for this item & company
         var sleQuery = await _sleRepository.GetQueryableAsync();
         var lastSleDate = sleQuery
-            .Where(s => s.ItemId == input.ItemId)
+            .Where(s => s.ItemId == input.ItemId && s.CompanyId == input.CompanyId && !s.IsCancelled)
             .OrderByDescending(s => s.PostingDate)
             .Select(s => (DateTime?)s.PostingDate)
             .FirstOrDefault();
@@ -123,6 +149,25 @@ public class ItemStandardCostAppService : ApplicationService, IItemStandardCostA
     public async Task<ItemStandardCostDto> SubmitAsync(Guid id)
     {
         var entity = await _repository.GetAsync(id);
+
+        // Re-validate against latest non-cancelled SLE and stock-frozen period at Submit time
+        var sleQuery = await _sleRepository.GetQueryableAsync();
+        var lastSleDate = sleQuery
+            .Where(s => s.ItemId == entity.ItemId && s.CompanyId == entity.CompanyId && !s.IsCancelled)
+            .OrderByDescending(s => s.PostingDate)
+            .Select(s => (DateTime?)s.PostingDate)
+            .FirstOrDefault();
+        entity.ValidateAgainstLastSle(lastSleDate);
+
+        var companyForGuard = await _companyRepository.FindAsync(entity.CompanyId);
+        if (companyForGuard?.StockFrozenUpto.HasValue == true
+            && entity.EffectiveDate.Date <= companyForGuard.StockFrozenUpto.Value.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.StockFrozenPeriod)
+                .WithData("postingDate", entity.EffectiveDate.ToString("yyyy-MM-dd"))
+                .WithData("frozenUpto", companyForGuard.StockFrozenUpto.Value.ToString("yyyy-MM-dd"));
+        }
+
         entity.Submit();
         await _repository.UpdateAsync(entity, autoSave: true);
 
@@ -160,7 +205,7 @@ public class ItemStandardCostAppService : ApplicationService, IItemStandardCostA
     {
         var sleQuery = await _sleRepository.GetQueryableAsync();
         var warehouseIds = sleQuery
-            .Where(s => s.ItemId == entity.ItemId)
+            .Where(s => s.ItemId == entity.ItemId && s.CompanyId == entity.CompanyId && !s.IsCancelled)
             .Select(s => s.WarehouseId)
             .Distinct()
             .ToList();
@@ -217,9 +262,20 @@ public class ItemStandardCostAppService : ApplicationService, IItemStandardCostA
     {
         var entity = await _repository.GetAsync(id);
 
-        // Check for stock activity on or after effective date
+        // Check stock-frozen cutoff and non-cancelled stock activity on or after effective date for this company
+        var companyForCancel = await _companyRepository.FindAsync(entity.CompanyId);
+        if (companyForCancel?.StockFrozenUpto.HasValue == true
+            && entity.EffectiveDate.Date <= companyForCancel.StockFrozenUpto.Value.Date)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.StockFrozenPeriod)
+                .WithData("postingDate", entity.EffectiveDate.ToString("yyyy-MM-dd"))
+                .WithData("frozenUpto", companyForCancel.StockFrozenUpto.Value.ToString("yyyy-MM-dd"));
+        }
+
         var sleQuery = await _sleRepository.GetQueryableAsync();
         var hasActivity = sleQuery.Any(s => s.ItemId == entity.ItemId
+                                            && s.CompanyId == entity.CompanyId
+                                            && !s.IsCancelled
                                             && s.PostingDate >= entity.EffectiveDate);
 
         entity.Cancel(hasActivity);

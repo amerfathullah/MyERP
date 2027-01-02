@@ -13,12 +13,13 @@ import type { IssueDto } from '../../proxy/support/models';
 
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 import { ShortIdPipe } from '../../shared/pipes/short-id.pipe';
 
 @Component({
   selector: 'app-issue-detail', standalone: true,
-  imports: [ShortIdPipe, BreadcrumbComponent, ActivityLogComponent, CommonModule, FormsModule, RouterModule, PageModule, LocalizationPipe],
+  imports: [ShortIdPipe, BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent, CommonModule, FormsModule, RouterModule, PageModule, LocalizationPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <abp-page [title]="'::Issues' | abpLocalization">
@@ -118,6 +119,7 @@ import { ShortIdPipe } from '../../shared/pipes/short-id.pipe';
         </div></div>
 
         @if (d.id) {
+          <app-document-connections documentType="Issue" [documentId]="d.id" />
           <app-activity-log documentType="Issue" [documentId]="d.id" />
         }
       }

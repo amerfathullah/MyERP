@@ -118,6 +118,11 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
                     .WithData("paymentEntryCompany", pe.CompanyId)
                     .WithData("transactionCompany", tx.CompanyId);
             }
+            if (tx.TransactionDate.Date < pe.PostingDate.Date)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Clearance date ({tx.TransactionDate:yyyy-MM-dd}) cannot be earlier than Payment Entry posting date ({pe.PostingDate:yyyy-MM-dd}).");
+            }
             var oldDate = pe.ClearanceDate;
             tx.Reconcile(pe.Id, input.MatchedDocumentRef);
             pe.SetClearanceDate(tx.TransactionDate);
@@ -142,6 +147,11 @@ public class BankReconciliationAppService : ApplicationService, IBankReconciliat
                 throw new BusinessException(MyERPDomainErrorCodes.CompanyMismatch)
                     .WithData("journalEntryCompany", je.CompanyId)
                     .WithData("transactionCompany", tx.CompanyId);
+            }
+            if (tx.TransactionDate.Date < je.PostingDate.Date)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Clearance date ({tx.TransactionDate:yyyy-MM-dd}) cannot be earlier than Journal Entry posting date ({je.PostingDate:yyyy-MM-dd}).");
             }
             var oldDate = je.ClearanceDate;
             tx.ReconcileWithJournalEntry(je.Id, input.MatchedDocumentRef);

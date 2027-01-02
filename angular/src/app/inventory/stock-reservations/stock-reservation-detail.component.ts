@@ -6,6 +6,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { Confirmation, ToasterService, ConfirmationService } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { StockReservationService } from '../../proxy/inventory/stock-reservation.service';
 import { WarehouseService } from '../../proxy/inventory/warehouse.service';
 import { ItemService } from '../../proxy/inventory/item.service';
@@ -14,7 +15,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 @Component({
   selector: 'app-stock-reservation-detail',
   standalone: true,
-  imports: [CommonModule, RouterModule, PageModule, LocalizationPipe, BreadcrumbComponent, ActivityLogComponent],
+  imports: [CommonModule, RouterModule, PageModule, LocalizationPipe, BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-breadcrumb />
@@ -126,6 +127,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
           }
         </div>
 
+        <app-document-connections documentType="StockReservationEntry" [documentId]="entryId" />
         <app-activity-log documentType="StockReservationEntry" [documentId]="entryId" />
       }
     </abp-page>

@@ -6,11 +6,12 @@ import { ShipmentService } from '../../proxy/crm/shipment.service';
 import { Confirmation, ToasterService, ConfirmationService } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 
 @Component({
   selector: 'app-shipment-detail',
   standalone: true,
-  imports: [CommonModule, RouterModule, LocalizationPipe, BreadcrumbComponent, ActivityLogComponent],
+  imports: [CommonModule, RouterModule, LocalizationPipe, BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="container-fluid">
@@ -111,6 +112,7 @@ import { ActivityLogComponent } from '../../shared/components/activity-log/activ
           </div>
         </div>
 
+        <app-document-connections documentType="Shipment" [documentId]="shipmentId" />
         <app-activity-log documentType="Shipment" [documentId]="shipmentId" />
       } @else {
         <div class="text-center py-5">

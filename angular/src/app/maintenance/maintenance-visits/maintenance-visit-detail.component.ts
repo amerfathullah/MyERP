@@ -6,6 +6,7 @@ import { MaintenanceVisitService } from '../../proxy/maintenance/maintenance-vis
 import type { MaintenanceVisitDto } from '../../proxy/maintenance/models';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { ConfirmationService, Confirmation } from '@abp/ng.theme.shared';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
@@ -14,7 +15,7 @@ import { maintenanceType, visitStatus } from './maintenance-visit.util';
 @Component({
   selector: 'app-maintenance-visit-detail',
   standalone: true,
-  imports: [CommonModule, RouterModule, LocalizationPipe, StatusBadgeComponent, ActivityLogComponent],
+  imports: [CommonModule, RouterModule, LocalizationPipe, StatusBadgeComponent, ActivityLogComponent, DocumentConnectionsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     @if (visit(); as v) {
@@ -131,6 +132,7 @@ import { maintenanceType, visitStatus } from './maintenance-visit.util';
       </div>
 
       @if (v.id) {
+        <app-document-connections documentType="MaintenanceVisit" [documentId]="v.id" />
         <app-activity-log documentType="MaintenanceVisit" [documentId]="v.id" />
       }
     }

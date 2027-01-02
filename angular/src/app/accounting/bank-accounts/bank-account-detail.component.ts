@@ -7,11 +7,13 @@ import { BankAccountBalanceService } from '../../proxy/accounting/bank-account-b
 import type { BankAccountBalanceDto, BankAccountDto } from '../../proxy/accounting/models';
 import { ToasterService, ConfirmationService, Confirmation } from '@abp/ng.theme.shared';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
+import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 
 @Component({
   selector: 'app-bank-account-detail',
   standalone: true,
-  imports: [CommonModule, RouterModule, LocalizationPipe],
+  imports: [CommonModule, RouterModule, LocalizationPipe, ActivityLogComponent, DocumentConnectionsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     @if (account()) {
@@ -122,6 +124,11 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
           }
         </div>
       </div>
+
+      @if (account()!.id) {
+        <app-document-connections documentType="BankAccount" [documentId]="account()!.id!" />
+        <app-activity-log documentType="BankAccount" [documentId]="account()!.id!" />
+      }
     }
   `,
 })
