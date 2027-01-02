@@ -7,6 +7,7 @@ import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { VoucherLedgerComponent } from '../../shared/components/voucher-ledger/voucher-ledger.component';
 import { AssetCapitalizationService } from '../../proxy/assets/asset-capitalization.service';
 import type { AssetCapitalizationDto } from '../../proxy/assets/models';
@@ -15,7 +16,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 @Component({
   selector: 'app-asset-capitalization-detail',
   standalone: true,
-  imports: [CommonModule, RouterModule, PageModule, LocalizationPipe, StatusBadgeComponent, BreadcrumbComponent, ActivityLogComponent, VoucherLedgerComponent],
+  imports: [CommonModule, RouterModule, PageModule, LocalizationPipe, StatusBadgeComponent, BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent, VoucherLedgerComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-breadcrumb />
@@ -199,6 +200,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
           </div>
         }
 
+        <app-document-connections documentType="AssetCapitalization" [documentId]="cap()!.id!" />
         <app-activity-log documentType="AssetCapitalization" [documentId]="cap()!.id!" />
         <app-voucher-ledger voucherType="AssetCapitalization" [voucherId]="cap()!.id!" [showStock]="true" [showAccounting]="true" />
       }

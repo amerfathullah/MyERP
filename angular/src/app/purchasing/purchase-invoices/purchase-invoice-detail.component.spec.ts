@@ -6,6 +6,7 @@ import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme
 import { of, throwError } from 'rxjs';
 import { PurchaseInvoiceDetailComponent } from './purchase-invoice-detail.component';
 import { CompanyService } from '../../proxy/core/company.service';
+import { DocumentPrintService } from '../../proxy/core/document-print.service';
 import { PurchaseInvoiceService } from '../../proxy/purchasing/purchase-invoice.service';
 import { PurchaseConversionService } from '../../proxy/purchasing/purchase-conversion.service';
 import { EInvoiceService } from '../../proxy/einvoice/einvoice.service';
@@ -597,6 +598,36 @@ describe('PurchaseInvoiceDetailComponent', () => {
       expect(rejectSpy).toHaveBeenCalledWith({ submissionId: 'sub-99', reason: 'Incorrect invoice amount' });
       expect(comp.showRejectLhdnDialog()).toBe(false);
       expect(toasterSuccess).toHaveBeenCalledWith('::LhdnRejectedSuccessfully');
+    });
+
+    it('calls DocumentPrintService.getPurchaseInvoicePrint when downloading PDF', () => {
+      const printSpy = vi.fn().mockReturnValue(of({ pdfBytes: null, fileName: 'PI-001.pdf' }));
+      const toasterError = vi.fn();
+      const injector = Injector.create({
+        providers: [
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'pi-pdf' } } } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: CompanyService, useValue: { get: vi.fn() } },
+          { provide: DocumentPrintService, useValue: { getPurchaseInvoicePrint: printSpy } },
+          { provide: PurchaseInvoiceService, useValue: {} },
+          { provide: PurchaseConversionService, useValue: {} },
+          { provide: ConfirmationService, useValue: {} },
+          { provide: ToasterService, useValue: { error: toasterError, success: vi.fn() } },
+          { provide: EInvoiceService, useValue: {} },
+          { provide: SupplierService, useValue: {} },
+          { provide: MasterDataService, useValue: {} },
+          { provide: PaymentEntryService, useValue: {} },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+          { provide: PermissionService, useValue: { getGrantedPolicy: () => true } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new PurchaseInvoiceDetailComponent());
+      comp.invoice = { id: 'pi-pdf', invoiceNumber: 'PI-001' } as any;
+      comp.downloadPdf();
+
+      expect(printSpy).toHaveBeenCalledWith('pi-pdf');
+      expect(toasterError).toHaveBeenCalledWith('::OperationFailed');
     });
   });
 });

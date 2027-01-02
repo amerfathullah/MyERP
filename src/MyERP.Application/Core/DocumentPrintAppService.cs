@@ -266,5 +266,59 @@ public class DocumentPrintAppService : ApplicationService, IDocumentPrintAppServ
             DocumentType = "Sales Order",
         };
     }
+
+    /// <summary>
+    /// Generate PDF for a Purchase Invoice (including LHDN MyInvois self-billed metadata).
+    /// </summary>
+    [Authorize(MyERPPermissions.PurchaseInvoices.Default)]
+    public async Task<DocumentPrintResult> GetPurchaseInvoicePrintAsync(Guid invoiceId)
+    {
+        var piRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<PurchaseInvoice, Guid>>();
+        var invoice = await piRepo.GetAsync(invoiceId);
+        var supplier = await _supplierRepository.GetAsync(invoice.SupplierId);
+        var company = await _companyRepository.GetAsync(invoice.CompanyId);
+
+        var data = new PurchaseInvoicePdfData
+        {
+            CompanyName = company.Name,
+            CompanyTin = company.TaxId,
+            CompanySst = company.SstRegistrationNumber,
+            CompanyAddress = company.Address,
+            CompanyPhone = company.Phone,
+            InvoiceNumber = invoice.InvoiceNumber,
+            SupplierInvoiceNumber = invoice.SupplierInvoiceNumber,
+            IssueDate = invoice.IssueDate,
+            DueDate = invoice.DueDate,
+            IsReturn = invoice.IsReturn,
+            IsDebitNote = invoice.IsDebitNote,
+            LhdnUuid = invoice.LhdnUuid,
+            LhdnLongId = invoice.LhdnLongId,
+            LhdnSubmittedAt = invoice.LhdnSubmittedAt,
+            QrCodeUrl = invoice.QrCodeUrl,
+            SupplierName = supplier.Name,
+            SupplierTin = supplier.Tin,
+            SupplierAddress = supplier.Address,
+            Currency = invoice.CurrencyCode,
+            NetTotal = invoice.NetTotal,
+            TaxAmount = invoice.TaxAmount,
+            DiscountAmount = invoice.DiscountAmount,
+            GrandTotal = invoice.GrandTotal,
+            Notes = invoice.Notes,
+            Items = invoice.Items.Select(i => new PdfLineItem
+            {
+                Description = i.Description,
+                Quantity = i.Quantity,
+                Rate = i.UnitPrice,
+            }).ToList(),
+        };
+
+        var pdfBytes = await _pdfService.GeneratePurchaseInvoicePdfAsync(data);
+        return new DocumentPrintResult
+        {
+            PdfBytes = pdfBytes,
+            FileName = $"{invoice.InvoiceNumber}.pdf",
+            DocumentType = (invoice.IsReturn || invoice.IsDebitNote) ? "Purchase Debit Note" : "Purchase Invoice",
+        };
+    }
 }
 

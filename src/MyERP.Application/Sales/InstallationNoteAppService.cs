@@ -40,7 +40,42 @@ public class InstallationNoteAppService : ApplicationService, IInstallationNoteA
     public async Task<InstallationNoteDto> GetAsync(Guid id)
     {
         var note = await _repository.GetAsync(id);
-        return ObjectMapper.Map<InstallationNote, InstallationNoteDto>(note);
+        var dto = ObjectMapper.Map<InstallationNote, InstallationNoteDto>(note);
+        await EnrichInstallationNoteDtoAsync(dto);
+        return dto;
+    }
+
+    private async Task EnrichInstallationNoteDtoAsync(InstallationNoteDto dto)
+    {
+        var dn = await _deliveryNoteRepository.FindAsync(dto.DeliveryNoteId);
+        if (dn != null)
+            dto.DeliveryNoteNumber = dn.DeliveryNumber;
+
+        var custRepo = LazyServiceProvider?.LazyGetService<IRepository<Customer, Guid>>();
+        if (custRepo != null)
+        {
+            var customer = await custRepo.FindAsync(dto.CustomerId);
+            if (customer != null)
+                dto.CustomerName = customer.Name;
+        }
+
+        var itemIds = dto.Items.Select(i => i.ItemId).Where(id => id != Guid.Empty).Distinct().ToList();
+        if (itemIds.Count > 0)
+        {
+            var itemRepo = LazyServiceProvider?.LazyGetService<IRepository<MyERP.Inventory.Entities.Item, Guid>>();
+            if (itemRepo != null)
+            {
+                var itemMap = (await itemRepo.GetQueryableAsync())
+                    .Where(i => itemIds.Contains(i.Id))
+                    .Select(i => new { i.Id, i.ItemName })
+                    .ToDictionary(i => i.Id, i => i.ItemName);
+                foreach (var row in dto.Items)
+                {
+                    if (itemMap.TryGetValue(row.ItemId, out var name))
+                        row.ItemName = name;
+                }
+            }
+        }
     }
 
     public async Task<PagedResultDto<InstallationNoteDto>> GetListAsync(CompanyFilteredPagedRequestDto input)
@@ -57,6 +92,12 @@ public class InstallationNoteAppService : ApplicationService, IInstallationNoteA
 
         if (!string.IsNullOrWhiteSpace(input.Status) && Enum.TryParse<DocumentStatus>(input.Status, true, out var status))
             query = query.Where(x => x.Status == status);
+
+        if (input.FromDate.HasValue)
+            query = query.Where(x => x.InstallationDate >= input.FromDate.Value.Date);
+
+        if (input.ToDate.HasValue)
+            query = query.Where(x => x.InstallationDate < input.ToDate.Value.Date.AddDays(1));
 
         var count = query.Count();
         var list = query.OrderByDescending(x => x.InstallationDate)

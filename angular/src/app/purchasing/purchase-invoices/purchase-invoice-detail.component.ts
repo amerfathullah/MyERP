@@ -9,6 +9,8 @@ import { MasterDataService } from '../../proxy/core/master-data.service';
 import { PaymentEntryService } from '../../proxy/accounting/payment-entry.service';
 import { FormsModule } from '@angular/forms';
 import { CompanyService } from '../../proxy/core/company.service';
+import { DocumentPrintService } from '../../proxy/core/document-print.service';
+import { downloadPdfFromResult } from '../../shared/utils/pdf-download.util';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { DocumentWorkflowComponent, WorkflowAction } from '../../shared/components/document-workflow/document-workflow.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
@@ -57,6 +59,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit, OnDestroy {
   private paymentEntryService = inject(PaymentEntryService);
   private localization = inject(LocalizationService);
   private permissionService = inject(PermissionService);
+  private documentPrintService = inject(DocumentPrintService, { optional: true });
 
   invoice: PurchaseInvoiceDto | null = null;
   itemColumns = ['description', 'quantity', 'unitPrice', 'taxAmount', 'lineTotal'];
@@ -758,6 +761,18 @@ export class PurchaseInvoiceDetailComponent implements OnInit, OnDestroy {
 
   printInvoice(): void {
     window.print();
+  }
+
+  downloadPdf(): void {
+    if (!this.invoice?.id || !this.documentPrintService) return;
+    this.documentPrintService.getPurchaseInvoicePrint(this.invoice.id).subscribe({
+      next: (result) => {
+        if (!downloadPdfFromResult(result, `${this.invoice?.invoiceNumber || 'purchase-invoice'}.pdf`)) {
+          this.toaster.error('::OperationFailed');
+        }
+      },
+      error: (err: any) => this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed')),
+    });
   }
 
   amend(): void {

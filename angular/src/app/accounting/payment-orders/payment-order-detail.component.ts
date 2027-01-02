@@ -7,6 +7,8 @@ import { ToasterService, ConfirmationService } from '@abp/ng.theme.shared';
 import { PaymentOrderService } from '../../proxy/accounting/payment-order.service';
 import type { PaymentOrderDto } from '../../proxy/accounting/models';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
+import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 import { Subscription } from 'rxjs';
 
@@ -15,7 +17,7 @@ const STATUS_LABELS = ['Draft', 'Submitted', 'Approved', 'Posted', 'Cancelled'];
 @Component({
   selector: 'app-payment-order-detail',
   standalone: true,
-  imports: [BreadcrumbComponent, CommonModule, RouterModule, PageModule, LocalizationPipe],
+  imports: [BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent, CommonModule, RouterModule, PageModule, LocalizationPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <abp-page [title]="'::PaymentOrders' | abpLocalization">
@@ -77,6 +79,11 @@ const STATUS_LABELS = ['Draft', 'Submitted', 'Approved', 'Posted', 'Cancelled'];
             }
           </div>
         </div></div>
+
+        <div class="mt-3">
+          <app-document-connections documentType="PaymentOrder" [documentId]="d.id!" />
+          <app-activity-log documentType="PaymentOrder" [documentId]="d.id!" />
+        </div>
       }
     </abp-page>
   `,

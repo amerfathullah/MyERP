@@ -6,6 +6,8 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
+import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { DocumentWorkflowComponent, WorkflowAction } from '../../shared/components/document-workflow/document-workflow.component';
 import { TimesheetService } from '../../proxy/projects/timesheet.service';
 import { CompanyService } from '../../proxy/core/company.service';
@@ -16,7 +18,7 @@ import { timesheetStatusName } from './timesheet-time.util';
 @Component({
   selector: 'app-timesheet-detail',
   standalone: true,
-  imports: [CommonModule, RouterModule, PageModule, LocalizationPipe, StatusBadgeComponent, BreadcrumbComponent, DocumentWorkflowComponent],
+  imports: [CommonModule, RouterModule, PageModule, LocalizationPipe, StatusBadgeComponent, BreadcrumbComponent, DocumentWorkflowComponent, ActivityLogComponent, DocumentConnectionsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-breadcrumb />
@@ -66,7 +68,11 @@ import { timesheetStatusName } from './timesheet-time.util';
                     <tr><td class="text-muted">{{ '::Title' | abpLocalization }}</td><td class="fw-medium">{{ ts()!.title }}</td></tr>
                   }
                   <tr><td class="text-muted">{{ '::Status' | abpLocalization }}</td><td><app-status-badge [status]="getStatusLabel(ts()!.status)" /></td></tr>
-                  <tr><td class="text-muted">{{ '::Employee' | abpLocalization }}</td><td>{{ ts()!.employeeName || '—' }}</td></tr>
+                  <tr><td class="text-muted">{{ '::Employee' | abpLocalization }}</td><td>
+                    @if (ts()!.employeeId) {
+                      <a [routerLink]="['/hr/employees', ts()!.employeeId]">{{ ts()!.employeeName || ts()!.employeeId }}</a>
+                    } @else { {{ ts()!.employeeName || '—' }} }
+                  </td></tr>
                   @if (ts()!.customerId) {
                     <tr><td class="text-muted">{{ '::Customer' | abpLocalization }}</td><td><a [routerLink]="['/customers', ts()!.customerId]">{{ ts()!.customerName || '—' }}</a></td></tr>
                   }
@@ -147,6 +153,11 @@ import { timesheetStatusName } from './timesheet-time.util';
               </tbody>
             </table>
           </div>
+        </div>
+
+        <div class="mt-3">
+          <app-document-connections documentType="Timesheet" [documentId]="ts()!.id!" />
+          <app-activity-log documentType="Timesheet" [documentId]="ts()!.id!" />
         </div>
       }
     </abp-page>

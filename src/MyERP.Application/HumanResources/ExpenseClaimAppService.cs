@@ -43,6 +43,12 @@ public class ExpenseClaimAppService : ApplicationService, IExpenseClaimAppServic
         if (!string.IsNullOrWhiteSpace(input.Status) && Enum.TryParse<DocumentStatus>(input.Status, true, out var status))
             query = query.Where(x => x.Status == status);
 
+        if (input.FromDate.HasValue)
+            query = query.Where(x => x.PostingDate >= input.FromDate.Value.Date);
+
+        if (input.ToDate.HasValue)
+            query = query.Where(x => x.PostingDate < input.ToDate.Value.Date.AddDays(1));
+
         var totalCount = query.Count();
         var items = query.OrderByDescending(e => e.PostingDate)
             .Skip(input.SkipCount).Take(input.MaxResultCount).ToList();

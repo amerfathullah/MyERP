@@ -7,6 +7,8 @@ import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme
 import { LoadingOverlayComponent } from '../../shared/components/loading-overlay/loading-overlay.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
+import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { InstallationNoteService } from '../../proxy/sales/installation-note.service';
 import type { InstallationNoteDto } from '../../proxy/sales/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
@@ -14,7 +16,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 @Component({
   selector: 'app-installation-note-detail',
   standalone: true,
-  imports: [CommonModule, RouterModule, PageModule, LocalizationPipe, LoadingOverlayComponent, StatusBadgeComponent, BreadcrumbComponent],
+  imports: [CommonModule, RouterModule, PageModule, LocalizationPipe, LoadingOverlayComponent, StatusBadgeComponent, BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-breadcrumb />
@@ -36,14 +38,24 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
         <div class="card mb-3"><div class="card-body">
           <div class="row">
-            <div class="col-md-4"><strong>{{ '::Customer' | abpLocalization }}:</strong> {{ note.customerId ?? '—' }}</div>
-            <div class="col-md-4"><strong>Installation Date:</strong> {{ note.installationDate | date:'dd/MM/yyyy' }}</div>
-            <div class="col-md-4"><strong>Delivery Note:</strong> {{ note.deliveryNoteId ?? '—' }}</div>
+            <div class="col-md-4">
+              <strong>{{ '::Customer' | abpLocalization }}:</strong>
+              @if (note.customerId) {
+                <a class="ms-1" [routerLink]="['/customers', note.customerId]">{{ note.customerName || note.customerId }}</a>
+              } @else { — }
+            </div>
+            <div class="col-md-4"><strong>{{ '::InstallationDate' | abpLocalization }}:</strong> {{ note.installationDate | date:'dd/MM/yyyy' }}</div>
+            <div class="col-md-4">
+              <strong>{{ '::DeliveryNote' | abpLocalization }}:</strong>
+              @if (note.deliveryNoteId) {
+                <a class="ms-1" [routerLink]="['/sales/deliveries', note.deliveryNoteId]">{{ note.deliveryNoteNumber || note.deliveryNoteId }}</a>
+              } @else { — }
+            </div>
           </div>
         </div></div>
 
         @if (note.items && note.items.length > 0) {
-          <div class="card"><div class="card-body">
+          <div class="card mb-3"><div class="card-body">
             <h6 class="card-title">{{ '::InstalledItems' | abpLocalization }}</h6>
             <table class="table table-sm mb-0">
               <thead><tr>
@@ -54,7 +66,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
               <tbody>
                 @for (item of note.items; let i = $index; track i) {
                   <tr>
-                    <td>{{ item.itemId ?? '—' }}</td>
+                    <td>{{ item.itemName || item.itemId || '—' }}</td>
                     <td class="text-end">{{ item.qty }}</td>
                     <td>{{ item.serialNo ?? '—' }}</td>
                   </tr>
@@ -63,6 +75,9 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
             </table>
           </div></div>
         }
+
+        <app-document-connections documentType="InstallationNote" [documentId]="note.id!" />
+        <app-activity-log documentType="InstallationNote" [documentId]="note.id!" />
       </abp-page>
     }
   `

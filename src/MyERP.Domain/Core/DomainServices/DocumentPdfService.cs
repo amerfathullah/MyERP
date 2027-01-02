@@ -19,6 +19,9 @@ public interface IDocumentPdfService
     /// <summary>Generate PDF bytes for a Sales Invoice.</summary>
     Task<byte[]> GenerateSalesInvoicePdfAsync(SalesInvoicePdfData data);
 
+    /// <summary>Generate PDF bytes for a Purchase Invoice (including LHDN self-billed metadata).</summary>
+    Task<byte[]> GeneratePurchaseInvoicePdfAsync(PurchaseInvoicePdfData data);
+
     /// <summary>Generate PDF bytes for a Purchase Order.</summary>
     Task<byte[]> GeneratePurchaseOrderPdfAsync(PurchaseOrderPdfData data);
 
@@ -127,6 +130,90 @@ public class DocumentPdfService : IDocumentPdfService, ITransientDependency
                     }
 
                     col.Item().AlignCenter().PaddingTop(10).Text("Thank you for your business.").Italic().FontColor(MutedColor);
+                });
+
+                ComposeFooter(page);
+            });
+        }).GeneratePdf();
+
+        return Task.FromResult(bytes);
+    }
+
+    public Task<byte[]> GeneratePurchaseInvoicePdfAsync(PurchaseInvoicePdfData d)
+    {
+        var bytes = Document.Create(container =>
+        {
+            container.Page(page =>
+            {
+                ConfigurePage(page);
+
+                page.Header().Element(header =>
+                {
+                    header.Row(row =>
+                    {
+                        row.RelativeItem().Column(col =>
+                        {
+                            col.Item().Text(d.CompanyName).FontSize(16).Bold().FontColor(AccentColor);
+                            if (!string.IsNullOrEmpty(d.CompanyTin)) col.Item().Text($"TIN: {d.CompanyTin}").FontSize(8).FontColor(MutedColor);
+                            if (!string.IsNullOrEmpty(d.CompanySst)) col.Item().Text($"SST: {d.CompanySst}").FontSize(8).FontColor(MutedColor);
+                            if (!string.IsNullOrEmpty(d.CompanyAddress)) col.Item().Text(d.CompanyAddress).FontSize(8).FontColor(MutedColor);
+                            if (!string.IsNullOrEmpty(d.CompanyPhone)) col.Item().Text($"Tel: {d.CompanyPhone}").FontSize(8).FontColor(MutedColor);
+                        });
+                        row.RelativeItem().Column(col =>
+                        {
+                            var title = d.IsReturn
+                                ? "PURCHASE DEBIT NOTE"
+                                : (d.IsDebitNote ? "PURCHASE DEBIT NOTE" : "PURCHASE INVOICE");
+                            col.Item().AlignRight().Text(title).FontSize(14).Bold();
+                            col.Item().AlignRight().Text(d.InvoiceNumber).FontSize(11).SemiBold();
+                            if (!string.IsNullOrEmpty(d.SupplierInvoiceNumber))
+                                col.Item().AlignRight().Text($"Supplier Inv: {d.SupplierInvoiceNumber}").FontSize(8).FontColor(MutedColor);
+                            col.Item().AlignRight().Text($"Date: {d.IssueDate:dd/MM/yyyy}").FontSize(9);
+                            if (d.DueDate.HasValue) col.Item().AlignRight().Text($"Due: {d.DueDate:dd/MM/yyyy}").FontSize(9);
+                        });
+                    });
+                });
+
+                page.Content().Column(col =>
+                {
+                    col.Spacing(12);
+
+                    col.Item().PaddingTop(8).Column(party =>
+                    {
+                        party.Item().Text("SUPPLIER").FontSize(8).FontColor(MutedColor);
+                        party.Item().Text(d.SupplierName).Bold();
+                        if (!string.IsNullOrEmpty(d.SupplierTin)) party.Item().Text($"TIN: {d.SupplierTin}").FontSize(9);
+                        if (!string.IsNullOrEmpty(d.SupplierAddress)) party.Item().Text(d.SupplierAddress).FontSize(9);
+                    });
+
+                    col.Item().Element(c => ComposeItemsTable(c, d.Items, d.Currency));
+
+                    col.Item().AlignRight().Width(220).Column(totals =>
+                    {
+                        AddTotalRow(totals, "Net Total", d.Currency, d.NetTotal);
+                        if (d.DiscountAmount > 0) AddTotalRow(totals, "Discount", d.Currency, -d.DiscountAmount);
+                        if (d.TaxAmount > 0) AddTotalRow(totals, "Tax", d.Currency, d.TaxAmount);
+                        AddGrandTotalRow(totals, d.Currency, d.GrandTotal);
+                    });
+
+                    if (!string.IsNullOrEmpty(d.Notes))
+                        col.Item().BorderTop(1).BorderColor(BorderColor).PaddingTop(6).Text(d.Notes).FontSize(9);
+
+                    if (!string.IsNullOrEmpty(d.LhdnUuid) || !string.IsNullOrEmpty(d.QrCodeUrl))
+                    {
+                        col.Item().Border(1).BorderColor(BorderColor).Padding(8).Column(lhdn =>
+                        {
+                            lhdn.Item().Text("LHDN MYINVOIS SELF-BILLED E-INVOICE").FontSize(8).Bold().FontColor(AccentColor);
+                            if (!string.IsNullOrEmpty(d.LhdnUuid))
+                                lhdn.Item().Text($"UUID: {d.LhdnUuid}").FontSize(8);
+                            if (!string.IsNullOrEmpty(d.LhdnLongId))
+                                lhdn.Item().Text($"Long ID: {d.LhdnLongId}").FontSize(8);
+                            if (d.LhdnSubmittedAt.HasValue)
+                                lhdn.Item().Text($"Submitted: {d.LhdnSubmittedAt.Value:dd/MM/yyyy HH:mm} UTC").FontSize(8);
+                            if (!string.IsNullOrEmpty(d.QrCodeUrl))
+                                lhdn.Item().Text($"Verify: {d.QrCodeUrl}").FontSize(7).FontColor(MutedColor);
+                        });
+                    }
                 });
 
                 ComposeFooter(page);
@@ -847,4 +934,33 @@ public class DeliveryNoteLineItem
     public string Description { get; set; } = "";
     public decimal Quantity { get; set; }
     public string Uom { get; set; } = "Unit";
+}
+
+public class PurchaseInvoicePdfData
+{
+    public string CompanyName { get; set; } = "";
+    public string? CompanyTin { get; set; }
+    public string? CompanySst { get; set; }
+    public string? CompanyAddress { get; set; }
+    public string? CompanyPhone { get; set; }
+    public string InvoiceNumber { get; set; } = "";
+    public string? SupplierInvoiceNumber { get; set; }
+    public DateTime IssueDate { get; set; }
+    public DateTime? DueDate { get; set; }
+    public bool IsReturn { get; set; }
+    public bool IsDebitNote { get; set; }
+    public string? LhdnUuid { get; set; }
+    public string? LhdnLongId { get; set; }
+    public DateTime? LhdnSubmittedAt { get; set; }
+    public string? QrCodeUrl { get; set; }
+    public string SupplierName { get; set; } = "";
+    public string? SupplierTin { get; set; }
+    public string? SupplierAddress { get; set; }
+    public string Currency { get; set; } = "MYR";
+    public decimal NetTotal { get; set; }
+    public decimal TaxAmount { get; set; }
+    public decimal DiscountAmount { get; set; }
+    public decimal GrandTotal { get; set; }
+    public string? Notes { get; set; }
+    public List<PdfLineItem> Items { get; set; } = new();
 }

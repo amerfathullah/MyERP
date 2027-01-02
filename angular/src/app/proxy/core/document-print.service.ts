@@ -21,6 +21,16 @@ export class DocumentPrintService {
   
 
   
+  getPurchaseInvoicePrint = (invoiceId: string, config?: Partial<Rest.Config>) =>
+    this.restService.request<any, DocumentPrintResult>({
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      url: `/api/app/document-print/purchase-invoice-print/${invoiceId}`,
+    },
+      { apiName: this.apiName,...config });
+  
+
+  
   getPurchaseOrderPrint = (orderId: string, config?: Partial<Rest.Config>) =>
     this.restService.request<any, DocumentPrintResult>({
       method: 'GET',

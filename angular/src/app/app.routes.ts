@@ -1126,7 +1126,7 @@ export const APP_ROUTES: Routes = [
   },
   {
     path: 'settings/einvoice',
-    loadComponent: () => import('./settings/einvoice-settings/einvoice-settings.component').then(c => c.EInvoiceSettingsComponent),
+    loadComponent: () => import('./einvoice/einvoice-settings.component').then(c => c.EInvoiceSettingsComponent),
     canActivate: [authGuard, permissionGuard],
     data: { requiredPolicy: 'MyERP.EInvoice' },
   },

@@ -815,8 +815,13 @@ public partial class DeliveryNoteMapper : MapperBase<Sales.Entities.DeliveryNote
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public partial class InstallationNoteMapper : MapperBase<Sales.Entities.InstallationNote, Sales.InstallationNoteDto>
 {
+    [MapperIgnoreTarget(nameof(Sales.InstallationNoteDto.CustomerName))]
+    [MapperIgnoreTarget(nameof(Sales.InstallationNoteDto.DeliveryNoteNumber))]
     public override partial Sales.InstallationNoteDto Map(Sales.Entities.InstallationNote source);
+    [MapperIgnoreTarget(nameof(Sales.InstallationNoteDto.CustomerName))]
+    [MapperIgnoreTarget(nameof(Sales.InstallationNoteDto.DeliveryNoteNumber))]
     public override partial void Map(Sales.Entities.InstallationNote source, Sales.InstallationNoteDto destination);
+    [MapperIgnoreTarget(nameof(Sales.InstallationNoteItemDto.ItemName))]
     private partial Sales.InstallationNoteItemDto MapChild(Sales.Entities.InstallationNoteItem source);
 }
 

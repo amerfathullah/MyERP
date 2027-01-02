@@ -62,6 +62,21 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
         if (input.CompanyId.HasValue)
             query = query.Where(o => o.CompanyId == input.CompanyId.Value);
 
+        if (!string.IsNullOrWhiteSpace(input.Filter))
+        {
+            var filter = input.Filter;
+            query = query.Where(o => o.OrderNumber != null && o.OrderNumber.Contains(filter));
+        }
+
+        if (!string.IsNullOrWhiteSpace(input.Status) && Enum.TryParse<DocumentStatus>(input.Status, true, out var status))
+            query = query.Where(o => o.Status == status);
+
+        if (input.FromDate.HasValue)
+            query = query.Where(o => o.PostingDate >= input.FromDate.Value.Date);
+
+        if (input.ToDate.HasValue)
+            query = query.Where(o => o.PostingDate < input.ToDate.Value.Date.AddDays(1));
+
         var totalCount = query.Count();
         var items = query.OrderByDescending(o => o.CreationTime)
             .Skip(input.SkipCount).Take(input.MaxResultCount).ToList();

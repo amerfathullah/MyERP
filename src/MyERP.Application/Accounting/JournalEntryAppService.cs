@@ -392,6 +392,7 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
 
         entry.Post();
         await _repository.UpdateAsync(entry, autoSave: true);
+        await SyncPartyPaymentLedgerAndOutstandingAsync(entry, isCancel: false);
 
         // Audit trail
         var activityRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
@@ -606,8 +607,14 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
             }
         }
 
+        var wasPosted = entry.Status == Core.DocumentStatus.Posted;
         entry.Cancel();
         await _repository.UpdateAsync(entry, autoSave: true);
+
+        if (wasPosted)
+        {
+            await SyncPartyPaymentLedgerAndOutstandingAsync(entry, isCancel: true);
+        }
 
         // Audit trail
         var activityRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
@@ -930,6 +937,8 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
                             AccountId = partyAccountId,
                             Amount = outstanding > 0 ? outstanding : 0.01m,
                             IsDebit = false,
+                            PartyType = "Customer",
+                            PartyId = si.CustomerId,
                             Description = $"Payment against Sales Invoice {si.InvoiceNumber}"
                         }
                     }
@@ -982,6 +991,8 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
                             AccountId = partyAccountId,
                             Amount = outstanding > 0 ? outstanding : 0.01m,
                             IsDebit = true,
+                            PartyType = "Supplier",
+                            PartyId = pi.SupplierId,
                             Description = $"Payment against Purchase Invoice {pi.InvoiceNumber}"
                         },
                         new()
@@ -1102,6 +1113,184 @@ public class JournalEntryAppService : ApplicationService, IJournalEntryAppServic
                 throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                     .WithData("costCenter", cc.Name)
                     .WithData("detail", $"Cost Center {cc.Name} is a group cost center and cannot be used on a Journal Entry.");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Synchronizes Payment Ledger Entries (PLE) and referenced invoice/order paid amounts when a
+    /// Journal Entry touching Receivable/Payable party accounts is posted or cancelled.
+    /// Mirrors ERPNext journal_entry.py make_gl_entries(update_outstanding="Yes") ->
+    /// create_payment_ledger_entry + update_voucher_outstanding.
+    /// </summary>
+    private async Task SyncPartyPaymentLedgerAndOutstandingAsync(JournalEntry entry, bool isCancel)
+    {
+        if (entry.ReferenceType is "InvoiceDiscounting" or ExchangeRateRevaluationService.ReferenceType)
+            return;
+
+        if (isCancel)
+        {
+            var orchestrator = LazyServiceProvider?.LazyGetService<DocumentPostingOrchestrator>();
+            if (orchestrator != null)
+            {
+                await orchestrator.ReversePleForDocumentAsync("JournalEntry", entry.Id);
+            }
+        }
+
+        var partyLines = entry.Lines.Where(l => l.PartyId.HasValue && l.PartyId.Value != Guid.Empty).ToList();
+        if (partyLines.Count == 0)
+            return;
+
+        var accountRepo = LazyServiceProvider?.LazyGetService<IRepository<Account, Guid>>();
+        if (accountRepo == null)
+            return;
+
+        var accountIds = partyLines.Select(l => l.AccountId).Distinct().ToList();
+        var accountMap = (await accountRepo.GetQueryableAsync())
+            .Where(a => accountIds.Contains(a.Id))
+            .ToDictionary(a => a.Id);
+        if (accountMap.Count == 0)
+            return;
+
+        var pleService = isCancel ? null : LazyServiceProvider?.LazyGetService<PaymentLedgerService>();
+        var companyCurrency = (await _companyRepository.FindAsync(entry.CompanyId))?.CurrencyCode ?? "MYR";
+        var siDeltas = new Dictionary<Guid, decimal>();
+        var piDeltas = new Dictionary<Guid, decimal>();
+        var soDeltas = new Dictionary<Guid, decimal>();
+        var poDeltas = new Dictionary<Guid, decimal>();
+        var cancelSign = isCancel ? -1m : 1m;
+
+        foreach (var line in partyLines)
+        {
+            if (!accountMap.TryGetValue(line.AccountId, out var account))
+                continue;
+            if (account.AccountSubType is not (AccountSubType.AccountsReceivable or AccountSubType.AccountsPayable))
+                continue;
+
+            var partyType = !string.IsNullOrWhiteSpace(line.PartyType)
+                ? line.PartyType
+                : (account.AccountSubType == AccountSubType.AccountsReceivable ? "Customer" : "Supplier");
+
+            var againstType = !string.IsNullOrWhiteSpace(line.AgainstVoucherType)
+                ? line.AgainstVoucherType
+                : (entry.ReferenceType is "SalesInvoice" or "PurchaseInvoice" or "SalesOrder" or "PurchaseOrder" && entry.ReferenceId.HasValue
+                    ? entry.ReferenceType
+                    : "JournalEntry");
+            var againstId = line.AgainstVoucherId
+                ?? (againstType != "JournalEntry" && entry.ReferenceId.HasValue ? entry.ReferenceId.Value : entry.Id);
+
+            var absTxnAmount = line.AmountInAccountCurrency > 0m ? line.AmountInAccountCurrency : line.Amount;
+            var signedBase = line.IsDebit ? line.Amount : -line.Amount;
+            var signedAcc = line.IsDebit ? absTxnAmount : -absTxnAmount;
+            var accountCurrency = line.AccountCurrency ?? account.Currency ?? companyCurrency;
+
+            if (!isCancel && pleService != null)
+            {
+                await pleService.CreateEntryAsync(
+                    companyId: entry.CompanyId,
+                    postingDate: entry.PostingDate,
+                    accountId: line.AccountId,
+                    partyType: partyType,
+                    partyId: line.PartyId!.Value,
+                    voucherType: "JournalEntry",
+                    voucherId: entry.Id,
+                    againstVoucherType: againstType,
+                    againstVoucherId: againstId,
+                    amount: signedBase,
+                    amountInAccountCurrency: signedAcc,
+                    accountCurrency: accountCurrency,
+                    tenantId: entry.TenantId);
+            }
+
+            if (againstType == "SalesInvoice" && account.AccountSubType == AccountSubType.AccountsReceivable)
+            {
+                // Credit AR reduces customer receivable (increases AmountPaid); Debit AR reverses/increases receivable
+                var delta = (line.IsDebit ? -absTxnAmount : absTxnAmount) * cancelSign;
+                siDeltas[againstId] = siDeltas.GetValueOrDefault(againstId) + delta;
+            }
+            else if (againstType == "PurchaseInvoice" && account.AccountSubType == AccountSubType.AccountsPayable)
+            {
+                // Debit AP reduces supplier payable (increases AmountPaid); Credit AP increases payable
+                var delta = (line.IsDebit ? absTxnAmount : -absTxnAmount) * cancelSign;
+                piDeltas[againstId] = piDeltas.GetValueOrDefault(againstId) + delta;
+            }
+            else if (againstType == "SalesOrder" && account.AccountSubType == AccountSubType.AccountsReceivable)
+            {
+                var delta = (line.IsDebit ? -absTxnAmount : absTxnAmount) * cancelSign;
+                soDeltas[againstId] = soDeltas.GetValueOrDefault(againstId) + delta;
+            }
+            else if (againstType == "PurchaseOrder" && account.AccountSubType == AccountSubType.AccountsPayable)
+            {
+                var delta = (line.IsDebit ? absTxnAmount : -absTxnAmount) * cancelSign;
+                poDeltas[againstId] = poDeltas.GetValueOrDefault(againstId) + delta;
+            }
+        }
+
+        if (siDeltas.Count > 0)
+        {
+            var siRepo = LazyServiceProvider?.LazyGetService<IRepository<Sales.Entities.SalesInvoice, Guid>>();
+            if (siRepo != null)
+            {
+                foreach (var (siId, delta) in siDeltas.Where(kv => kv.Value != 0m))
+                {
+                    var si = await siRepo.FindAsync(siId);
+                    if (si != null)
+                    {
+                        si.AmountPaid = Math.Max(0m, si.AmountPaid + delta);
+                        await siRepo.UpdateAsync(si, autoSave: true);
+                    }
+                }
+            }
+        }
+
+        if (piDeltas.Count > 0)
+        {
+            var piRepo = LazyServiceProvider?.LazyGetService<IRepository<Purchasing.Entities.PurchaseInvoice, Guid>>();
+            if (piRepo != null)
+            {
+                foreach (var (piId, delta) in piDeltas.Where(kv => kv.Value != 0m))
+                {
+                    var pi = await piRepo.FindAsync(piId);
+                    if (pi != null)
+                    {
+                        pi.AmountPaid = Math.Max(0m, pi.AmountPaid + delta);
+                        await piRepo.UpdateAsync(pi, autoSave: true);
+                    }
+                }
+            }
+        }
+
+        if (soDeltas.Count > 0)
+        {
+            var soRepo = LazyServiceProvider?.LazyGetService<IRepository<Sales.Entities.SalesOrder, Guid>>();
+            if (soRepo != null)
+            {
+                foreach (var (soId, delta) in soDeltas.Where(kv => kv.Value != 0m))
+                {
+                    var so = await soRepo.FindAsync(soId);
+                    if (so != null)
+                    {
+                        so.AdvancePaid = Math.Max(0m, so.AdvancePaid + delta);
+                        await soRepo.UpdateAsync(so, autoSave: true);
+                    }
+                }
+            }
+        }
+
+        if (poDeltas.Count > 0)
+        {
+            var poRepo = LazyServiceProvider?.LazyGetService<IRepository<Purchasing.Entities.PurchaseOrder, Guid>>();
+            if (poRepo != null)
+            {
+                foreach (var (poId, delta) in poDeltas.Where(kv => kv.Value != 0m))
+                {
+                    var po = await poRepo.FindAsync(poId);
+                    if (po != null)
+                    {
+                        po.AdvancePaid = Math.Max(0m, po.AdvancePaid + delta);
+                        await poRepo.UpdateAsync(po, autoSave: true);
+                    }
+                }
             }
         }
     }

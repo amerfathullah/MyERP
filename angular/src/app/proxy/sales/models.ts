@@ -1689,7 +1689,9 @@ export interface InstallationNoteDto extends EntityDto<string> {
   installationNumber?: string;
   companyId?: string;
   customerId?: string;
+  customerName?: string | null;
   deliveryNoteId?: string;
+  deliveryNoteNumber?: string | null;
   installationDate?: string;
   status?: string;
   items?: InstallationNoteItemDto[];
@@ -1697,6 +1699,7 @@ export interface InstallationNoteDto extends EntityDto<string> {
 
 export interface InstallationNoteItemDto {
   itemId?: string;
+  itemName?: string | null;
   qty?: number;
   serialNo?: string | null;
   deliveryNoteItemId?: string | null;
