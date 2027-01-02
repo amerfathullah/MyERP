@@ -588,5 +588,45 @@ describe('SalesOrderDetailComponent Logic', () => {
       expect(comp.applyEditableItemConversionFactor('soi-1', 'Box', 10)).toBe(false);
       expect(comp.editableItems()[0].conversionFactor).toBe(24);
     });
+
+    it('skips loading proforma invoices when user lacks MyERP.SalesInvoices permission (ERPNext PR #72990)', () => {
+      const proformaMock = {
+        getForSalesOrder: vi.fn().mockReturnValue(of([])),
+        getProformedTotals: vi.fn().mockReturnValue(of([])),
+      };
+      const soMock = {
+        get: vi.fn().mockReturnValue(of({ id: 'so-1', status: 'ToDeliverAndBill', items: [] })),
+        getDeliverySchedule: vi.fn().mockReturnValue(of([])),
+        getOrderPayments: vi.fn().mockReturnValue(of([])),
+      };
+      const injector = Injector.create({
+        providers: [
+          { provide: ActivatedRoute, useValue: { paramMap: of({ get: () => 'so-1' }), snapshot: { paramMap: { get: () => 'so-1' } } } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: SalesOrderService, useValue: soMock },
+          { provide: DocumentConversionService, useValue: {} },
+          { provide: SupplierService, useValue: {} },
+          { provide: ManufacturingService, useValue: {} },
+          { provide: ConfirmationService, useValue: {} },
+          { provide: DocumentEmailService, useValue: {} },
+          { provide: StockBalanceService, useValue: {} },
+          { provide: StockReservationService, useValue: {} },
+          { provide: ProformaInvoiceService, useValue: proformaMock },
+          { provide: ApprovalWorkflowService, useValue: { getDocumentApprovals: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: SalesOrderAmendmentService, useValue: {} },
+          { provide: DocumentPrintService, useValue: {} },
+          { provide: CompanyService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+          { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn(), warn: vi.fn() } },
+          { provide: PermissionService, useValue: { getGrantedPolicy: (p: string) => p !== 'MyERP.SalesInvoices' } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new SalesOrderDetailComponent());
+      comp.ngOnInit();
+
+      expect(proformaMock.getForSalesOrder).not.toHaveBeenCalled();
+      expect(proformaMock.getProformedTotals).not.toHaveBeenCalled();
+    });
   });
 });

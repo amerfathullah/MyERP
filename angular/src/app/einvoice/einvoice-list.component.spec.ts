@@ -430,4 +430,20 @@ describe('EInvoiceListComponent', () => {
     expect(comp.notifications()[0].notificationId).toBe('N-1');
     expect(comp.notifLoading()).toBe(false);
   });
+
+  it('blocks cancel and reject reasons exceeding LHDN 300-character limit', () => {
+    const { comp, serviceMock, initialItem } = createComponent();
+    const rejectSpy = vi.fn();
+    (serviceMock as any).reject = rejectSpy;
+
+    comp.openCancelModal(initialItem as any);
+    comp.cancelReason.set('a'.repeat(301));
+    comp.confirmCancel();
+    expect(serviceMock.cancel).not.toHaveBeenCalled();
+
+    comp.openRejectModal(initialItem as any);
+    comp.rejectReason.set('b'.repeat(301));
+    comp.confirmReject();
+    expect(rejectSpy).not.toHaveBeenCalled();
+  });
 });

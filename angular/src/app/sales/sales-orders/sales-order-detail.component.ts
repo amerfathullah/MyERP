@@ -308,15 +308,17 @@ export class SalesOrderDetailComponent implements OnInit, OnDestroy {
       if (result.status !== 'Draft' && result.status !== 'Cancelled' && result.items?.length) {
         this.loadItemStockAvailability(result.items);
       }
-      // Load Proforma Invoices, Proformed Totals & Approvals
-      this.proformaService.getForSalesOrder(id).subscribe({
-        next: (list) => this.proformaInvoices.set(list ?? []),
-        error: () => this.proformaInvoices.set([]),
-      });
-      this.proformaService.getProformedTotals(id).subscribe({
-        next: (totals) => this.proformedTotals.set(totals ?? []),
-        error: () => this.proformedTotals.set([]),
-      });
+      // Load Proforma Invoices & Proformed Totals only when user has Proforma/SalesInvoice read permission (ERPNext PR #72990)
+      if (this.permissionService?.getGrantedPolicy('MyERP.SalesInvoices') ?? true) {
+        this.proformaService.getForSalesOrder(id).subscribe({
+          next: (list) => this.proformaInvoices.set(list ?? []),
+          error: () => this.proformaInvoices.set([]),
+        });
+        this.proformaService.getProformedTotals(id).subscribe({
+          next: (totals) => this.proformedTotals.set(totals ?? []),
+          error: () => this.proformedTotals.set([]),
+        });
+      }
       this.approvalWorkflowService.getDocumentApprovals('SalesOrder', id).subscribe({
         next: (res) => this.documentApprovals.set(res?.items ?? []),
         error: () => this.documentApprovals.set([]),

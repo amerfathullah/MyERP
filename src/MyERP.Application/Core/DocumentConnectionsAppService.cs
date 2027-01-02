@@ -1117,9 +1117,9 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
                 DocumentNumber = d.DeliveryNumber,
                 Status = d.Status.ToString(),
                 Date = d.PostingDate,
-                Route = "/sales/deliveries/" + d.Id
+                Route = "/sales/delivery-notes/" + d.Id
             }).ToList();
-        if (dns.Any()) ordersGroup.Items.Add(new ConnectionItemDto { DocumentType = "DeliveryNote", Count = dns.Count, Route = "/sales/deliveries", Documents = dns });
+        if (dns.Any()) ordersGroup.Items.Add(new ConnectionItemDto { DocumentType = "DeliveryNote", Count = dns.Count, Route = "/sales/delivery-notes", Documents = dns });
 
         var siRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<SalesInvoice, Guid>>();
         var siQuery = await siRepo.GetQueryableAsync();
@@ -1190,7 +1190,7 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
                 Status = p.IsSubmitted ? "Submitted" : "Pending",
                 Amount = p.TotalScore,
                 Date = p.StartDate,
-                Route = "/purchasing/supplier-scorecards/" + id
+                Route = "/purchasing/scorecards/" + id
             }).ToList();
 
         if (periods.Any())
@@ -1200,7 +1200,7 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
             {
                 DocumentType = "Supplier Scorecard Period",
                 Count = periods.Count,
-                Route = "/purchasing/supplier-scorecards/" + id,
+                Route = "/purchasing/scorecards/" + id,
                 Documents = periods
             });
             result.Groups.Add(scorecardsGroup);
@@ -1332,9 +1332,9 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
                 Id = s.Id,
                 DocumentNumber = s.CurrentStanding ?? "Scorecard",
                 Amount = s.Score,
-                Route = "/purchasing/supplier-scorecards/" + s.Id
+                Route = "/purchasing/scorecards/" + s.Id
             }).ToList();
-        if (scs.Any()) evalGroup.Items.Add(new ConnectionItemDto { DocumentType = "Supplier Scorecard", Count = scs.Count, Route = "/purchasing/supplier-scorecards", Documents = scs });
+        if (scs.Any()) evalGroup.Items.Add(new ConnectionItemDto { DocumentType = "Supplier Scorecard", Count = scs.Count, Route = "/purchasing/scorecards", Documents = scs });
         if (evalGroup.Items.Any()) result.Groups.Add(evalGroup);
 
         return result;
@@ -2392,10 +2392,10 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
                     {
                         DocumentType = "Delivery Note",
                         Count = 1,
-                        Route = "/sales/deliveries",
+                        Route = "/sales/delivery-notes",
                         Documents = new List<ConnectionDocumentDto>
                         {
-                            new() { Id = doc.Id, DocumentNumber = doc.DeliveryNumber, Status = doc.Status.ToString(), Date = doc.PostingDate, Route = "/sales/deliveries/" + doc.Id }
+                            new() { Id = doc.Id, DocumentNumber = doc.DeliveryNumber, Status = doc.Status.ToString(), Date = doc.PostingDate, Route = "/sales/delivery-notes/" + doc.Id }
                         }
                     };
                 }
@@ -2653,11 +2653,11 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
                 DocumentNumber = dn.DeliveryNumber,
                 Status = dn.Status.ToString(),
                 Date = dn.PostingDate,
-                Route = "/sales/deliveries/" + dn.Id
+                Route = "/sales/delivery-notes/" + dn.Id
             }).ToList();
         if (dns.Count > 0)
         {
-            fulfillmentGroup.Items.Add(new ConnectionItemDto { DocumentType = "Delivery Note", Count = dns.Count, Route = "/sales/deliveries", Documents = dns });
+            fulfillmentGroup.Items.Add(new ConnectionItemDto { DocumentType = "Delivery Note", Count = dns.Count, Route = "/sales/delivery-notes", Documents = dns });
         }
 
         var sreRepo = LazyServiceProvider.LazyGetService<IRepository<StockReservationEntry, Guid>>();
@@ -3056,10 +3056,10 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
             {
                 DocumentType = "Delivery Note",
                 Count = 1,
-                Route = "/sales/deliveries",
+                Route = "/sales/delivery-notes",
                 Documents = new List<ConnectionDocumentDto>
                 {
-                    new() { Id = dn.Id, DocumentNumber = dn.DeliveryNumber, Status = dn.Status.ToString(), Date = dn.PostingDate, Route = "/sales/deliveries/" + dn.Id }
+                    new() { Id = dn.Id, DocumentNumber = dn.DeliveryNumber, Status = dn.Status.ToString(), Date = dn.PostingDate, Route = "/sales/delivery-notes/" + dn.Id }
                 }
             });
         }
@@ -3166,10 +3166,10 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
             {
                 DocumentType = "Delivery Note",
                 Count = 1,
-                Route = "/sales/deliveries",
+                Route = "/sales/delivery-notes",
                 Documents = new List<ConnectionDocumentDto>
                 {
-                    new() { Id = dn.Id, DocumentNumber = dn.DeliveryNumber, Status = dn.Status.ToString(), Date = dn.PostingDate, Route = "/sales/deliveries/" + dn.Id }
+                    new() { Id = dn.Id, DocumentNumber = dn.DeliveryNumber, Status = dn.Status.ToString(), Date = dn.PostingDate, Route = "/sales/delivery-notes/" + dn.Id }
                 }
             });
 
@@ -4806,10 +4806,10 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
                     DocumentNumber = d.DeliveryNumber,
                     Status = d.Status.ToString(),
                     Date = d.PostingDate,
-                    Route = "/sales/deliveries/" + d.Id
+                    Route = "/sales/delivery-notes/" + d.Id
                 }).ToList();
             if (dns.Count > 0)
-                refGroup.Items.Add(new ConnectionItemDto { DocumentType = "Delivery Note", Count = dns.Count, Route = "/sales/deliveries", Documents = dns });
+                refGroup.Items.Add(new ConnectionItemDto { DocumentType = "Delivery Note", Count = dns.Count, Route = "/sales/delivery-notes", Documents = dns });
         }
 
         if (ship.DeliveryToId.HasValue && string.Equals(ship.DeliveryToType, "Customer", StringComparison.OrdinalIgnoreCase))
@@ -4901,10 +4901,10 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
                     DocumentNumber = d.DeliveryNumber,
                     Status = d.Status.ToString(),
                     Date = d.PostingDate,
-                    Route = "/sales/deliveries/" + d.Id
+                    Route = "/sales/delivery-notes/" + d.Id
                 }).ToList();
             if (dns.Count > 0)
-                stockGroup.Items.Add(new ConnectionItemDto { DocumentType = "Delivery Note", Count = dns.Count, Route = "/sales/deliveries", Documents = dns });
+                stockGroup.Items.Add(new ConnectionItemDto { DocumentType = "Delivery Note", Count = dns.Count, Route = "/sales/delivery-notes", Documents = dns });
         }
 
         var seIds = batchSles.Where(s => s.VoucherType == "StockEntry").Select(s => s.VoucherId).Distinct().ToList();
@@ -5730,10 +5730,10 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
                 {
                     DocumentType = "Customer",
                     Count = 1,
-                    Route = "/sales/customers",
+                    Route = "/customers",
                     Documents = new List<ConnectionDocumentDto>
                     {
-                        new() { Id = cust.Id, DocumentNumber = cust.Name, Status = cust.IsActive ? "Active" : "Disabled", Date = cust.CreationTime, Route = "/sales/customers/" + cust.Id }
+                        new() { Id = cust.Id, DocumentNumber = cust.Name, Status = cust.IsActive ? "Active" : "Disabled", Date = cust.CreationTime, Route = "/customers/" + cust.Id }
                     }
                 });
             }
@@ -5777,10 +5777,10 @@ public class DocumentConnectionsAppService : ApplicationService, IDocumentConnec
                 DocumentNumber = c.Name,
                 Status = c.IsActive ? "Active" : "Disabled",
                 Date = c.CreationTime,
-                Route = "/sales/customers/" + c.Id
+                Route = "/customers/" + c.Id
             }).ToList();
         if (customers.Count > 0)
-            salesGroup.Items.Add(new ConnectionItemDto { DocumentType = "Customer", Count = customers.Count, Route = "/sales/customers", Documents = customers });
+            salesGroup.Items.Add(new ConnectionItemDto { DocumentType = "Customer", Count = customers.Count, Route = "/customers", Documents = customers });
 
         var siRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<SalesInvoice, Guid>>();
         var invoices = (await siRepo.GetQueryableAsync())

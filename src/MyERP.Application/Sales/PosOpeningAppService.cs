@@ -114,6 +114,8 @@ public class PosOpeningAppService : ApplicationService, IPosOpeningAppService
             entry.AddOpeningBalance(pay.ModeOfPaymentId, pay.ModeName, pay.OpeningAmount);
 
         await _repository.InsertAsync(entry, autoSave: true);
+        await TryLogPosOpeningActivityAsync(entry, "Opened", "Draft", entry.Status.ToString(),
+            $"POS shift opened for profile '{profile.ProfileName}'");
         return MapToDto(entry);
     }
 
@@ -149,9 +151,29 @@ public class PosOpeningAppService : ApplicationService, IPosOpeningAppService
                 .WithData("reason", "Cannot cancel this POS Opening Entry while unconsolidated invoices exist for the shift. Close and consolidate the shift first.");
         }
 
+        var previousStatus = entry.Status.ToString();
         entry.Cancel();
         await _repository.UpdateAsync(entry, autoSave: true);
+        await TryLogPosOpeningActivityAsync(entry, "Cancelled", previousStatus, entry.Status.ToString(),
+            $"POS Opening Entry cancelled");
         return MapToDto(entry);
+    }
+
+    private async Task TryLogPosOpeningActivityAsync(
+        PosOpeningEntry entry,
+        string action,
+        string fromStatus,
+        string toStatus,
+        string description)
+    {
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo == null) return;
+
+        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+            GuidGenerator.Create(), "PosOpeningEntry", entry.Id,
+            action, entry.CompanyId,
+            $"POS-OPEN-{entry.OpeningDate:yyyyMMdd}", fromStatus, toStatus, CurrentUser.Id,
+            description, CurrentTenant.Id));
     }
 
     private static PosOpeningDto MapToDto(PosOpeningEntry entry) => new()

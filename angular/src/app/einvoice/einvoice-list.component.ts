@@ -406,15 +406,19 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
                 <textarea
                   class="form-control form-control-sm"
                   rows="3"
+                  maxlength="300"
                   [ngModel]="cancelReason()"
                   (ngModelChange)="cancelReason.set($event)"
                   [placeholder]="'::LhdnCancelReasonPlaceholder' | abpLocalization"></textarea>
+                <div class="d-flex justify-content-end small mt-1" [class.text-danger]="cancelReason().trim().length > 300" [class.text-muted]="cancelReason().trim().length <= 300">
+                  {{ cancelReason().trim().length }}/300
+                </div>
               </div>
               <div class="modal-footer py-2">
                 <button type="button" class="btn btn-sm btn-secondary" (click)="closeCancelModal()" [disabled]="isCancelling()">
                   {{ '::Close' | abpLocalization }}
                 </button>
-                <button type="button" class="btn btn-sm btn-danger" (click)="confirmCancel()" [disabled]="!cancelReason().trim() || isCancelling()">
+                <button type="button" class="btn btn-sm btn-danger" (click)="confirmCancel()" [disabled]="!cancelReason().trim() || cancelReason().trim().length > 300 || isCancelling()">
                   @if (isCancelling()) { <span class="spinner-border spinner-border-sm me-1"></span> }
                   {{ '::ConfirmCancel' | abpLocalization }}
                 </button>
@@ -449,12 +453,15 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
                   [ngModel]="rejectReason()"
                   (ngModelChange)="rejectReason.set($event)"
                   [placeholder]="'::LhdnCancelReasonPlaceholder' | abpLocalization"></textarea>
+                <div class="d-flex justify-content-end small mt-1" [class.text-danger]="rejectReason().trim().length > 300" [class.text-muted]="rejectReason().trim().length <= 300">
+                  {{ rejectReason().trim().length }}/300
+                </div>
               </div>
               <div class="modal-footer py-2">
                 <button type="button" class="btn btn-sm btn-secondary" (click)="closeRejectModal()" [disabled]="isRejecting()">
                   {{ '::Close' | abpLocalization }}
                 </button>
-                <button type="button" class="btn btn-sm btn-warning" (click)="confirmReject()" [disabled]="!rejectReason().trim() || isRejecting()">
+                <button type="button" class="btn btn-sm btn-warning" (click)="confirmReject()" [disabled]="!rejectReason().trim() || rejectReason().trim().length > 300 || isRejecting()">
                   @if (isRejecting()) { <span class="spinner-border spinner-border-sm me-1"></span> }
                   {{ '::ConfirmReject' | abpLocalization }}
                 </button>
@@ -851,7 +858,7 @@ export class EInvoiceListComponent implements OnInit {
   confirmReject(): void {
     const target = this.rejectTarget();
     const reason = this.rejectReason().trim();
-    if (!target || !reason || this.isRejecting()) return;
+    if (!target || !reason || reason.length > 300 || this.isRejecting()) return;
 
     this.isRejecting.set(true);
     const portalUuid = this.rejectPortalUuid();
@@ -932,7 +939,7 @@ export class EInvoiceListComponent implements OnInit {
   confirmCancel(): void {
     const target = this.cancelTarget();
     const reason = this.cancelReason().trim();
-    if (!target?.id || !reason || this.isCancelling()) return;
+    if (!target?.id || !reason || reason.length > 300 || this.isCancelling()) return;
 
     this.isCancelling.set(true);
     this.service.cancel({ submissionId: target.id, reason }).subscribe({

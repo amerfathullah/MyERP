@@ -112,6 +112,8 @@ public class PosClosingAppService : ApplicationService, IPosClosingAppService
         }
 
         await _repository.InsertAsync(entry, autoSave: true);
+        await TryLogPosClosingActivityAsync(entry, "Created", "Draft", entry.Status.ToString(),
+            $"POS Closing Entry created with {entry.Invoices.Count} invoices");
         return ObjectMapper.Map<PosClosingEntry, PosClosingDto>(entry);
     }
 
@@ -131,7 +133,10 @@ public class PosClosingAppService : ApplicationService, IPosClosingAppService
     public async Task<PosClosingDto> CancelAsync(Guid id)
     {
         var entry = await _repository.GetAsync(id);
+        var previousStatus = entry.Status.ToString();
         await ShiftClosingService.ReopenShiftAsync(entry);
+        await TryLogPosClosingActivityAsync(entry, "Cancelled", previousStatus, entry.Status.ToString(),
+            "POS Closing Entry cancelled and shift reopened");
         return ObjectMapper.Map<PosClosingEntry, PosClosingDto>(entry);
     }
 
@@ -166,6 +171,8 @@ public class PosClosingAppService : ApplicationService, IPosClosingAppService
             await ShiftClosingService.CloseShiftAsync(closing);
             var dto = ObjectMapper.Map<PosClosingEntry, PosClosingDto>(closing);
             await uow.CompleteAsync();
+            await TryLogPosClosingActivityAsync(closing, "Submitted", "Draft", closing.Status.ToString(),
+                $"POS shift closed and consolidated ({closing.Invoices.Count} invoices)");
             return dto;
         }
         catch (Exception ex) when (ex is not OperationCanceledException and not Volo.Abp.Data.AbpDbConcurrencyException)
@@ -176,13 +183,33 @@ public class PosClosingAppService : ApplicationService, IPosClosingAppService
                 entry.Submit();
             else if (entry.Status == PosClosingStatus.Failed)
                 entry.Retry();
-            entry.MarkFailed(DescribeFailure(ex));
+            var failureReason = DescribeFailure(ex);
+            entry.MarkFailed(failureReason);
             await _repository.UpdateAsync(entry, autoSave: true);
+            await TryLogPosClosingActivityAsync(entry, "Failed", "Submitted", entry.Status.ToString(),
+                $"POS shift closing failed: {failureReason}");
 
             var dto = ObjectMapper.Map<PosClosingEntry, PosClosingDto>(entry);
             dto.CanRetry = true;
             return dto;
         }
+    }
+
+    private async Task TryLogPosClosingActivityAsync(
+        PosClosingEntry entry,
+        string action,
+        string fromStatus,
+        string toStatus,
+        string description)
+    {
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo == null) return;
+
+        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+            GuidGenerator.Create(), "PosClosingEntry", entry.Id,
+            action, entry.CompanyId,
+            $"POS-CLOSE-{entry.PostingDate:yyyyMMdd}", fromStatus, toStatus, CurrentUser.Id,
+            description, CurrentTenant.Id));
     }
 
     /// <summary>Message for the user; internals of unexpected errors stay in the log.</summary>

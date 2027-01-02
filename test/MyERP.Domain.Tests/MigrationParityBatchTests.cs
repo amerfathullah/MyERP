@@ -2843,6 +2843,96 @@ public class MigrationParityBatchTests
         MyERP.Assets.Entities.Asset.IsDepreciableStatus(MyERP.Assets.AssetStatus.Scrapped).ShouldBeFalse();
     }
 
+    [Fact]
+    public async Task DocumentConnectionsAppService_UsesValidRoutesForDeliveryNotesScorecardsAndCustomers()
+    {
+        var companyId = Guid.NewGuid();
+        var lazy = Substitute.For<IAbpLazyServiceProvider>();
+
+        var cust = new MyERP.Sales.Entities.Customer(Guid.NewGuid(), companyId, "Route Cust");
+        var dn = new MyERP.Sales.Entities.DeliveryNote(Guid.NewGuid(), companyId, cust.Id, Guid.NewGuid(), "DN-ROUTE-1", DateTime.Today);
+        var si = new MyERP.Sales.Entities.SalesInvoice(Guid.NewGuid(), companyId, cust.Id, "SI-ROUTE-1", DateTime.Today);
+        var so = new MyERP.Sales.Entities.SalesOrder(Guid.NewGuid(), companyId, cust.Id, "SO-ROUTE-1", DateTime.Today);
+        var lpId = Guid.NewGuid();
+        cust.LoyaltyProgramId = lpId;
+
+        var custRepo = Substitute.For<IRepository<MyERP.Sales.Entities.Customer, Guid>>();
+        custRepo.GetQueryableAsync().Returns(new[] { cust }.AsQueryable());
+        var dnRepo = Substitute.For<IRepository<MyERP.Sales.Entities.DeliveryNote, Guid>>();
+        dnRepo.GetQueryableAsync().Returns(new[] { dn }.AsQueryable());
+        var siRepo = Substitute.For<IRepository<MyERP.Sales.Entities.SalesInvoice, Guid>>();
+        siRepo.GetQueryableAsync().Returns(new[] { si }.AsQueryable());
+        var soRepo = Substitute.For<IRepository<MyERP.Sales.Entities.SalesOrder, Guid>>();
+        soRepo.GetQueryableAsync().Returns(new[] { so }.AsQueryable());
+        var qtnRepo = Substitute.For<IRepository<MyERP.Sales.Entities.Quotation, Guid>>();
+        qtnRepo.GetQueryableAsync().Returns(Array.Empty<MyERP.Sales.Entities.Quotation>().AsQueryable());
+        var peRepo = Substitute.For<IRepository<PaymentEntry, Guid>>();
+        peRepo.GetQueryableAsync().Returns(Array.Empty<PaymentEntry>().AsQueryable());
+
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.Customer, Guid>>().Returns(custRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.DeliveryNote, Guid>>().Returns(dnRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.SalesInvoice, Guid>>().Returns(siRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.SalesOrder, Guid>>().Returns(soRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.Quotation, Guid>>().Returns(qtnRepo);
+        lazy.LazyGetRequiredService<IRepository<PaymentEntry, Guid>>().Returns(peRepo);
+
+        var service = new DocumentConnectionsAppService { LazyServiceProvider = lazy };
+
+        var custConn = await service.GetConnectionsAsync("Customer", cust.Id);
+        var dnItem = custConn.Groups.SelectMany(g => g.Items).Single(i => i.DocumentType == "DeliveryNote");
+        dnItem.Route.ShouldBe("/sales/delivery-notes");
+        dnItem.Documents.Single().Route.ShouldBe($"/sales/delivery-notes/{dn.Id}");
+
+        var lpConn = await service.GetConnectionsAsync("LoyaltyProgram", lpId);
+        var lpCust = lpConn.Groups.SelectMany(g => g.Items).Single(i => i.DocumentType == "Customer");
+        lpCust.Route.ShouldBe("/customers");
+        lpCust.Documents.Single().Route.ShouldBe($"/customers/{cust.Id}");
+    }
+
+    [Fact]
+    public async Task ProformaInvoiceAppService_CancelAsync_LogsDocumentActivity()
+    {
+        var companyId = Guid.NewGuid();
+        var pf = new MyERP.Sales.Entities.ProformaInvoice(
+            Guid.NewGuid(), companyId, Guid.NewGuid(), Guid.NewGuid(), DateTime.Today)
+        {
+            ProformaNumber = "PF-ACT-1",
+        };
+        pf.AddItem(Guid.NewGuid(), Guid.NewGuid(), "ITM-1", "Widget", 1m, 100m, "Nos");
+        pf.Submit();
+
+        var pfRepo = Substitute.For<IRepository<MyERP.Sales.Entities.ProformaInvoice, Guid>>();
+        pfRepo.GetAsync(pf.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(pf);
+        var actRepo = Substitute.For<IRepository<DocumentActivityLog, Guid>>();
+        var guidGen = Substitute.For<Volo.Abp.Guids.IGuidGenerator>();
+        guidGen.Create().Returns(_ => Guid.NewGuid());
+        var currentUser = Substitute.For<Volo.Abp.Users.ICurrentUser>();
+        var currentTenant = Substitute.For<Volo.Abp.MultiTenancy.ICurrentTenant>();
+
+        var lazy = Substitute.For<IAbpLazyServiceProvider>();
+        lazy.LazyGetService<IRepository<DocumentActivityLog, Guid>>().Returns(actRepo);
+        lazy.LazyGetRequiredService<Volo.Abp.Guids.IGuidGenerator>().Returns(guidGen);
+        lazy.LazyGetRequiredService<Volo.Abp.Users.ICurrentUser>().Returns(currentUser);
+        lazy.LazyGetRequiredService<Volo.Abp.MultiTenancy.ICurrentTenant>().Returns(currentTenant);
+
+        var svc = new MyERP.Sales.ProformaInvoiceAppService(
+            pfRepo,
+            Substitute.For<IRepository<MyERP.Sales.Entities.SalesOrder, Guid>>(),
+            Substitute.For<IRepository<MyERP.Sales.Entities.Customer, Guid>>(),
+            Substitute.For<MyERP.Core.DomainServices.IDocumentNumberGenerator>(),
+            Substitute.For<Volo.Abp.Settings.ISettingProvider>())
+        {
+            LazyServiceProvider = lazy,
+        };
+
+        await svc.CancelAsync(pf.Id);
+
+        pf.Status.ShouldBe(MyERP.Sales.ProformaInvoiceStatus.Cancelled);
+        await actRepo.Received(1).InsertAsync(
+            Arg.Is<DocumentActivityLog>(l => l.DocumentType == "ProformaInvoice" && l.ActivityType == "Cancelled"),
+            Arg.Any<bool>(), Arg.Any<CancellationToken>());
+    }
+
     private static CompanySettingsCache CreateCompanySettingsCache(IRepository<Company, Guid> companyRepo)
     {
         var cache = Substitute.For<IDistributedCache<CompanySettingsCacheItem>>();

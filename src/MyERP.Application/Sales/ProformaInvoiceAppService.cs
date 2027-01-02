@@ -256,6 +256,8 @@ public class ProformaInvoiceAppService : ApplicationService, IProformaInvoiceApp
         proforma.Submit();
 
         await _repository.InsertAsync(proforma);
+        await TryLogProformaActivityAsync(proforma, "Issued", "Draft", proforma.Status.ToString(),
+            $"Proforma Invoice '{proforma.ProformaNumber}' issued for Sales Order '{so.OrderNumber}'");
         return await MapToDtoAsync(proforma);
     }
 
@@ -263,8 +265,11 @@ public class ProformaInvoiceAppService : ApplicationService, IProformaInvoiceApp
     public async Task CancelAsync(Guid id)
     {
         var proforma = await _repository.GetAsync(id);
+        var previousStatus = proforma.Status.ToString();
         proforma.Cancel();
         await _repository.UpdateAsync(proforma);
+        await TryLogProformaActivityAsync(proforma, "Cancelled", previousStatus, proforma.Status.ToString(),
+            $"Proforma Invoice '{proforma.ProformaNumber}' cancelled");
     }
 
     [Authorize(MyERPPermissions.SalesInvoices.Default)]
@@ -328,6 +333,25 @@ public class ProformaInvoiceAppService : ApplicationService, IProformaInvoiceApp
 
         proforma.MarkEmailed(string.Join(",", recipients));
         await _repository.UpdateAsync(proforma);
+        await TryLogProformaActivityAsync(proforma, "Emailed", proforma.Status.ToString(), proforma.Status.ToString(),
+            $"Proforma Invoice '{proforma.ProformaNumber}' emailed to {recipientList}");
+    }
+
+    private async Task TryLogProformaActivityAsync(
+        ProformaInvoice proforma,
+        string action,
+        string fromStatus,
+        string toStatus,
+        string description)
+    {
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<DocumentActivityLog, Guid>>();
+        if (activityLogRepo == null) return;
+
+        await activityLogRepo.InsertAsync(new DocumentActivityLog(
+            GuidGenerator.Create(), "ProformaInvoice", proforma.Id,
+            action, proforma.CompanyId,
+            proforma.ProformaNumber, fromStatus, toStatus, CurrentUser.Id,
+            description, CurrentTenant.Id));
     }
 
     /// <summary>
