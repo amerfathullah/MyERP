@@ -13,11 +13,12 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 
 @Component({
   selector: 'app-lead-detail',
   standalone: true,
-  imports: [BreadcrumbComponent, ActivityLogComponent, CommonModule, RouterModule, FormsModule, PageModule, LocalizationPipe, StatusBadgeComponent],
+  imports: [BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent, CommonModule, RouterModule, FormsModule, PageModule, LocalizationPipe, StatusBadgeComponent],
   templateUrl: './lead-detail.component.html',
   changeDetection: ChangeDetectionStrategy.Eager,
   styleUrls: ['./lead-detail.component.scss'],

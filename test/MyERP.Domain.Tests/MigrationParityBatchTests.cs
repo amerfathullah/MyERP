@@ -1205,6 +1205,313 @@ public class MigrationParityBatchTests
             .Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("Purchase Receipt");
     }
 
+    [Fact]
+    public async Task PaymentOrderAppService_MakePaymentRecordsAndCancel_SettlesAndReversesPaymentRequestPleAndInvoice()
+    {
+        var companyId = Guid.NewGuid();
+        var supplierId = Guid.NewGuid();
+        var apAccountId = Guid.NewGuid();
+        var bankGlId = Guid.NewGuid();
+        var bankAcctId = Guid.NewGuid();
+        var postingDate = new DateTime(2026, 7, 10);
+
+        var supplier = new Supplier(supplierId, companyId, "PO Settle Vendor") { DefaultPayableAccountId = apAccountId };
+        var bankAccount = new BankAccount(bankAcctId, companyId, "Main Bank", bankGlId, "Maybank") { IsCompanyAccount = true };
+        var fy = new FiscalYear(Guid.NewGuid(), companyId, "FY2026", new DateTime(2026, 1, 1), new DateTime(2026, 12, 31));
+        var company = new Company(companyId, "PO Settle Co");
+
+        var pi = new PurchaseInvoice(Guid.NewGuid(), companyId, supplierId, "PI-PO-1", postingDate);
+        pi.AddItem(Guid.NewGuid(), "Materials", 1m, 400m, 0m);
+        pi.Submit();
+        pi.Post();
+
+        var pr = new PaymentRequest(Guid.NewGuid(), companyId, "PurchaseInvoice", pi.Id, supplierId, "Supplier", 400m);
+        pr.Submit();
+
+        var order = new PaymentOrder(Guid.NewGuid(), companyId, MyERP.Accounting.PaymentOrderType.PaymentRequest, postingDate, bankAcctId)
+        {
+            OrderNumber = "PMO-SETTLE-1",
+        };
+        order.AddReference("PaymentRequest", pr.Id, 400m, supplierId, "Bank Transfer", bankAcctId, "REF-1");
+        order.Submit();
+
+        var jes = new List<JournalEntry>();
+        var jeRepo = Substitute.For<IRepository<JournalEntry, Guid>>();
+        jeRepo.WithDetailsAsync(Arg.Any<Expression<Func<JournalEntry, object>>[]>()).Returns(_ => jes.AsQueryable());
+        jeRepo.GetQueryableAsync().Returns(_ => jes.AsQueryable());
+        jeRepo.InsertAsync(Arg.Any<JournalEntry>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(ci => { var j = ci.ArgAt<JournalEntry>(0); jes.Add(j); return Task.FromResult(j); });
+
+        var pleEntries = new List<PaymentLedgerEntry>();
+        var pleRepo = Substitute.For<IRepository<PaymentLedgerEntry, Guid>>();
+        pleRepo.GetQueryableAsync().Returns(_ => pleEntries.AsQueryable());
+        pleRepo.InsertAsync(Arg.Any<PaymentLedgerEntry>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(ci => { var p = ci.ArgAt<PaymentLedgerEntry>(0); pleEntries.Add(p); return Task.FromResult(p); });
+        pleRepo.GetListAsync(Arg.Any<Expression<Func<PaymentLedgerEntry, bool>>>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(ci => Task.FromResult(pleEntries.Where(ci.ArgAt<Expression<Func<PaymentLedgerEntry, bool>>>(0).Compile()).ToList()));
+
+        var apAccount = new Account(apAccountId, companyId, "2000", "Accounts Payable", MyERP.Accounting.AccountType.Liability)
+        {
+            AccountSubType = MyERP.Accounting.AccountSubType.AccountsPayable,
+        };
+        var accountRepo = Substitute.For<IRepository<Account, Guid>>();
+        accountRepo.GetQueryableAsync().Returns(new[] { apAccount }.AsQueryable());
+        var pleService = new PaymentLedgerService(pleRepo, accountRepo);
+
+        var orderRepo = Substitute.For<IRepository<PaymentOrder, Guid>>();
+        orderRepo.WithDetailsAsync().Returns(new[] { order }.AsQueryable());
+        var supplierRepo = Substitute.For<IRepository<Supplier, Guid>>();
+        supplierRepo.GetAsync(supplierId, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(supplier);
+        var bankRepo = Substitute.For<IRepository<BankAccount, Guid>>();
+        bankRepo.GetAsync(bankAcctId, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(bankAccount);
+        var fyRepo = Substitute.For<IRepository<FiscalYear, Guid>>();
+        fyRepo.GetQueryableAsync().Returns(new[] { fy }.AsQueryable());
+        var prRepo = Substitute.For<IRepository<PaymentRequest, Guid>>();
+        prRepo.FindAsync(pr.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(pr);
+        prRepo.GetQueryableAsync().Returns(new[] { pr }.AsQueryable());
+        var piRepo = Substitute.For<IRepository<PurchaseInvoice, Guid>>();
+        piRepo.FindAsync(pi.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(pi);
+        var companyRepo = Substitute.For<IRepository<Company, Guid>>();
+        companyRepo.FindAsync(companyId, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(company);
+        companyRepo.GetAsync(companyId, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(company);
+        var periodRepo = Substitute.For<IRepository<AccountingPeriod, Guid>>();
+        periodRepo.GetQueryableAsync().Returns(Array.Empty<AccountingPeriod>().AsQueryable());
+
+        var settingsCache = CreateCompanySettingsCache(companyRepo);
+        var orchestrator = new DocumentPostingOrchestrator(
+            null!, pleService, null!, null!, settingsCache, jeRepo, pleRepo,
+            periodRepo, fyRepo, companyRepo, null!, null!, null!);
+
+        var guidGen = Substitute.For<IGuidGenerator>();
+        guidGen.Create().Returns(_ => Guid.NewGuid());
+        var lazy = Substitute.For<IAbpLazyServiceProvider>();
+        lazy.LazyGetRequiredService<IGuidGenerator>().Returns(guidGen);
+        lazy.LazyGetService<IGuidGenerator>().Returns(guidGen);
+        lazy.LazyGetService<IGuidGenerator>(Arg.Any<IGuidGenerator>()).Returns(guidGen);
+        lazy.LazyGetService<IGuidGenerator>(Arg.Any<Func<IServiceProvider, object>>()).Returns(guidGen);
+        lazy.LazyGetService<PaymentLedgerService>().Returns(pleService);
+        lazy.LazyGetService<IRepository<PurchaseInvoice, Guid>>().Returns(piRepo);
+        lazy.LazyGetService<DocumentPostingOrchestrator>().Returns(orchestrator);
+
+        var service = new MyERP.Accounting.PaymentOrderAppService(
+            orderRepo, supplierRepo, bankRepo, fyRepo, jeRepo, prRepo,
+            Substitute.For<IRepository<PaymentEntry, Guid>>(),
+            Substitute.For<IDocumentNumberGenerator>())
+        { LazyServiceProvider = lazy };
+
+        var jeId = await service.MakePaymentRecordsAsync(order.Id, new MyERP.Accounting.MakePaymentRecordsDto { SupplierId = supplierId });
+
+        jeId.ShouldNotBe(Guid.Empty);
+        pr.Status.ShouldBe(PaymentRequestStatus.Paid);
+        pr.OutstandingAmount.ShouldBe(0m);
+        pi.AmountPaid.ShouldBe(400m);
+        pleEntries.Count.ShouldBe(1);
+        pleEntries[0].AgainstVoucherType.ShouldBe("PurchaseInvoice");
+        pleEntries[0].AgainstVoucherId.ShouldBe(pi.Id);
+        pleEntries[0].Amount.ShouldBe(-400m);
+
+        await service.CancelAsync(order.Id);
+
+        pr.Status.ShouldBe(PaymentRequestStatus.Initiated);
+        pr.OutstandingAmount.ShouldBe(400m);
+        pi.AmountPaid.ShouldBe(0m);
+        pleEntries.Sum(p => p.Amount).ShouldBe(0m);
+    }
+
+    [Fact]
+    public void ExpenseClaimManager_ValidateAdvancePayment_EnforcesStatusCompanyEmployeeAndCumulativeCap()
+    {
+        var companyId = Guid.NewGuid();
+        var employeeId = Guid.NewGuid();
+        var mgr = new MyERP.HumanResources.DomainServices.ExpenseClaimManager();
+
+        var claim = new ExpenseClaim(Guid.NewGuid(), companyId, employeeId, DateTime.Today)
+        {
+            AdvancePaymentEntryId = Guid.NewGuid(),
+            AdvanceAmount = 300m,
+        };
+        claim.AddExpense(DateTime.Today, "Hotel", 300m);
+        claim.Approve();
+        claim.Submit();
+
+        mgr.CanSettleAdvanceOnly(claim).ShouldBeTrue();
+
+        // Missing advance PE
+        Should.Throw<BusinessException>(() => mgr.ValidateAdvancePayment(claim, null))
+            .Code.ShouldBe(MyERPDomainErrorCodes.EntityNotFound);
+
+        // Cancelled advance PE
+        var cancelledPe = new PaymentEntry(claim.AdvancePaymentEntryId.Value, companyId, MyERP.Accounting.PaymentType.Pay, DateTime.Today, 500m, Guid.NewGuid(), Guid.NewGuid())
+        { PartyId = employeeId };
+        cancelledPe.Submit();
+        cancelledPe.Post();
+        cancelledPe.Cancel();
+        Should.Throw<BusinessException>(() => mgr.ValidateAdvancePayment(claim, cancelledPe))
+            .Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+
+        // Different company
+        var otherCompanyPe = new PaymentEntry(claim.AdvancePaymentEntryId.Value, Guid.NewGuid(), MyERP.Accounting.PaymentType.Pay, DateTime.Today, 500m, Guid.NewGuid(), Guid.NewGuid())
+        { PartyId = employeeId };
+        Should.Throw<BusinessException>(() => mgr.ValidateAdvancePayment(claim, otherCompanyPe))
+            .Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+
+        // Different employee
+        var otherEmpPe = new PaymentEntry(claim.AdvancePaymentEntryId.Value, companyId, MyERP.Accounting.PaymentType.Pay, DateTime.Today, 500m, Guid.NewGuid(), Guid.NewGuid())
+        { PartyId = Guid.NewGuid() };
+        Should.Throw<BusinessException>(() => mgr.ValidateAdvancePayment(claim, otherEmpPe))
+            .Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+
+        // Cumulative advance across claims exceeds advance PaidAmount (300 + 250 > 500)
+        var validPe = new PaymentEntry(claim.AdvancePaymentEntryId.Value, companyId, MyERP.Accounting.PaymentType.Pay, DateTime.Today, 500m, Guid.NewGuid(), Guid.NewGuid())
+        { PartyId = employeeId };
+        Should.Throw<BusinessException>(() => mgr.ValidateAdvancePayment(claim, validPe, alreadyClaimedAdvanceOnSamePe: 250m))
+            .Code.ShouldBe("MyERP:14005");
+
+        // Within cumulative cap (300 + 200 <= 500) passes
+        Should.NotThrow(() => mgr.ValidateAdvancePayment(claim, validPe, alreadyClaimedAdvanceOnSamePe: 200m));
+    }
+
+    [Fact]
+    public async Task ExchangeRateRevaluationManager_CancelAsync_BlocksFrozenAccountingPeriod()
+    {
+        var companyId = Guid.NewGuid();
+        var postingDate = new DateTime(2026, 2, 20);
+        var err = new ExchangeRateRevaluation(Guid.NewGuid(), companyId, postingDate, Guid.NewGuid());
+        err.AddEntry(Guid.NewGuid(), "USD", 100m, 440m, 4.5m);
+        err.Submit();
+
+        var company = new Company(companyId, "ERR Frozen Co")
+        {
+            AccountsFrozenTillDate = new DateTime(2026, 2, 28),
+        };
+        var companyRepo = Substitute.For<IRepository<Company, Guid>>();
+        companyRepo.FindAsync(companyId, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(company);
+        companyRepo.GetAsync(companyId, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(company);
+        var periodRepo = Substitute.For<IRepository<AccountingPeriod, Guid>>();
+        periodRepo.GetQueryableAsync().Returns(Array.Empty<AccountingPeriod>().AsQueryable());
+        var fy = new FiscalYear(Guid.NewGuid(), companyId, "FY2026", new DateTime(2026, 1, 1), new DateTime(2026, 12, 31));
+        var fyRepo = Substitute.For<IRepository<FiscalYear, Guid>>();
+        fyRepo.GetQueryableAsync().Returns(new[] { fy }.AsQueryable());
+
+        var settingsCache = CreateCompanySettingsCache(companyRepo);
+        var orchestrator = new DocumentPostingOrchestrator(
+            null!, null!, null!, null!, settingsCache, null!, null!,
+            periodRepo, fyRepo, companyRepo, null!, null!, null!);
+
+        var manager = new ExchangeRateRevaluationManager(
+            null!,
+            Substitute.For<IRepository<ExchangeRateRevaluation, Guid>>(),
+            Substitute.For<IRepository<JournalEntry, Guid>>(),
+            companyRepo,
+            fyRepo,
+            Substitute.For<IDocumentNumberGenerator>(),
+            orchestrator);
+
+        var ex = await Should.ThrowAsync<BusinessException>(() => manager.CancelAsync(err));
+        ex.Code.ShouldBe(MyERPDomainErrorCodes.AccountingPeriodClosed);
+    }
+
+    [Fact]
+    public async Task DocumentConnectionsAppService_ReturnsConnectionsForBatch4CoreDoctypes()
+    {
+        var companyId = Guid.NewGuid();
+        var lazy = Substitute.For<IAbpLazyServiceProvider>();
+
+        var customer = new MyERP.Sales.Entities.Customer(Guid.NewGuid(), companyId, "Batch4 Customer");
+        var emp = new Employee(Guid.NewGuid(), companyId, "EMP-400", "Farah");
+        var slip = new SalarySlip(Guid.NewGuid(), companyId, emp.Id, DateTime.Today.AddDays(-30), DateTime.Today, DateTime.Today);
+        var loan = new Loan(
+            Guid.NewGuid(), companyId, emp.Id, "LN-400",
+            default(MyERP.HumanResources.LoanType), default(MyERP.HumanResources.InterestCalculationMethod),
+            2000m, 5m, 12);
+        var leave = new LeaveApplication(Guid.NewGuid(), companyId, emp.Id, Guid.NewGuid(), DateTime.Today, DateTime.Today.AddDays(1), 2m);
+        var claim = new ExpenseClaim(Guid.NewGuid(), companyId, emp.Id, DateTime.Today);
+        var ts = new MyERP.Projects.Entities.Timesheet(Guid.NewGuid(), companyId, emp.Id, DateTime.Today, DateTime.Today);
+
+        var proj = new MyERP.Projects.Entities.Project(Guid.NewGuid(), companyId, "PRJ-400", "ERP Rollout") { CustomerId = customer.Id };
+        var so = new MyERP.Sales.Entities.SalesOrder(Guid.NewGuid(), companyId, customer.Id, "SO-400", DateTime.Today) { ProjectId = proj.Id };
+        var si = new MyERP.Sales.Entities.SalesInvoice(Guid.NewGuid(), companyId, customer.Id, "SI-400", DateTime.Today) { ProjectId = proj.Id };
+        var po = new PurchaseOrder(Guid.NewGuid(), companyId, Guid.NewGuid(), "PO-400", DateTime.Today) { ProjectId = proj.Id };
+        var se = new StockEntry(Guid.NewGuid(), companyId, StockEntryType.MaterialIssue, DateTime.Today) { EntryNumber = "SE-400", ProjectId = proj.Id };
+
+        var lead = new MyERP.CRM.Entities.Lead(Guid.NewGuid(), companyId, "LD-400", "Zul") { ConvertedCustomerId = customer.Id };
+        var opp = new MyERP.CRM.Entities.Opportunity(Guid.NewGuid(), companyId, "OPP-400", "Enterprise Deal") { LeadId = lead.Id, CustomerId = customer.Id };
+        var quote = new MyERP.Sales.Entities.Quotation(Guid.NewGuid(), companyId, customer.Id, "QT-400", DateTime.Today) { OpportunityId = opp.Id };
+
+        var sub = new MyERP.Sales.Entities.Subscription(Guid.NewGuid(), companyId, customer.Id, "Customer", DateTime.Today, "Monthly");
+        si.SubscriptionId = sub.Id;
+        var contract = new MyERP.CRM.Entities.Contract(Guid.NewGuid(), companyId, "CON-400", "Customer", customer.Id, DateTime.Today);
+
+        var slipRepo = Substitute.For<IRepository<SalarySlip, Guid>>();
+        slipRepo.GetQueryableAsync().Returns(new[] { slip }.AsQueryable());
+        var loanRepo = Substitute.For<IRepository<Loan, Guid>>();
+        loanRepo.GetQueryableAsync().Returns(new[] { loan }.AsQueryable());
+        var leaveRepo = Substitute.For<IRepository<LeaveApplication, Guid>>();
+        leaveRepo.GetQueryableAsync().Returns(new[] { leave }.AsQueryable());
+        var claimRepo = Substitute.For<IRepository<ExpenseClaim, Guid>>();
+        claimRepo.GetQueryableAsync().Returns(new[] { claim }.AsQueryable());
+        var tsRepo = Substitute.For<IRepository<MyERP.Projects.Entities.Timesheet, Guid>>();
+        tsRepo.GetQueryableAsync().Returns(new[] { ts }.AsQueryable());
+        var projRepo = Substitute.For<IRepository<MyERP.Projects.Entities.Project, Guid>>();
+        projRepo.FindAsync(proj.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(proj);
+        var custRepo = Substitute.For<IRepository<MyERP.Sales.Entities.Customer, Guid>>();
+        custRepo.FindAsync(customer.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(customer);
+        var soRepo = Substitute.For<IRepository<MyERP.Sales.Entities.SalesOrder, Guid>>();
+        soRepo.GetQueryableAsync().Returns(new[] { so }.AsQueryable());
+        var siRepo = Substitute.For<IRepository<MyERP.Sales.Entities.SalesInvoice, Guid>>();
+        siRepo.GetQueryableAsync().Returns(new[] { si }.AsQueryable());
+        var poRepo = Substitute.For<IRepository<PurchaseOrder, Guid>>();
+        poRepo.GetQueryableAsync().Returns(new[] { po }.AsQueryable());
+        var seRepo = Substitute.For<IRepository<StockEntry, Guid>>();
+        seRepo.GetQueryableAsync().Returns(new[] { se }.AsQueryable());
+        var leadRepo = Substitute.For<IRepository<MyERP.CRM.Entities.Lead, Guid>>();
+        leadRepo.FindAsync(lead.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(lead);
+        var oppRepo = Substitute.For<IRepository<MyERP.CRM.Entities.Opportunity, Guid>>();
+        oppRepo.FindAsync(opp.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(opp);
+        oppRepo.GetQueryableAsync().Returns(new[] { opp }.AsQueryable());
+        var qRepo = Substitute.For<IRepository<MyERP.Sales.Entities.Quotation, Guid>>();
+        qRepo.GetQueryableAsync().Returns(new[] { quote }.AsQueryable());
+        var subRepo = Substitute.For<IRepository<MyERP.Sales.Entities.Subscription, Guid>>();
+        subRepo.FindAsync(sub.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(sub);
+        var prRepo = Substitute.For<IRepository<PaymentRequest, Guid>>();
+        prRepo.GetQueryableAsync().Returns(Array.Empty<PaymentRequest>().AsQueryable());
+        var conRepo = Substitute.For<IRepository<MyERP.CRM.Entities.Contract, Guid>>();
+        conRepo.FindAsync(contract.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(contract);
+
+        lazy.LazyGetRequiredService<IRepository<SalarySlip, Guid>>().Returns(slipRepo);
+        lazy.LazyGetRequiredService<IRepository<Loan, Guid>>().Returns(loanRepo);
+        lazy.LazyGetRequiredService<IRepository<LeaveApplication, Guid>>().Returns(leaveRepo);
+        lazy.LazyGetRequiredService<IRepository<ExpenseClaim, Guid>>().Returns(claimRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Projects.Entities.Timesheet, Guid>>().Returns(tsRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Projects.Entities.Project, Guid>>().Returns(projRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.Customer, Guid>>().Returns(custRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.SalesOrder, Guid>>().Returns(soRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.SalesInvoice, Guid>>().Returns(siRepo);
+        lazy.LazyGetRequiredService<IRepository<PurchaseOrder, Guid>>().Returns(poRepo);
+        lazy.LazyGetRequiredService<IRepository<StockEntry, Guid>>().Returns(seRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.CRM.Entities.Lead, Guid>>().Returns(leadRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.CRM.Entities.Opportunity, Guid>>().Returns(oppRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.Quotation, Guid>>().Returns(qRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.Subscription, Guid>>().Returns(subRepo);
+        lazy.LazyGetRequiredService<IRepository<PaymentRequest, Guid>>().Returns(prRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.CRM.Entities.Contract, Guid>>().Returns(conRepo);
+
+        var service = new DocumentConnectionsAppService { LazyServiceProvider = lazy };
+
+        (await service.GetConnectionsAsync("Employee", emp.Id))
+            .Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("Salary Slip");
+        (await service.GetConnectionsAsync("Project", proj.Id))
+            .Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("Sales Order");
+        (await service.GetConnectionsAsync("Lead", lead.Id))
+            .Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("Opportunity");
+        (await service.GetConnectionsAsync("Opportunity", opp.Id))
+            .Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("Quotation");
+        (await service.GetConnectionsAsync("Subscription", sub.Id))
+            .Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("Sales Invoice");
+        (await service.GetConnectionsAsync("Contract", contract.Id))
+            .Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("Customer");
+    }
+
     private static CompanySettingsCache CreateCompanySettingsCache(IRepository<Company, Guid> companyRepo)
     {
         var cache = Substitute.For<IDistributedCache<CompanySettingsCacheItem>>();

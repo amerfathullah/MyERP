@@ -261,6 +261,15 @@ public class ProcessDeferredAccountingAppService : MyERPAppService, IProcessDefe
     public async Task<ProcessDeferredAccountingDto> CancelAsync(Guid id)
     {
         var entity = await _repository.GetAsync(id);
+        await ValidateFiscalYearRangeAsync(entity.CompanyId, entity.StartDate, entity.EndDate);
+        if (entity.EntriesProcessed > 0)
+        {
+            var orchestrator = LazyServiceProvider?.LazyGetService<DocumentPostingOrchestrator>();
+            if (orchestrator != null)
+            {
+                await orchestrator.ValidatePostingPeriodAsync(entity.CompanyId, entity.EndDate, "ProcessDeferredAccounting");
+            }
+        }
         entity.Cancel();
 
         // Per ERPNext ProcessDeferredAccounting.on_cancel: take back what this run booked.

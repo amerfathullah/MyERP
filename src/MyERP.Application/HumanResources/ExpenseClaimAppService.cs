@@ -188,6 +188,23 @@ public class ExpenseClaimAppService : ApplicationService, IExpenseClaimAppServic
                 .WithData("detail", $"Cannot cancel Expense Claim {ec.Id} with reimbursed amount {ec.TotalAmountReimbursed:F2}. Cancel linked reimbursement payment first.");
         }
 
+        // Reverse any advance-only settlement GL posted directly against this Expense Claim
+        var jeRepoForCancel = LazyServiceProvider?.LazyGetService<IRepository<MyERP.Accounting.Entities.JournalEntry, Guid>>();
+        var cancelOrchestrator = LazyServiceProvider?.LazyGetService<MyERP.Accounting.DomainServices.DocumentPostingOrchestrator>();
+        if (jeRepoForCancel != null && cancelOrchestrator != null)
+        {
+            var hasPostedClaimJe = (await jeRepoForCancel.GetQueryableAsync())
+                .Any(j => j.ReferenceType == "ExpenseClaim"
+                    && j.ReferenceId == ec.Id
+                    && j.Status == Core.DocumentStatus.Posted
+                    && j.VoucherType != MyERP.Accounting.JournalEntryVoucherType.Reversal);
+            if (hasPostedClaimJe)
+            {
+                await cancelOrchestrator.ValidatePostingPeriodAsync(ec.CompanyId, ec.PostingDate, "ExpenseClaim");
+                await cancelOrchestrator.ReverseGlForDocumentAsync("ExpenseClaim", ec.Id);
+            }
+        }
+
         ec.Cancel();
         await _repository.UpdateAsync(ec);
 
@@ -217,17 +234,31 @@ public class ExpenseClaimAppService : ApplicationService, IExpenseClaimAppServic
 
         // Delegate validation to domain service
         var claimManager = LazyServiceProvider.LazyGetRequiredService<ExpenseClaimManager>();
-        claimManager.ValidateForReimbursement(ec);
+        var isAdvanceOnly = claimManager.CanSettleAdvanceOnly(ec);
+        if (!isAdvanceOnly)
+        {
+            claimManager.ValidateForReimbursement(ec);
+        }
 
         // Per DO-NOT: "Allow expense claim GL posting without verifying advance linkage
-        // (double-payment risk)" — this method's own doc comment already claimed this check ran,
-        // but ValidateAdvanceLinkage had no caller anywhere until now.
+        // (double-payment risk)" — validate advance existence, status, company, employee, and cumulative cap.
         MyERP.Accounting.Entities.PaymentEntry? advancePe = null;
         if (ec.AdvancePaymentEntryId.HasValue)
         {
             var advancePeRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Accounting.Entities.PaymentEntry, Guid>>();
             advancePe = await advancePeRepo.FindAsync(ec.AdvancePaymentEntryId.Value);
-            claimManager.ValidateAdvanceLinkage(ec, advancePe?.PaidAmount);
+
+            var existingClaimsQuery = await _repository.GetQueryableAsync();
+            var alreadyClaimedAdvance = existingClaimsQuery
+                .Where(c => c.Id != ec.Id
+                    && c.AdvancePaymentEntryId == ec.AdvancePaymentEntryId
+                    && c.Status != DocumentStatus.Cancelled
+                    && c.Status != DocumentStatus.Rejected)
+                .Select(c => c.AdvanceAmount)
+                .ToList()
+                .Sum();
+
+            claimManager.ValidateAdvancePayment(ec, advancePe, alreadyClaimedAdvance);
         }
 
         // Calculate reimbursable via domain service (single source of truth)
@@ -235,6 +266,123 @@ public class ExpenseClaimAppService : ApplicationService, IExpenseClaimAppServic
 
         var companyRepo = LazyServiceProvider.LazyGetService<IRepository<MyERP.Core.Entities.Company, Guid>>();
         var company = companyRepo != null ? await companyRepo.FindAsync(ec.CompanyId) : null;
+
+        // Validate posting period is not frozen/closed before creating Payment Entry / GL
+        var postingOrchestrator = LazyServiceProvider.LazyGetService<MyERP.Accounting.DomainServices.DocumentPostingOrchestrator>();
+        if (postingOrchestrator != null)
+        {
+            await postingOrchestrator.ValidatePostingPeriodAsync(ec.CompanyId, MalaysiaTime.Today, "ExpenseClaim");
+        }
+
+        var numberGenerator = LazyServiceProvider.LazyGetRequiredService<IDocumentNumberGenerator>();
+
+        if (isAdvanceOnly)
+        {
+            if (advancePe == null || advancePe.PaidToAccountId == Guid.Empty)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", "Linked advance Payment Entry must specify an Employee Advance account before settling an advance-only Expense Claim.");
+            }
+
+            var advanceJeRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Accounting.Entities.JournalEntry, Guid>>();
+            var alreadySettled = (await advanceJeRepo.GetQueryableAsync())
+                .Any(j => j.ReferenceType == "ExpenseClaim"
+                    && j.ReferenceId == ec.Id
+                    && j.Status == DocumentStatus.Posted
+                    && j.VoucherType != MyERP.Accounting.JournalEntryVoucherType.Reversal);
+            if (alreadySettled)
+            {
+                throw new BusinessException("MyERP:14003")
+                    .WithData("claimId", ec.Id)
+                    .WithData("detail", "Advance-covered Expense Claim has already been settled.");
+            }
+
+            var settleDate = MalaysiaTime.Today;
+            var advFyRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Accounting.Entities.FiscalYear, Guid>>();
+            var advFy = (await advFyRepo.GetQueryableAsync())
+                .Where(f => f.CompanyId == ec.CompanyId)
+                .ToList()
+                .FirstOrDefault(f => f.StartDate.Date <= settleDate && f.EndDate.Date >= settleDate);
+            if (advFy == null || advFy.IsClosed)
+                throw new BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
+                    .WithData("postingDate", settleDate.ToString("yyyy-MM-dd"))
+                    .WithData("fiscalYear", advFy?.Name ?? "None");
+
+            string advJeNumber;
+            try
+            {
+                advJeNumber = await numberGenerator.GenerateAsync("JE", ec.CompanyId);
+            }
+            catch
+            {
+                advJeNumber = $"EC-ADV-{settleDate:yyyyMMdd}-{ec.Id.ToShortCode()}";
+            }
+
+            var advJe = new MyERP.Accounting.Entities.JournalEntry(
+                GuidGenerator.Create(), ec.CompanyId, advFy.Id, settleDate, ec.TenantId)
+            {
+                EntryNumber = advJeNumber,
+                ReferenceType = "ExpenseClaim",
+                ReferenceId = ec.Id,
+                Narration = $"Expense claim advance settlement for {ec.EmployeeName} ({advancePe.PaymentNumber ?? advancePe.Id.ToString()})",
+            };
+
+            var advClaimedTotal = ec.Expenses.Sum(e => e.Amount);
+            if (advClaimedTotal > 0)
+            {
+                var expenses = ec.Expenses.ToList();
+                decimal allocated = 0;
+                for (int i = 0; i < expenses.Count; i++)
+                {
+                    var expense = expenses[i];
+                    var share = i == expenses.Count - 1
+                        ? ec.AdvanceAmount - allocated
+                        : Math.Round(expense.Amount / advClaimedTotal * ec.AdvanceAmount, 2);
+                    allocated += share;
+                    if (share <= 0) continue;
+
+                    var lineDebitAccountId = expense.ExpenseAccountId ?? ec.PayableAccountId ?? company?.DefaultExpenseAccountId;
+                    if (!lineDebitAccountId.HasValue || lineDebitAccountId.Value == advancePe.PaidToAccountId)
+                    {
+                        throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                            .WithData("detail", "Configure an Expense Account on each expense line, a Payable Account on the claim, or a Default Expense Account on the Company before settling.");
+                    }
+
+                    advJe.AddLine(
+                        accountId: lineDebitAccountId.Value,
+                        amount: share,
+                        isDebit: true,
+                        description: expense.Description,
+                        costCenterId: company?.DefaultCostCenterId);
+                }
+            }
+            else
+            {
+                var fallbackDebitAccountId = ec.PayableAccountId ?? company?.DefaultExpenseAccountId;
+                if (!fallbackDebitAccountId.HasValue || fallbackDebitAccountId.Value == advancePe.PaidToAccountId)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                        .WithData("detail", "Configure a Payable Account on the claim or a Default Expense Account on the Company before settling.");
+                }
+
+                advJe.AddLine(
+                    accountId: fallbackDebitAccountId.Value,
+                    amount: ec.AdvanceAmount,
+                    isDebit: true,
+                    description: $"Expense claim advance settlement ({ec.ExpenseType})",
+                    costCenterId: company?.DefaultCostCenterId);
+            }
+
+            advJe.AddLine(
+                advancePe.PaidToAccountId,
+                ec.AdvanceAmount,
+                isDebit: false,
+                description: $"Employee advance offset ({advancePe.PaymentNumber ?? advancePe.Id.ToString()})");
+
+            advJe.Post();
+            await advanceJeRepo.InsertAsync(advJe, autoSave: true);
+            return advJe.Id;
+        }
 
         var effectivePaidFromAccountId = paidFromAccountId != Guid.Empty
             ? paidFromAccountId
@@ -245,15 +393,7 @@ public class ExpenseClaimAppService : ApplicationService, IExpenseClaimAppServic
                 .WithData("detail", "Please select a bank or cash account (or configure a Default Bank Account on the Company) to reimburse this expense claim.");
         }
 
-        // Validate posting period is not frozen/closed before creating Payment Entry / GL
-        var postingOrchestrator = LazyServiceProvider.LazyGetService<MyERP.Accounting.DomainServices.DocumentPostingOrchestrator>();
-        if (postingOrchestrator != null)
-        {
-            await postingOrchestrator.ValidatePostingPeriodAsync(ec.CompanyId, MalaysiaTime.Today, "ExpenseClaim");
-        }
-
         // Create Payment Entry (company pays employee)
-        var numberGenerator = LazyServiceProvider.LazyGetRequiredService<IDocumentNumberGenerator>();
         var peRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<MyERP.Accounting.Entities.PaymentEntry, Guid>>();
         var paymentNumber = await numberGenerator.GenerateAsync("PaymentEntry", ec.CompanyId);
 

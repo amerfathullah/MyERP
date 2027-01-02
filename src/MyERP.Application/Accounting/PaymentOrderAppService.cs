@@ -252,6 +252,8 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
             await orchestrator.ValidatePostingPeriodAsync(entity.CompanyId, entity.PostingDate, "PaymentOrder");
         }
 
+        await ReversePaymentOrderSettlementsAsync(entity, orchestrator);
+
         entity.Cancel();
 
         // Reverse any posted bank/cash Journal Entries created by MakePaymentRecordsAsync
@@ -603,6 +605,9 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
                 je.AddLineWithParty(supplier.DefaultPayableAccountId.Value, payableAmount, isDebit: true,
                     partyId: input.SupplierId, partyType: "Supplier", accountSubType: AccountSubType.AccountsPayable,
                     description: row.PaymentReference);
+                var addedLine = je.Lines[je.Lines.Count - 1];
+                addedLine.AgainstVoucherType = row.ReferenceType;
+                addedLine.AgainstVoucherId = row.ReferenceId;
             }
 
             je.AddLine(bankAccount.AccountId, totalAmount, isDebit: false, description: $"Payment Order {order.OrderNumber}");
@@ -611,7 +616,154 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
         je.Post();
         await _journalEntryRepository.InsertAsync(je);
 
+        await ApplyPaymentOrderSettlementsAsync(
+            order, je, input.SupplierId, supplier.DefaultPayableAccountId.Value, payableRows, fxContext);
+
         return je.Id;
+    }
+
+    private async Task ApplyPaymentOrderSettlementsAsync(
+        PaymentOrder order,
+        JournalEntry je,
+        Guid supplierId,
+        Guid payableAccountId,
+        List<(PaymentOrderReference Row, decimal PayableAmount)> payableRows,
+        PaymentOrderCurrencyContext? fxContext)
+    {
+        var pleService = LazyServiceProvider?.LazyGetService<PaymentLedgerService>();
+        var piRepo = LazyServiceProvider?.LazyGetService<IRepository<MyERP.Purchasing.Entities.PurchaseInvoice, Guid>>();
+        var accountCurrency = fxContext?.PartyCurrency ?? fxContext?.CompanyCurrency ?? "MYR";
+
+        foreach (var (row, payableAmount) in payableRows)
+        {
+            if (payableAmount <= 0m) continue;
+
+            var matchedLine = je.Lines.FirstOrDefault(l =>
+                l.IsDebit && l.AgainstVoucherId == row.ReferenceId);
+            var baseAmount = matchedLine?.Amount ?? payableAmount;
+
+            if (string.Equals(row.ReferenceType, "PaymentRequest", StringComparison.OrdinalIgnoreCase))
+            {
+                var pr = await _paymentRequestRepository.FindAsync(row.ReferenceId);
+                if (pr != null && pr.IsOpen)
+                {
+                    pr.ApplyPayment(payableAmount, je.Id);
+                    await _paymentRequestRepository.UpdateAsync(pr);
+                }
+
+                if (pr != null && string.Equals(pr.ReferenceDoctype, "PurchaseInvoice", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (pleService != null)
+                    {
+                        await pleService.CreateEntryAsync(
+                            order.CompanyId, order.PostingDate, payableAccountId,
+                            "Supplier", supplierId,
+                            "JournalEntry", je.Id,
+                            "PurchaseInvoice", pr.ReferenceId,
+                            -baseAmount, -payableAmount, accountCurrency,
+                            tenantId: order.TenantId);
+                    }
+
+                    if (piRepo != null)
+                    {
+                        var pi = await piRepo.FindAsync(pr.ReferenceId);
+                        if (pi != null)
+                        {
+                            pi.AmountPaid = Math.Max(0m, pi.AmountPaid + payableAmount);
+                            await piRepo.UpdateAsync(pi);
+                        }
+                    }
+                }
+            }
+            else if (string.Equals(row.ReferenceType, "PurchaseInvoice", StringComparison.OrdinalIgnoreCase))
+            {
+                if (pleService != null)
+                {
+                    await pleService.CreateEntryAsync(
+                        order.CompanyId, order.PostingDate, payableAccountId,
+                        "Supplier", supplierId,
+                        "JournalEntry", je.Id,
+                        "PurchaseInvoice", row.ReferenceId,
+                        -baseAmount, -payableAmount, accountCurrency,
+                        tenantId: order.TenantId);
+                }
+
+                if (piRepo != null)
+                {
+                    var pi = await piRepo.FindAsync(row.ReferenceId);
+                    if (pi != null)
+                    {
+                        pi.AmountPaid = Math.Max(0m, pi.AmountPaid + payableAmount);
+                        await piRepo.UpdateAsync(pi);
+                    }
+                }
+            }
+        }
+    }
+
+    private async Task ReversePaymentOrderSettlementsAsync(
+        PaymentOrder order,
+        DocumentPostingOrchestrator? orchestrator)
+    {
+        var jeQuery = await _journalEntryRepository.WithDetailsAsync(j => j.Lines);
+        if (jeQuery == null || !jeQuery.Any())
+        {
+            jeQuery = await _journalEntryRepository.GetQueryableAsync();
+        }
+        if (jeQuery == null) return;
+
+        var postedOrderJes = jeQuery
+            .Where(j => j.ReferenceType == "PaymentOrder"
+                && j.ReferenceId == order.Id
+                && j.Status == DocumentStatus.Posted
+                && j.VoucherType != JournalEntryVoucherType.Reversal)
+            .ToList();
+        if (postedOrderJes.Count == 0) return;
+
+        var piRepo = LazyServiceProvider?.LazyGetService<IRepository<MyERP.Purchasing.Entities.PurchaseInvoice, Guid>>();
+
+        foreach (var je in postedOrderJes)
+        {
+            if (orchestrator != null)
+            {
+                await orchestrator.ReversePleForDocumentAsync("JournalEntry", je.Id);
+            }
+
+            foreach (var line in je.Lines.Where(l => l.IsDebit && l.AgainstVoucherId.HasValue))
+            {
+                var amount = line.AmountInAccountCurrency > 0m ? line.AmountInAccountCurrency : line.Amount;
+                if (amount <= 0m) continue;
+
+                if (string.Equals(line.AgainstVoucherType, "PaymentRequest", StringComparison.OrdinalIgnoreCase))
+                {
+                    var pr = await _paymentRequestRepository.FindAsync(line.AgainstVoucherId!.Value);
+                    if (pr != null)
+                    {
+                        pr.ReversePayment(amount, remainingPaymentEntryId: null);
+                        await _paymentRequestRepository.UpdateAsync(pr);
+
+                        if (piRepo != null && string.Equals(pr.ReferenceDoctype, "PurchaseInvoice", StringComparison.OrdinalIgnoreCase))
+                        {
+                            var pi = await piRepo.FindAsync(pr.ReferenceId);
+                            if (pi != null)
+                            {
+                                pi.AmountPaid = Math.Max(0m, pi.AmountPaid - amount);
+                                await piRepo.UpdateAsync(pi);
+                            }
+                        }
+                    }
+                }
+                else if (piRepo != null && string.Equals(line.AgainstVoucherType, "PurchaseInvoice", StringComparison.OrdinalIgnoreCase))
+                {
+                    var pi = await piRepo.FindAsync(line.AgainstVoucherId!.Value);
+                    if (pi != null)
+                    {
+                        pi.AmountPaid = Math.Max(0m, pi.AmountPaid - amount);
+                        await piRepo.UpdateAsync(pi);
+                    }
+                }
+            }
+        }
     }
 
     private sealed record PaymentOrderCurrencyContext(

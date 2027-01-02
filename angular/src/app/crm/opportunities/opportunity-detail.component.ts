@@ -16,11 +16,12 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 
 @Component({
   selector: 'app-opportunity-detail',
   standalone: true,
-  imports: [BreadcrumbComponent, ActivityLogComponent, CommonModule, FormsModule, RouterModule, PageModule, LocalizationPipe, StatusBadgeComponent, LoadingOverlayComponent],
+  imports: [BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent, CommonModule, FormsModule, RouterModule, PageModule, LocalizationPipe, StatusBadgeComponent, LoadingOverlayComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <abp-page [title]="opp()?.title ?? ('::Opportunity' | abpLocalization)">
@@ -220,6 +221,7 @@ import { ActivityLogComponent } from '../../shared/components/activity-log/activ
           </div>
         </div>
 
+        <app-document-connections documentType="Opportunity" [documentId]="o.id!" />
         <app-activity-log documentType="Opportunity" [documentId]="o.id!" />
       }
     </abp-page>

@@ -10,10 +10,11 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 
 @Component({
   selector: 'app-subscription-detail', standalone: true,
-  imports: [BreadcrumbComponent, CommonModule, RouterModule, PageModule, LocalizationPipe, ActivityLogComponent],
+  imports: [BreadcrumbComponent, CommonModule, RouterModule, PageModule, LocalizationPipe, ActivityLogComponent, DocumentConnectionsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <abp-page [title]="'::Subscriptions' | abpLocalization">
@@ -189,6 +190,7 @@ import { ActivityLogComponent } from '../../shared/components/activity-log/activ
           }
         </div></div>
 
+        <app-document-connections documentType="Subscription" [documentId]="d.id!" />
         <app-activity-log documentType="Subscription" [documentId]="d.id!" />
       }
     </abp-page>

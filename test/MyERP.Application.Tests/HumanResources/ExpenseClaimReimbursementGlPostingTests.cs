@@ -143,4 +143,74 @@ public abstract class ExpenseClaimReimbursementGlPostingTests<TStartupModule> : 
             updatedClaim.TotalAmountReimbursed.ShouldBe(700m);
         });
     }
+
+    [Fact]
+    public async Task ReimburseAsync_FullyAdvanceCovered_PostsExpenseClearingAdvanceWithoutPaymentEntry_AndCancelReverses()
+    {
+        await WithUnitOfWorkAsync(async () =>
+        {
+            var companyRepository = GetRequiredService<IRepository<Company, Guid>>();
+            var claimRepository = GetRequiredService<IRepository<ExpenseClaim, Guid>>();
+            var accountRepository = GetRequiredService<IRepository<Account, Guid>>();
+            var peRepository = GetRequiredService<IRepository<PaymentEntry, Guid>>();
+            var journalEntryRepository = GetRequiredService<IRepository<JournalEntry, Guid>>();
+            var expenseClaimAppService = GetRequiredService<IExpenseClaimAppService>();
+
+            var company = await companyRepository.InsertAsync(new Company(Guid.NewGuid(), "Expense FullAdv Co"), autoSave: true);
+            var fyRepository = GetRequiredService<IRepository<FiscalYear, Guid>>();
+            await fyRepository.InsertAsync(new FiscalYear(
+                Guid.NewGuid(), company.Id, $"FY{DateTime.Today.Year}-FADV",
+                new DateTime(DateTime.Today.Year, 1, 1), new DateTime(DateTime.Today.Year, 12, 31)), autoSave: true);
+
+            var travelExpenseAccount = await accountRepository.InsertAsync(
+                new Account(Guid.NewGuid(), company.Id, "9FA01", "Travel Expense", AccountType.Expense), autoSave: true);
+            var advanceAccount = await accountRepository.InsertAsync(
+                new Account(Guid.NewGuid(), company.Id, "9FA02", "Employee Advances", AccountType.Asset), autoSave: true);
+            var bankAccount = await accountRepository.InsertAsync(
+                new Account(Guid.NewGuid(), company.Id, "9FA03", "Test Bank", AccountType.Asset), autoSave: true);
+
+            var employeeId = Guid.NewGuid();
+            var advancePe = new PaymentEntry(
+                Guid.NewGuid(), company.Id, PaymentType.Pay, DateTime.Today.AddDays(-2),
+                400m, bankAccount.Id, advanceAccount.Id)
+            {
+                PaymentNumber = "PE-FADV-001",
+                PartyType = "Employee",
+                PartyId = employeeId,
+            };
+            await peRepository.InsertAsync(advancePe, autoSave: true);
+
+            var claim = new ExpenseClaim(Guid.NewGuid(), company.Id, employeeId, DateTime.Today)
+            {
+                AdvancePaymentEntryId = advancePe.Id,
+                AdvanceAmount = 400m,
+            };
+            claim.AddExpense(DateTime.Today, "Hotel Stay", 400m, travelExpenseAccount.Id);
+            claim.Approve();
+            claim.Submit();
+            await claimRepository.InsertAsync(claim, autoSave: true);
+
+            var settledJeId = await expenseClaimAppService.ReimburseAsync(claim.Id, bankAccount.Id);
+            settledJeId.ShouldNotBe(Guid.Empty);
+
+            var jes = await journalEntryRepository.GetListAsync(j => j.ReferenceType == "ExpenseClaim" && j.ReferenceId == claim.Id);
+            jes.ShouldHaveSingleItem();
+            jes[0].TotalDebit.ShouldBe(400m);
+            jes[0].TotalCredit.ShouldBe(400m);
+            jes[0].Lines.ShouldContain(l => l.AccountId == travelExpenseAccount.Id && l.IsDebit && l.Amount == 400m);
+            jes[0].Lines.ShouldContain(l => l.AccountId == advanceAccount.Id && !l.IsDebit && l.Amount == 400m);
+
+            // Second settlement must fail
+            await Should.ThrowAsync<Volo.Abp.BusinessException>(() => expenseClaimAppService.ReimburseAsync(claim.Id, bankAccount.Id));
+
+            // Cancel reverses the advance settlement GL cleanly
+            await expenseClaimAppService.CancelAsync(claim.Id);
+            var jesAfterCancel = await journalEntryRepository.GetListAsync(j => j.ReferenceType == "ExpenseClaim" && j.ReferenceId == claim.Id);
+            jesAfterCancel.Count.ShouldBe(2);
+            jesAfterCancel.SelectMany(j => j.Lines)
+                .Where(l => l.AccountId == advanceAccount.Id)
+                .Sum(l => l.IsDebit ? l.Amount : -l.Amount)
+                .ShouldBe(0m);
+        });
+    }
 }

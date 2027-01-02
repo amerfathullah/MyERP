@@ -167,6 +167,9 @@ public class ExchangeRateRevaluationManager : DomainService
     /// <summary>A revaluation can only be cancelled once none of its journals is in the ledger.</summary>
     public async Task CancelAsync(ExchangeRateRevaluation revaluation)
     {
+        await _postingOrchestrator.ValidatePostingPeriodAsync(
+            revaluation.CompanyId, revaluation.PostingDate, "ExchangeRateRevaluation");
+
         var posted = (await GetJournalsAsync(revaluation.Id)).FirstOrDefault(j => j.Status == DocumentStatus.Posted);
         if (posted != null)
         {

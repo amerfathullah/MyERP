@@ -7,6 +7,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ProjectService } from '../../proxy/projects/project.service';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import type { ProjectDto, ProjectTaskDto, ProjectUserDto, UpdateProjectTaskDto } from '../../proxy/projects/models';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
@@ -15,7 +16,7 @@ import { Subscription } from 'rxjs';
 @Component({
   selector: 'app-project-detail',
   standalone: true,
-  imports: [CommonModule, FormsModule, PageModule, LocalizationPipe, RouterLink, BreadcrumbComponent, ActivityLogComponent],
+  imports: [CommonModule, FormsModule, PageModule, LocalizationPipe, RouterLink, BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent],
   template: `
     <app-breadcrumb />
     @if (loading()) {
@@ -496,6 +497,7 @@ import { Subscription } from 'rxjs';
         </div>
       </div>
 
+      <app-document-connections documentType="Project" [documentId]="project()!.id!" />
       <app-activity-log documentType="Project" [documentId]="project()!.id!" />
     }
   `,

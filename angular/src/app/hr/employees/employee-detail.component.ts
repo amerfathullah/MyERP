@@ -9,13 +9,14 @@ import { EmploymentStatus, employmentStatusOptions } from '../../proxy/human-res
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   standalone: true,
   selector: 'app-employee-detail',
-  imports: [CommonModule, FormsModule, LocalizationPipe, RouterLink, StatusBadgeComponent, BreadcrumbComponent, ActivityLogComponent],
+  imports: [CommonModule, FormsModule, LocalizationPipe, RouterLink, StatusBadgeComponent, BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-breadcrumb />
@@ -165,6 +166,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
       </div>
 
       <!-- Activity Log -->
+      <app-document-connections documentType="Employee" [documentId]="employee()!.id!" />
       <app-activity-log documentType="Employee" [documentId]="employee()!.id!" />
     }
   `,

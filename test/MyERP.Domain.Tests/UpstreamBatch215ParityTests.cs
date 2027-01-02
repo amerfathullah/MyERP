@@ -288,9 +288,11 @@ public class UpstreamBatch215ParityTests
         insertedJe.TotalCredit.ShouldBe(180m);
         insertedJe.Lines.Count.ShouldBe(2);
 
-        // When all remaining PRs are also Paid -> throws ValidationFailed instead of creating 0-amount JE
-        partialPr.OutstandingAmount = 0m;
-        partialPr.MarkPaid(Guid.NewGuid());
+        // MakePaymentRecordsAsync now settles partialPr automatically (Paid, OutstandingAmount = 0)
+        partialPr.Status.ShouldBe(PaymentRequestStatus.Paid);
+        partialPr.OutstandingAmount.ShouldBe(0m);
+
+        // When all remaining PRs are Paid -> throws ValidationFailed instead of creating 0-amount JE
         var ex = await Should.ThrowAsync<BusinessException>(() =>
             svc.MakePaymentRecordsAsync(order.Id, new MakePaymentRecordsDto { SupplierId = supplierId }));
         ex.Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);

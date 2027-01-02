@@ -50,6 +50,19 @@ public class ExpenseClaimManager : DomainService
     }
 
     /// <summary>
+    /// Returns true when the submitted Expense Claim is 100% covered by a linked Employee Advance
+    /// (zero cash reimbursement needed, only GL expense recognition clearing Employee Advance).
+    /// </summary>
+    public bool CanSettleAdvanceOnly(ExpenseClaim claim)
+    {
+        return claim.Status == DocumentStatus.Submitted
+            && CalculateReimbursableAmount(claim) == 0m
+            && claim.AdvanceAmount > 0m
+            && claim.AdvancePaymentEntryId.HasValue
+            && claim.TotalAmountReimbursed == 0m;
+    }
+
+    /// <summary>
     /// Validates advance payment linkage is consistent.
     /// If advance is linked, AdvanceAmount must not exceed the Payment Entry amount.
     /// Prevents double-payment when both advance and reimbursement are processed.
@@ -64,6 +77,52 @@ public class ExpenseClaimManager : DomainService
                     .WithData("advanceAmount", claim.AdvanceAmount)
                     .WithData("paymentAmount", advancePaymentAmount.Value);
             }
+        }
+    }
+
+    /// <summary>
+    /// Full advance linkage check per ERPNext expense_claim.py: verifies the referenced Payment Entry
+    /// exists, is not cancelled, matches the claim's Company and Employee (when set), and that
+    /// cumulative AdvanceAmount across active claims does not exceed the advance Payment Entry total.
+    /// </summary>
+    public void ValidateAdvancePayment(
+        ExpenseClaim claim,
+        PaymentEntry? advancePayment,
+        decimal alreadyClaimedAdvanceOnSamePe = 0m)
+    {
+        if (!claim.AdvancePaymentEntryId.HasValue)
+            return;
+
+        if (advancePayment == null)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.EntityNotFound)
+                .WithData("detail", $"Linked advance Payment Entry {claim.AdvancePaymentEntryId} was not found.");
+        }
+
+        if (advancePayment.Status == DocumentStatus.Cancelled)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Cannot link a cancelled advance Payment Entry to an Expense Claim.");
+        }
+
+        if (advancePayment.CompanyId != claim.CompanyId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Linked advance Payment Entry belongs to a different company.");
+        }
+
+        if (advancePayment.PartyId.HasValue && advancePayment.PartyId.Value != claim.EmployeeId)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("detail", "Linked advance Payment Entry belongs to a different employee.");
+        }
+
+        var cumulativeAdvance = claim.AdvanceAmount + Math.Max(0m, alreadyClaimedAdvanceOnSamePe);
+        if (cumulativeAdvance > advancePayment.PaidAmount)
+        {
+            throw new BusinessException("MyERP:14005")
+                .WithData("advanceAmount", cumulativeAdvance)
+                .WithData("paymentAmount", advancePayment.PaidAmount);
         }
     }
 }
