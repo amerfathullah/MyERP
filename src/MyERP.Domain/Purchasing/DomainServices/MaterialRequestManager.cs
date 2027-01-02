@@ -81,16 +81,22 @@ public class MaterialRequestManager : DomainService
                 var mrItem = mr.Items.FirstOrDefault(i => i.Id == line.MaterialRequestItemId);
                 if (mrItem == null) continue;
 
+                var oldPending = Math.Max(0m, mrItem.Quantity - mrItem.OrderedQuantity);
                 var delta = reverse ? -line.Quantity : line.Quantity;
                 mrItem.OrderedQuantity = Math.Max(0, mrItem.OrderedQuantity + delta);
+                var newPending = Math.Max(0m, mrItem.Quantity - mrItem.OrderedQuantity);
 
                 if (binService != null && mrItem.WarehouseId.HasValue)
                 {
-                    // Downstream fulfillment decrements pending inward indented qty towards 0 (or increments outward toward 0).
+                    // Downstream fulfillment decrements pending inward indented qty towards 0 (or increments outward toward 0) in stock UOM.
                     // Reversing fulfillment (cancel) restores pending indented qty.
-                    var indentedChange = (reverse ? 1 : -1) * typeSign * line.Quantity;
-                    await binService.UpdateIndentedQtyAsync(
-                        mrItem.ItemId, mrItem.WarehouseId.Value, indentedChange, mr.TenantId);
+                    var factor = mrItem.ConversionFactor > 0m ? mrItem.ConversionFactor : 1m;
+                    var pendingDeltaStockQty = (newPending - oldPending) * factor;
+                    if (pendingDeltaStockQty != 0m)
+                    {
+                        await binService.UpdateIndentedQtyAsync(
+                            mrItem.ItemId, mrItem.WarehouseId.Value, typeSign * pendingDeltaStockQty, mr.TenantId);
+                    }
                 }
             }
             mr.UpdateFulfillmentStatus();

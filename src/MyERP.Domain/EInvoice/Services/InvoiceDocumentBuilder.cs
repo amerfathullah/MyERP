@@ -791,12 +791,58 @@ public class InvoiceDocumentBuilder : ITransientDependency
         return elem;
     }
 
+    /// <summary>
+    /// Normalizes a line UOM string into a valid LHDN UN/ECE Recommendation 20 unit code.
+    /// Prevents emitting raw prose defaults like "Unit" (which LHDN MyInvois rejects).
+    /// </summary>
+    public static string NormalizeUnitCode(string? uom)
+    {
+        if (string.IsNullOrWhiteSpace(uom))
+            return "C62";
+
+        var trimmed = uom.Trim();
+        var mapped = trimmed.ToLowerInvariant() switch
+        {
+            "unit" or "units" or "one" => "C62",
+            "piece" or "pieces" or "pc" or "pcs" or "nos" or "no" or "number" or "each" => "H87",
+            "kg" or "kgs" or "kilogram" or "kilograms" => "KGM",
+            "g" or "gram" or "grams" => "GRM",
+            "l" or "litre" or "liter" or "litres" or "liters" => "LTR",
+            "ml" or "millilitre" or "milliliter" or "millilitres" or "milliliters" => "MLT",
+            "m" or "meter" or "metre" or "meters" or "metres" => "MTR",
+            "cm" or "centimeter" or "centimetre" or "centimeters" or "centimetres" => "CMT",
+            "mm" or "millimeter" or "millimetre" => "MMT",
+            "box" or "boxes" => "XBX",
+            "pack" or "packs" or "packet" or "packets" => "XPK",
+            "carton" or "cartons" or "ctn" => "XCT",
+            "set" or "sets" => "SET",
+            "pair" or "pairs" => "PR",
+            "dozen" or "doz" or "dzn" => "DZN",
+            "hour" or "hours" or "hr" or "hrs" => "HUR",
+            "day" or "days" => "DAY",
+            "month" or "months" or "mon" => "MON",
+            "year" or "years" or "yr" or "yrs" => "ANN",
+            "tonne" or "tonnes" or "ton" or "tons" or "mt" => "TNE",
+            "sqm" or "sq.m" or "m2" => "MTK",
+            "cbm" or "m3" => "MTQ",
+            _ => null,
+        };
+        if (mapped != null)
+            return mapped;
+
+        // Pass through standard 2-3 character alphanumeric UN/ECE codes (e.g. C62, H87, KGM, EA, LS, KWH)
+        if (trimmed.Length is >= 2 and <= 3 && trimmed.All(char.IsLetterOrDigit))
+            return trimmed.ToUpperInvariant();
+
+        return "C62";
+    }
+
     private XElement BuildInvoiceLine(int lineNumber, EInvoiceLineData line, string currency, bool isConsolidated = false)
     {
         var lineElem = new XElement(Cac + "InvoiceLine",
             new XElement(Cbc + "ID", lineNumber.ToString()),
             new XElement(Cbc + "InvoicedQuantity",
-                new XAttribute("unitCode", line.Uom),
+                new XAttribute("unitCode", NormalizeUnitCode(line.Uom)),
                 Math.Abs(line.Quantity).ToString("F4", CultureInfo.InvariantCulture)),
             new XElement(Cbc + "LineExtensionAmount",
                 new XAttribute("currencyID", currency),

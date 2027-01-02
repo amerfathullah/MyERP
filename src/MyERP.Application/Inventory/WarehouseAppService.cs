@@ -46,6 +46,7 @@ public class WarehouseAppService :
 
         queryable = queryable.Where(w =>
             w.IsActive
+            && (!input.CompanyId.HasValue || w.CompanyId == input.CompanyId.Value)
             && (w.Name.Contains(filter)
                 || (w.WarehouseCode != null && w.WarehouseCode.Contains(filter))));
 
@@ -192,7 +193,12 @@ public class WarehouseAppService :
         // views need them); callers that need leaf-only warehouses (e.g. stock transfer dropdowns)
         // filter IsGroup out client-side. Group warehouses are still blocked from receiving stock at
         // posting time (StockPostingService/StockEntryManager), so this list including them is safe.
-        return query.Where(w => w.IsActive);
+        query = query.Where(w => w.IsActive);
+        if (input.CompanyId.HasValue)
+        {
+            query = query.Where(w => w.CompanyId == input.CompanyId.Value);
+        }
+        return query;
     }
 
     private async Task ValidateParentWarehouseAsync(Guid companyId, Guid? currentId, Guid? parentWarehouseId)

@@ -10,11 +10,13 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
+import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 
 @Component({
   selector: 'app-salary-slip-detail',
   standalone: true,
-  imports: [BreadcrumbComponent, StatusBadgeComponent, CommonModule, RouterModule, PageModule, LocalizationPipe],
+  imports: [BreadcrumbComponent, StatusBadgeComponent, ActivityLogComponent, DocumentConnectionsComponent, CommonModule, RouterModule, PageModule, LocalizationPipe],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-breadcrumb />
@@ -48,7 +50,11 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge/statu
             <div class="row">
               <div class="col-md-3 mb-2">
                 <small class="text-muted d-block">{{ '::Employee' | abpLocalization }}</small>
-                <span class="fw-bold">{{ s.employeeName ?? '—' }}</span>
+                @if (s.employeeId) {
+                  <a class="fw-bold" [routerLink]="['/hr/employees', s.employeeId]">{{ s.employeeName ?? s.employeeId }}</a>
+                } @else {
+                  <span class="fw-bold">{{ s.employeeName ?? '—' }}</span>
+                }
               </div>
               <div class="col-md-3 mb-2">
                 <small class="text-muted d-block">{{ '::Period' | abpLocalization }}</small>
@@ -112,12 +118,15 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge/statu
             </div>
           </div>
 
-          <div class="card mt-3" style="max-width: 300px; margin-left: auto;">
+          <div class="card mt-3 mb-3" style="max-width: 300px; margin-left: auto;">
             <div class="card-body text-end">
               <span class="fs-4 fw-bold text-primary">{{ '::NetPay' | abpLocalization }}: {{ s.netAmount | number:'1.2-2' }}</span>
             </div>
           </div>
         }
+
+        <app-document-connections documentType="SalarySlip" [documentId]="s.id!" />
+        <app-activity-log documentType="SalarySlip" [documentId]="s.id!" />
       } @else if (loadFailed()) {
         <div class="alert alert-danger">{{ '::FailedToLoad' | abpLocalization }}</div>
       } @else {

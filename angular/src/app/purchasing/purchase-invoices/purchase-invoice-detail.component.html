@@ -485,6 +485,12 @@
                   <span>{{ $any(invoice).lhdnSubmittedAt | date:'dd MMM yyyy, HH:mm' }}</span>
                 </div>
               }
+              @if (invoice.lhdnErrorReason) {
+                <div class="alert alert-danger py-2 px-3 small mb-2">
+                  <i class="fa fa-circle-exclamation me-1"></i>
+                  <strong>{{ '::Reason' | abpLocalization }}:</strong> {{ invoice.lhdnErrorReason }}
+                </div>
+              }
               @if (isWithin72HourWindow()) {
                 <div class="mt-1">
                   <span class="badge bg-success-subtle text-success"><i class="fa fa-clock me-1"></i>{{ '::LhdnCancelWindowActive' | abpLocalization }}</span>
@@ -634,6 +640,50 @@
               <button type="button" class="btn btn-sm btn-danger" (click)="confirmCancelLhdn()" [disabled]="!cancelLhdnReason().trim() || isCancellingLhdn()">
                 @if (isCancellingLhdn()) { <span class="spinner-border spinner-border-sm me-1"></span> }
                 {{ '::ConfirmCancel' | abpLocalization }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    }
+
+    <!-- Reject LHDN e-Invoice Dialog (Buyer Rejection) -->
+    @if (showRejectLhdnDialog()) {
+      <div class="modal show d-block" tabindex="-1" style="background: rgba(0,0,0,0.45);">
+        <div class="modal-dialog modal-dialog-centered">
+          <div class="modal-content">
+            <div class="modal-header py-2">
+              <h6 class="modal-title text-warning">
+                <i class="fa fa-ban me-1"></i>{{ '::RejectEInvoice' | abpLocalization }}
+              </h6>
+              <button type="button" class="btn-close" (click)="closeRejectLhdnDialog()" [disabled]="isRejectingLhdn()"></button>
+            </div>
+            <div class="modal-body">
+              <div class="alert alert-warning small py-2 mb-3">
+                {{ '::RejectEInvoiceWarning' | abpLocalization }}
+              </div>
+              <label class="form-label small fw-semibold">{{ '::RejectReason' | abpLocalization }} *</label>
+              <div class="d-flex flex-wrap gap-1 mb-2">
+                @for (preset of lhdnCancelPresets; track preset) {
+                  <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" (click)="rejectLhdnReason.set(preset)">
+                    {{ preset }}
+                  </button>
+                }
+              </div>
+              <textarea
+                class="form-control form-control-sm"
+                rows="3"
+                [ngModel]="rejectLhdnReason()"
+                (ngModelChange)="rejectLhdnReason.set($event)"
+                [placeholder]="'::LhdnCancelReasonPlaceholder' | abpLocalization"></textarea>
+            </div>
+            <div class="modal-footer py-2">
+              <button type="button" class="btn btn-sm btn-secondary" (click)="closeRejectLhdnDialog()" [disabled]="isRejectingLhdn()">
+                {{ '::Close' | abpLocalization }}
+              </button>
+              <button type="button" class="btn btn-sm btn-warning" (click)="confirmRejectLhdn()" [disabled]="!rejectLhdnReason().trim() || isRejectingLhdn()">
+                @if (isRejectingLhdn()) { <span class="spinner-border spinner-border-sm me-1"></span> }
+                {{ '::ConfirmReject' | abpLocalization }}
               </button>
             </div>
           </div>

@@ -5,6 +5,8 @@ import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
+import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { getDocumentStatusLabel, StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { RequestForQuotationService } from '../../proxy/purchasing/request-for-quotation.service';
 import { PurchaseConversionService } from '../../proxy/purchasing/purchase-conversion.service';
@@ -13,7 +15,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 @Component({
   selector: 'app-rfq-detail',
   standalone: true,
-  imports: [CommonModule, RouterModule, PageModule, LocalizationPipe, BreadcrumbComponent, StatusBadgeComponent],
+  imports: [CommonModule, RouterModule, PageModule, LocalizationPipe, BreadcrumbComponent, StatusBadgeComponent, ActivityLogComponent, DocumentConnectionsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-breadcrumb />
@@ -78,14 +80,18 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
           </div>
         </div>
 
-        <div class="card"><div class="card-header"><h6 class="mb-0">{{ '::Suppliers' | abpLocalization }}</h6></div>
+        <div class="card mb-4"><div class="card-header"><h6 class="mb-0">{{ '::Suppliers' | abpLocalization }}</h6></div>
           <div class="card-body p-0">
             <table class="table table-hover mb-0">
               <thead><tr><th>{{ '::Supplier' | abpLocalization }}</th><th>{{ '::QuoteStatus' | abpLocalization }}</th><th>{{ '::EmailSent' | abpLocalization }}</th></tr></thead>
               <tbody>
                 @for (s of rfq.suppliers; track $index) {
                   <tr>
-                    <td>{{ s.supplierName ?? s.supplierId }}</td>
+                    <td>
+                      @if (s.supplierId) {
+                        <a [routerLink]="['/suppliers', s.supplierId]">{{ s.supplierName ?? s.supplierId }}</a>
+                      } @else { {{ s.supplierName ?? '—' }} }
+                    </td>
                     <td>
                       <span class="badge" [class]="s.quoteStatus === 'Received' ? 'bg-success' : 'bg-warning'">
                         {{ s.quoteStatus ?? ('::Pending' | abpLocalization) }}
@@ -98,6 +104,9 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
             </table>
           </div>
         </div>
+
+        <app-document-connections documentType="RequestForQuotation" [documentId]="rfq.id" />
+        <app-activity-log documentType="RequestForQuotation" [documentId]="rfq.id" />
       }
     </abp-page>
   `

@@ -47,7 +47,7 @@ export class WarehouseService {
       method: 'GET',
       headers: { Accept: 'application/json' },
       url: '/api/app/warehouse',
-      params: { filter: input.filter, sorting: input.sorting, skipCount: input.skipCount, maxResultCount: input.maxResultCount },
+      params: { filter: input.filter, companyId: input.companyId, sorting: input.sorting, skipCount: input.skipCount, maxResultCount: input.maxResultCount },
     },
       { apiName: this.apiName,...config });
   

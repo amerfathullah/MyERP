@@ -2758,6 +2758,24 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
                 .WithData("dependent", "StockEntry");
         }
 
+        // Per ERPNext work_order.py: only Draft (Open) Job Cards are discarded on cancel; active/completed Job Cards block WO cancellation
+        var jcRepo = LazyServiceProvider.LazyGetService<IRepository<JobCard, Guid>>();
+        if (jcRepo != null)
+        {
+            var jcQueryable = await jcRepo.GetQueryableAsync();
+            var hasActiveOrCompletedJc = jcQueryable.Any(jc =>
+                jc.WorkOrderId == wo.Id &&
+                (jc.Status == JobCardStatus.WorkInProgress
+                 || jc.Status == JobCardStatus.OnHold
+                 || jc.Status == JobCardStatus.Completed));
+            if (hasActiveOrCompletedJc)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.CannotCancelWithSubmittedDependents)
+                    .WithData("documentType", "WorkOrder")
+                    .WithData("dependent", "JobCard");
+            }
+        }
+
         // Reverse stock entries: return consumed RM and remove produced FG
         if (wo.ProducedQuantity > 0)
         {

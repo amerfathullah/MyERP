@@ -896,6 +896,11 @@ public abstract class MigrationWorkflowParityTests<TStartupModule> : MyERPApplic
                 ShortName = "B4C",
                 CurrencyCode = "SGD",
             }, autoSave: true);
+            await GetRequiredService<IRepository<MyERP.Accounting.Entities.FiscalYear, Guid>>().InsertAsync(
+                new MyERP.Accounting.Entities.FiscalYear(
+                    Guid.NewGuid(), company.Id, $"FY{MalaysiaTime.Today.Year}",
+                    new DateTime(MalaysiaTime.Today.Year, 1, 1), new DateTime(MalaysiaTime.Today.Year, 12, 31)),
+                autoSave: true);
             await seriesRepo.InsertAsync(new DocumentSeries(Guid.NewGuid(), company.Id, "SI Series", "SalesInvoice", "SINV-"), autoSave: true);
             var customer = await customerRepo.InsertAsync(new Customer(Guid.NewGuid(), company.Id, "B4 Customer")
             {

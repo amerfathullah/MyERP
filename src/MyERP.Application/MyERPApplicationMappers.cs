@@ -612,8 +612,13 @@ public partial class LandedCostVoucherMapper : MapperBase<Inventory.Entities.Lan
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public partial class PickListMapper : MapperBase<Inventory.Entities.PickList, Inventory.PickListDto>
 {
+    [MapperIgnoreTarget(nameof(Inventory.PickListDto.SalesOrderNumber))]
+    [MapperIgnoreTarget(nameof(Inventory.PickListDto.CustomerName))]
     public override partial Inventory.PickListDto Map(Inventory.Entities.PickList source);
+    [MapperIgnoreTarget(nameof(Inventory.PickListDto.SalesOrderNumber))]
+    [MapperIgnoreTarget(nameof(Inventory.PickListDto.CustomerName))]
     public override partial void Map(Inventory.Entities.PickList source, Inventory.PickListDto destination);
+    [MapperIgnoreTarget(nameof(Inventory.PickListItemDto.WarehouseName))]
     private partial Inventory.PickListItemDto MapChild(Inventory.Entities.PickListItem source);
 }
 
@@ -717,6 +722,7 @@ public partial class PurchaseInvoiceMapper : MapperBase<Purchasing.Entities.Purc
     [MapperIgnoreTarget(nameof(Purchasing.PurchaseInvoiceDto.InterCompanyCompanyName))]
     [MapperIgnoreTarget(nameof(Purchasing.PurchaseInvoiceDto.IsInternalSupplier))]
     [MapperIgnoreTarget(nameof(Purchasing.PurchaseInvoiceDto.CanCreateInterCompanySalesInvoice))]
+    [MapperIgnoreTarget(nameof(Purchasing.PurchaseInvoiceDto.LhdnErrorReason))]
     public override partial Purchasing.PurchaseInvoiceDto Map(Purchasing.Entities.PurchaseInvoice source);
     [MapperIgnoreTarget(nameof(Purchasing.PurchaseInvoiceDto.SupplierName))]
     [MapperIgnoreTarget(nameof(Purchasing.PurchaseInvoiceDto.DaysOverdue))]
@@ -727,6 +733,7 @@ public partial class PurchaseInvoiceMapper : MapperBase<Purchasing.Entities.Purc
     [MapperIgnoreTarget(nameof(Purchasing.PurchaseInvoiceDto.InterCompanyCompanyName))]
     [MapperIgnoreTarget(nameof(Purchasing.PurchaseInvoiceDto.IsInternalSupplier))]
     [MapperIgnoreTarget(nameof(Purchasing.PurchaseInvoiceDto.CanCreateInterCompanySalesInvoice))]
+    [MapperIgnoreTarget(nameof(Purchasing.PurchaseInvoiceDto.LhdnErrorReason))]
     public override partial void Map(Purchasing.Entities.PurchaseInvoice source, Purchasing.PurchaseInvoiceDto destination);
     private partial Purchasing.PurchaseInvoiceItemDto MapChild(Purchasing.Entities.PurchaseInvoiceItem source);
 }
@@ -1343,6 +1350,7 @@ public partial class SalesInvoiceMapper : MapperBase<Sales.Entities.SalesInvoice
     [MapperIgnoreTarget(nameof(Sales.SalesInvoiceDto.ConsolidatedSalesInvoiceNumber))]
     [MapperIgnoreTarget(nameof(Sales.SalesInvoiceDto.IsInternalCustomer))]
     [MapperIgnoreTarget(nameof(Sales.SalesInvoiceDto.CanCreateInterCompanyPurchaseInvoice))]
+    [MapperIgnoreTarget(nameof(Sales.SalesInvoiceDto.LhdnErrorReason))]
     public override partial Sales.SalesInvoiceDto Map(Sales.Entities.SalesInvoice source);
     [MapperIgnoreTarget(nameof(Sales.SalesInvoiceDto.CustomerName))]
     [MapperIgnoreTarget(nameof(Sales.SalesInvoiceDto.DaysOverdue))]
@@ -1354,6 +1362,7 @@ public partial class SalesInvoiceMapper : MapperBase<Sales.Entities.SalesInvoice
     [MapperIgnoreTarget(nameof(Sales.SalesInvoiceDto.ConsolidatedSalesInvoiceNumber))]
     [MapperIgnoreTarget(nameof(Sales.SalesInvoiceDto.IsInternalCustomer))]
     [MapperIgnoreTarget(nameof(Sales.SalesInvoiceDto.CanCreateInterCompanyPurchaseInvoice))]
+    [MapperIgnoreTarget(nameof(Sales.SalesInvoiceDto.LhdnErrorReason))]
     public override partial void Map(Sales.Entities.SalesInvoice source, Sales.SalesInvoiceDto destination);
     [MapperIgnoreTarget(nameof(Sales.SalesInvoiceItemDto.AssetDisplayName))]
     private partial Sales.SalesInvoiceItemDto MapChild(Sales.Entities.SalesInvoiceItem source);
@@ -2091,14 +2100,22 @@ public partial class PartyTypeMapper : MapperBase<Core.Entities.PartyType, Core.
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public partial class PickListToPickListDtoMapper : MapperBase<Inventory.Entities.PickList, Inventory.PickListDto>
 {
+    [MapperIgnoreTarget(nameof(Inventory.PickListDto.SalesOrderNumber))]
+    [MapperIgnoreTarget(nameof(Inventory.PickListDto.CustomerName))]
     public override partial Inventory.PickListDto Map(Inventory.Entities.PickList source);
+    [MapperIgnoreTarget(nameof(Inventory.PickListDto.SalesOrderNumber))]
+    [MapperIgnoreTarget(nameof(Inventory.PickListDto.CustomerName))]
     public override partial void Map(Inventory.Entities.PickList source, Inventory.PickListDto destination);
+    [MapperIgnoreTarget(nameof(Inventory.PickListItemDto.WarehouseName))]
+    private partial Inventory.PickListItemDto MapChild(Inventory.Entities.PickListItem source);
 }
 
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public partial class PickListItemToPickListItemDtoMapper : MapperBase<Inventory.Entities.PickListItem, Inventory.PickListItemDto>
 {
+    [MapperIgnoreTarget(nameof(Inventory.PickListItemDto.WarehouseName))]
     public override partial Inventory.PickListItemDto Map(Inventory.Entities.PickListItem source);
+    [MapperIgnoreTarget(nameof(Inventory.PickListItemDto.WarehouseName))]
     public override partial void Map(Inventory.Entities.PickListItem source, Inventory.PickListItemDto destination);
 }
 

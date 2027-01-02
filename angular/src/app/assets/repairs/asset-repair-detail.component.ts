@@ -7,6 +7,7 @@ import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme
 import { DocumentWorkflowComponent, WorkflowAction } from '../../shared/components/document-workflow/document-workflow.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { AssetRepairService } from '../../proxy/assets/asset-repair.service';
 import type { AssetRepairDto } from '../../proxy/assets/models';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
@@ -15,7 +16,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 @Component({
   selector: 'app-asset-repair-detail',
   standalone: true,
-  imports: [CommonModule, RouterLink, PageModule, LocalizationPipe, DocumentWorkflowComponent, BreadcrumbComponent, ActivityLogComponent, StatusBadgeComponent],
+  imports: [CommonModule, RouterLink, PageModule, LocalizationPipe, DocumentWorkflowComponent, BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent, StatusBadgeComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-breadcrumb />
@@ -38,6 +39,14 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
               </div>
               <div class="card-body">
                 <div class="row g-3">
+                  @if (repair()!.assetId) {
+                    <div class="col-md-12">
+                      <small class="text-muted d-block">{{ '::Asset' | abpLocalization }}</small>
+                      <a class="fw-bold" [routerLink]="['/assets', repair()!.assetId]">
+                        {{ repair()!.assetName || repair()!.assetId }}
+                      </a>
+                    </div>
+                  }
                   <div class="col-md-6"><small class="text-muted d-block">{{ '::FailureDate' | abpLocalization }}</small><strong>{{ repair()!.failureDate | date:'dd/MM/yyyy' }}</strong></div>
                   <div class="col-md-6"><small class="text-muted d-block">{{ '::CompletionDate' | abpLocalization }}</small><strong>{{ repair()!.completionDate ? (repair()!.completionDate | date:'dd/MM/yyyy') : '—' }}</strong></div>
                   <div class="col-md-4"><small class="text-muted d-block">{{ '::RepairCost' | abpLocalization }}</small><strong class="fs-5">{{ repair()!.repairCost | number:'1.2-2' }}</strong></div>
@@ -92,7 +101,11 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                     <tbody>
                       @for (inv of repair()!.invoices; track inv.id) {
                         <tr>
-                          <td>{{ inv.purchaseInvoiceNumber || inv.purchaseInvoiceId }}</td>
+                          <td>
+                            @if (inv.purchaseInvoiceId) {
+                              <a [routerLink]="['/purchasing/invoices', inv.purchaseInvoiceId]">{{ inv.purchaseInvoiceNumber || inv.purchaseInvoiceId }}</a>
+                            } @else { {{ inv.purchaseInvoiceNumber || '—' }} }
+                          </td>
                           <td class="text-end">{{ inv.repairCost | number:'1.2-2' }}</td>
                         </tr>
                       }
@@ -106,6 +119,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
             <app-document-workflow [actions]="getActions()" (actionClicked)="onAction($event)" />
           </div>
         </div>
+        <app-document-connections documentType="AssetRepair" [documentId]="repair()!.id!" />
         <app-activity-log documentType="AssetRepair" [documentId]="repair()!.id!" />
       }
     </abp-page>

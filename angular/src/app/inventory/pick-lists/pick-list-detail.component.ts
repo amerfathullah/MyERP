@@ -10,12 +10,13 @@ import type { PendingTransferDto, PickAllocationResultDto, PickListDto, StockAva
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { extractAbpErrorMessage, extractAbpErrorOrNull } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-pick-list-detail',
   standalone: true,
-  imports: [CommonModule, RouterLink, LocalizationPipe, FormsModule, StatusBadgeComponent, BreadcrumbComponent, ActivityLogComponent],
+  imports: [CommonModule, RouterLink, LocalizationPipe, FormsModule, StatusBadgeComponent, BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-breadcrumb />
@@ -261,7 +262,7 @@ import { extractAbpErrorMessage, extractAbpErrorOrNull } from '../../shared/util
                       @else { {{ i + 1 }} }
                     </td>
                     <td>{{ item.itemName || item.itemId || '—' }}</td>
-                    <td>{{ item.warehouseId || '—' }}</td>
+                    <td>{{ item.warehouseName || item.warehouseId || '—' }}</td>
                     <td class="text-end">{{ item.qty | number:'1.2-2' }}</td>
                     <td class="text-end">{{ item.transferredQty | number:'1.2-2' }}</td>
                     <td class="text-end" [class.text-warning]="(item.pendingQty ?? 0) > 0">
@@ -285,15 +286,32 @@ import { extractAbpErrorMessage, extractAbpErrorOrNull } from '../../shared/util
           </div>
         </div>
 
-        @if (pickList()!.customerId) {
+        @if (pickList()!.customerId || pickList()!.salesOrderId) {
           <div class="card shadow-sm mb-3">
             <div class="card-body">
-              <small class="text-muted">{{ '::Customer' | abpLocalization }}</small>
-              <div class="fw-bold">{{ pickList()!.customerId || '—' }}</div>
+              <div class="row g-3">
+                @if (pickList()!.customerId) {
+                  <div class="col-md-6">
+                    <small class="text-muted d-block">{{ '::Customer' | abpLocalization }}</small>
+                    <a class="fw-bold" [routerLink]="['/customers', pickList()!.customerId]">
+                      {{ pickList()!.customerName || pickList()!.customerId }}
+                    </a>
+                  </div>
+                }
+                @if (pickList()!.salesOrderId) {
+                  <div class="col-md-6">
+                    <small class="text-muted d-block">{{ '::SalesOrder' | abpLocalization }}</small>
+                    <a class="fw-bold" [routerLink]="['/sales/orders', pickList()!.salesOrderId]">
+                      {{ pickList()!.salesOrderNumber || pickList()!.salesOrderId }}
+                    </a>
+                  </div>
+                }
+              </div>
             </div>
           </div>
         }
 
+        <app-document-connections documentType="PickList" [documentId]="pickListId" />
         <app-activity-log documentType="PickList" [documentId]="pickListId" />
       }
     </div>

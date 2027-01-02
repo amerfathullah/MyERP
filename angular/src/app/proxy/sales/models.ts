@@ -2673,6 +2673,7 @@ export interface SalesInvoiceDto extends FullAuditedEntityDto<string> {
   qrCodeUrl?: string | null;
   lhdnSubmissionId?: string | null;
   lhdnSubmittedAt?: string | null;
+  lhdnErrorReason?: string | null;
   isSubmitToLhdn?: boolean;
   isReturn?: boolean;
   isDebitNote?: boolean;

@@ -95,8 +95,49 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
         }
 
         await PopulateInterCompanyStateAsync(dto, invoice);
+        await PopulateLhdnErrorReasonAsync(dto, invoice);
 
         return dto;
+    }
+
+    private async Task PopulateLhdnErrorReasonAsync(PurchaseInvoiceDto dto, PurchaseInvoice invoice)
+    {
+        if (invoice.EInvoiceStatus == MyERP.Sales.EInvoiceStatus.NotSubmitted && !invoice.LhdnSubmissionId.HasValue)
+            return;
+
+        var subRepo = LazyServiceProvider?.LazyGetService<IRepository<EInvoice.Entities.EInvoiceSubmission, Guid>>();
+        if (subRepo == null) return;
+
+        EInvoice.Entities.EInvoiceSubmission? submission = null;
+        if (invoice.LhdnSubmissionId.HasValue)
+        {
+            submission = await subRepo.FindAsync(invoice.LhdnSubmissionId.Value);
+        }
+        if (submission == null)
+        {
+            submission = (await subRepo.GetQueryableAsync())
+                .Where(s => s.SourceDocumentType == "PurchaseInvoice" && s.SourceDocumentId == invoice.Id)
+                .OrderByDescending(s => s.CreationTime)
+                .FirstOrDefault();
+        }
+
+        if (!string.IsNullOrWhiteSpace(submission?.Reason))
+        {
+            dto.LhdnErrorReason = submission.Reason;
+        }
+    }
+
+    private string[]? GetCurrentUserRolesOrNull()
+    {
+        return LazyServiceProvider?.LazyGetService<Volo.Abp.Users.ICurrentUser>()?.Roles;
+    }
+
+    private async Task ValidateCancelPostingPeriodAsync(PurchaseInvoice invoice)
+    {
+        if (_postingOrchestrator is null)
+            return;
+
+        await _postingOrchestrator.ValidatePostingPeriodAsync(invoice.CompanyId, invoice.IssueDate, "PurchaseInvoice", GetCurrentUserRolesOrNull());
     }
 
     private async Task PopulateInterCompanyStateAsync(PurchaseInvoiceDto dto, PurchaseInvoice invoice)
@@ -2474,6 +2515,41 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
                     invoice,
                     companyForAllowance?.OverDeliveryReceiptAllowance ?? 0m,
                     excludePurchaseInvoiceId: invoice.Id);
+            }
+        }
+
+        // Validate posting period & stock frozen/repost guards before cancelling and reversing GL/SLE
+        // (mirrors ERPNext on_cancel: make_gl_entries_on_cancel + update_stock_ledger after before_cancel guards)
+        await ValidateCancelPostingPeriodAsync(invoice);
+
+        if (invoice.UpdateStock)
+        {
+            var companyForFreeze = await _companyRepository.FindAsync(invoice.CompanyId);
+            if (companyForFreeze != null)
+            {
+                var effectiveFrozenDate = companyForFreeze.StockFrozenUpto
+                    ?? (companyForFreeze.StockFrozenUptoDays > 0
+                        ? MalaysiaTime.Today.AddDays(-companyForFreeze.StockFrozenUptoDays)
+                        : (DateTime?)null);
+                if (effectiveFrozenDate.HasValue && invoice.IssueDate.Date <= effectiveFrozenDate.Value.Date)
+                {
+                    var roles = GetCurrentUserRolesOrNull();
+                    var bypassFrozen = !string.IsNullOrWhiteSpace(companyForFreeze.StockAuthRole)
+                        && roles != null
+                        && roles.Contains(companyForFreeze.StockAuthRole, StringComparer.OrdinalIgnoreCase);
+                    if (!bypassFrozen)
+                    {
+                        throw new BusinessException(MyERPDomainErrorCodes.StockFrozenPeriod)
+                            .WithData("frozenUpto", effectiveFrozenDate.Value.ToString("yyyy-MM-dd"))
+                            .WithData("postingDate", invoice.IssueDate.ToString("yyyy-MM-dd"));
+                    }
+                }
+            }
+
+            var repostGuard = LazyServiceProvider.LazyGetService<Inventory.DomainServices.StockRepostGuardService>();
+            if (repostGuard != null)
+            {
+                await repostGuard.ValidateCanCancelVoucherAsync("PurchaseInvoice", invoice.Id);
             }
         }
 

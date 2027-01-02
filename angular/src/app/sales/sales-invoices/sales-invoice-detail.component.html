@@ -658,6 +658,12 @@
                   <span>{{ invoice.lhdnSubmittedAt | date:'dd MMM yyyy, HH:mm' }}</span>
                 </div>
               }
+              @if (invoice.lhdnErrorReason) {
+                <div class="alert alert-danger py-2 px-3 small mb-2">
+                  <i class="fa fa-circle-exclamation me-1"></i>
+                  <strong>{{ '::Reason' | abpLocalization }}:</strong> {{ invoice.lhdnErrorReason }}
+                </div>
+              }
               <div class="d-flex gap-2 flex-wrap mt-1">
                 @if (invoice.lhdnLongId) {
                   <a [href]="getLhdnVerificationUrl()" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-primary">

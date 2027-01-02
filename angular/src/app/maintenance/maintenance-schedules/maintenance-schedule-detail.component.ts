@@ -8,6 +8,7 @@ import { MaintenanceScheduleService } from '../../proxy/maintenance/maintenance-
 import { MaintenanceVisitService } from '../../proxy/maintenance/maintenance-visit.service';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 import { periodicityLabel } from './maintenance-schedule.util';
@@ -15,7 +16,7 @@ import { periodicityLabel } from './maintenance-schedule.util';
 @Component({
   selector: 'app-maintenance-schedule-detail',
   standalone: true,
-  imports: [CommonModule, RouterModule, LocalizationPipe, StatusBadgeComponent, ActivityLogComponent],
+  imports: [CommonModule, RouterModule, LocalizationPipe, StatusBadgeComponent, ActivityLogComponent, DocumentConnectionsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './maintenance-schedule-detail.component.html',
 })

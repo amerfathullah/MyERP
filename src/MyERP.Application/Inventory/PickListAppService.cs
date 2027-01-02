@@ -101,7 +101,52 @@ public class PickListAppService : ApplicationService, IPickListAppService
     public async Task<PickListDto> GetAsync(Guid id)
     {
         var pl = (await _repository.WithDetailsAsync()).First(p => p.Id == id);
-        return ObjectMapper.Map<PickList, PickListDto>(pl);
+        var dto = ObjectMapper.Map<PickList, PickListDto>(pl);
+        await EnrichPickListDtoAsync(dto);
+        return dto;
+    }
+
+    private async Task EnrichPickListDtoAsync(PickListDto dto)
+    {
+        var whIds = dto.Items.Select(i => i.WarehouseId).Where(id => id != Guid.Empty).Distinct().ToList();
+        if (whIds.Count > 0)
+        {
+            var whRepo = _warehouseRepository ?? LazyServiceProvider?.LazyGetService<IRepository<Warehouse, Guid>>();
+            if (whRepo != null)
+            {
+                var whMap = (await whRepo.GetQueryableAsync())
+                    .Where(w => whIds.Contains(w.Id))
+                    .Select(w => new { w.Id, w.Name })
+                    .ToDictionary(w => w.Id, w => w.Name);
+                foreach (var item in dto.Items)
+                {
+                    if (whMap.TryGetValue(item.WarehouseId, out var whName))
+                    {
+                        item.WarehouseName = whName;
+                    }
+                }
+            }
+        }
+
+        if (dto.CustomerId.HasValue)
+        {
+            var custRepo = LazyServiceProvider?.LazyGetService<IRepository<MyERP.Sales.Entities.Customer, Guid>>();
+            if (custRepo != null)
+            {
+                var customer = await custRepo.FindAsync(dto.CustomerId.Value);
+                dto.CustomerName = customer?.Name;
+            }
+        }
+
+        if (dto.SalesOrderId.HasValue)
+        {
+            var soRepo = _salesOrderRepository ?? LazyServiceProvider?.LazyGetService<IRepository<MyERP.Sales.Entities.SalesOrder, Guid>>();
+            if (soRepo != null)
+            {
+                var so = await soRepo.FindAsync(dto.SalesOrderId.Value);
+                dto.SalesOrderNumber = so?.OrderNumber;
+            }
+        }
     }
 
     [Authorize(MyERPPermissions.StockEntries.Create)]

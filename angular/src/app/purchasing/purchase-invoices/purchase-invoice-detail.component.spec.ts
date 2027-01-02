@@ -554,5 +554,49 @@ describe('PurchaseInvoiceDetailComponent', () => {
       expect(names).toContain('submitLhdn');
       expect(names).toContain('checkSupplierTin');
     });
+
+    it('exposes buyer rejectLhdn within 72h window and submits rejection to EInvoiceService.reject', () => {
+      const rejectSpy = vi.fn().mockReturnValue(of({ status: 'Rejected' }));
+      const getSpy = vi.fn().mockReturnValue(of({ id: 'pi-rej', status: 'Posted', eInvoiceStatus: 'Rejected' }));
+      const toasterSuccess = vi.fn();
+      const injector = Injector.create({
+        providers: [
+          { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'pi-rej' } } } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+          { provide: CompanyService, useValue: { get: vi.fn().mockReturnValue(of({})) } },
+          { provide: PurchaseInvoiceService, useValue: { get: getSpy, getPaymentSchedule: vi.fn().mockReturnValue(of([])), getTaxWithholdingEntries: vi.fn().mockReturnValue(of([])), getPayments: vi.fn().mockReturnValue(of([])) } },
+          { provide: PurchaseConversionService, useValue: {} },
+          { provide: ConfirmationService, useValue: {} },
+          { provide: ToasterService, useValue: { success: toasterSuccess, error: vi.fn() } },
+          { provide: EInvoiceService, useValue: { reject: rejectSpy } },
+          { provide: SupplierService, useValue: {} },
+          { provide: MasterDataService, useValue: {} },
+          { provide: PaymentEntryService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+          { provide: PermissionService, useValue: { getGrantedPolicy: () => true } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new PurchaseInvoiceDetailComponent());
+      comp.invoice = {
+        id: 'pi-rej',
+        status: 'Posted',
+        eInvoiceStatus: 'Valid',
+        lhdnSubmissionId: 'sub-99',
+        lhdnSubmittedAt: new Date().toISOString(),
+      } as any;
+
+      expect(comp.workflowActions.map(a => a.name)).toContain('rejectLhdn');
+
+      comp.onWorkflowAction('rejectLhdn');
+      expect(comp.showRejectLhdnDialog()).toBe(true);
+
+      comp.rejectLhdnReason.set('Incorrect invoice amount');
+      comp.confirmRejectLhdn();
+
+      expect(rejectSpy).toHaveBeenCalledWith({ submissionId: 'sub-99', reason: 'Incorrect invoice amount' });
+      expect(comp.showRejectLhdnDialog()).toBe(false);
+      expect(toasterSuccess).toHaveBeenCalledWith('::LhdnRejectedSuccessfully');
+    });
   });
 });

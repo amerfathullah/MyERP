@@ -11,7 +11,9 @@ public class PickListDto : EntityDto<Guid>
     public string? PickListNumber { get; set; }
     public string Purpose { get; set; } = null!;
     public Guid? SalesOrderId { get; set; }
+    public string? SalesOrderNumber { get; set; }
     public Guid? CustomerId { get; set; }
+    public string? CustomerName { get; set; }
     public bool PickManually { get; set; }
     public int Status { get; set; }
     public bool IsFullyTransferred { get; set; }
@@ -52,6 +54,7 @@ public class PickListItemDto
     public Guid ItemId { get; set; }
     public string? ItemName { get; set; }
     public Guid WarehouseId { get; set; }
+    public string? WarehouseName { get; set; }
     public decimal Qty { get; set; }
     public string? Uom { get; set; }
     public string? StockUom { get; set; }
@@ -83,6 +86,7 @@ public class CreatePickListItemDto
     public Guid ItemId { get; set; }
     public string? ItemName { get; set; }
     public Guid WarehouseId { get; set; }
+    public string? WarehouseName { get; set; }
     public decimal Qty { get; set; }
     public string? Uom { get; set; }
     public string? StockUom { get; set; }

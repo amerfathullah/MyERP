@@ -13,6 +13,7 @@ import { FormsModule } from '@angular/forms';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 
@@ -33,7 +34,7 @@ function addOneMonth(isoDate: string): string {
 @Component({
   selector: 'app-loan-detail',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule, PageModule, LocalizationPipe, LoadingOverlayComponent, StatusBadgeComponent, BreadcrumbComponent, ActivityLogComponent],
+  imports: [CommonModule, RouterModule, FormsModule, PageModule, LocalizationPipe, LoadingOverlayComponent, StatusBadgeComponent, BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-breadcrumb />
@@ -85,7 +86,11 @@ function addOneMonth(isoDate: string): string {
         <div class="card mb-4"><div class="card-body">
           <h6 class="card-title">{{ '::LoanDetails' | abpLocalization }}</h6>
           <div class="row">
-            <div class="col-md-4"><strong>{{ '::Employee' | abpLocalization }}:</strong> {{ loan.employeeName || loan.employeeId || '—' }}</div>
+            <div class="col-md-4"><strong>{{ '::Employee' | abpLocalization }}:</strong>
+              @if (loan.employeeId) {
+                <a [routerLink]="['/hr/employees', loan.employeeId]">{{ loan.employeeName || loan.employeeId }}</a>
+              } @else { — }
+            </div>
             <div class="col-md-4"><strong>{{ '::LoanType' | abpLocalization }}:</strong> {{ LOAN_TYPE[loan.loanType ?? 0] }}</div>
             <div class="col-md-4"><strong>{{ '::InterestMethod' | abpLocalization }}:</strong> {{ INTEREST_METHOD[loan.interestMethod ?? 0] }}</div>
           </div>
@@ -131,6 +136,9 @@ function addOneMonth(isoDate: string): string {
             </div>
           </div></div>
         }
+
+        <!-- Document Connections -->
+        <app-document-connections documentType="Loan" [documentId]="loan.id!" />
 
         <!-- Activity Log -->
         <app-activity-log documentType="Loan" [documentId]="loan.id!" />

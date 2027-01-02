@@ -147,8 +147,49 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
 
         await FillAssetNamesAsync(dto);
         await AttachSalesTeamAsync(dto);
+        await PopulateLhdnErrorReasonAsync(dto, invoice);
 
         return dto;
+    }
+
+    private async Task PopulateLhdnErrorReasonAsync(SalesInvoiceDto dto, SalesInvoice invoice)
+    {
+        if (invoice.EInvoiceStatus == EInvoiceStatus.NotSubmitted && !invoice.LhdnSubmissionId.HasValue)
+            return;
+
+        var subRepo = LazyServiceProvider?.LazyGetService<IRepository<EInvoice.Entities.EInvoiceSubmission, Guid>>();
+        if (subRepo == null) return;
+
+        EInvoice.Entities.EInvoiceSubmission? submission = null;
+        if (invoice.LhdnSubmissionId.HasValue)
+        {
+            submission = await subRepo.FindAsync(invoice.LhdnSubmissionId.Value);
+        }
+        if (submission == null)
+        {
+            submission = (await subRepo.GetQueryableAsync())
+                .Where(s => s.SourceDocumentType == "SalesInvoice" && s.SourceDocumentId == invoice.Id)
+                .OrderByDescending(s => s.CreationTime)
+                .FirstOrDefault();
+        }
+
+        if (!string.IsNullOrWhiteSpace(submission?.Reason))
+        {
+            dto.LhdnErrorReason = submission.Reason;
+        }
+    }
+
+    private string[]? GetCurrentUserRolesOrNull()
+    {
+        return LazyServiceProvider?.LazyGetService<Volo.Abp.Users.ICurrentUser>()?.Roles;
+    }
+
+    private async Task ValidateCancelPostingPeriodAsync(SalesInvoice invoice)
+    {
+        if (invoice.IsEInvoiceOnly || _postingOrchestrator is null)
+            return;
+
+        await _postingOrchestrator.ValidatePostingPeriodAsync(invoice.CompanyId, invoice.IssueDate, "SalesInvoice", GetCurrentUserRolesOrNull());
     }
 
     private async Task FillAssetNamesAsync(SalesInvoiceDto dto)
@@ -2408,6 +2449,41 @@ public class SalesInvoiceAppService : ApplicationService, ISalesInvoiceAppServic
 
         var invoiceAssets = LazyServiceProvider.LazyGetRequiredService<SalesInvoiceAssetService>();
         await invoiceAssets.ValidateForCancelAsync(invoice);
+
+        // Validate posting period & stock frozen/repost guards before cancelling and reversing GL/SLE
+        // (mirrors ERPNext on_cancel: make_gl_entries_on_cancel + update_stock_ledger after before_cancel guards)
+        await ValidateCancelPostingPeriodAsync(invoice);
+
+        if (invoice.UpdateStock)
+        {
+            var companyForFreeze = await _companyRepository.FindAsync(invoice.CompanyId);
+            if (companyForFreeze != null)
+            {
+                var effectiveFrozenDate = companyForFreeze.StockFrozenUpto
+                    ?? (companyForFreeze.StockFrozenUptoDays > 0
+                        ? MalaysiaTime.Today.AddDays(-companyForFreeze.StockFrozenUptoDays)
+                        : (DateTime?)null);
+                if (effectiveFrozenDate.HasValue && invoice.IssueDate.Date <= effectiveFrozenDate.Value.Date)
+                {
+                    var roles = GetCurrentUserRolesOrNull();
+                    var bypassFrozen = !string.IsNullOrWhiteSpace(companyForFreeze.StockAuthRole)
+                        && roles != null
+                        && roles.Contains(companyForFreeze.StockAuthRole, StringComparer.OrdinalIgnoreCase);
+                    if (!bypassFrozen)
+                    {
+                        throw new BusinessException(MyERPDomainErrorCodes.StockFrozenPeriod)
+                            .WithData("frozenUpto", effectiveFrozenDate.Value.ToString("yyyy-MM-dd"))
+                            .WithData("postingDate", invoice.IssueDate.ToString("yyyy-MM-dd"));
+                    }
+                }
+            }
+
+            var repostGuard = LazyServiceProvider.LazyGetService<Inventory.DomainServices.StockRepostGuardService>();
+            if (repostGuard != null)
+            {
+                await repostGuard.ValidateCanCancelVoucherAsync("SalesInvoice", invoice.Id);
+            }
+        }
 
         invoice.Cancel();
 

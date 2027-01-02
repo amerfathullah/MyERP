@@ -785,6 +785,7 @@ export interface PurchaseInvoiceDto extends EntityDto<string> {
   lhdnUuid?: string | null;
   lhdnSubmissionId?: string | null;
   lhdnSubmittedAt?: string | null;
+  lhdnErrorReason?: string | null;
   lhdnLongId?: string | null;
   qrCodeUrl?: string | null;
   isSubmitToLhdn?: boolean;

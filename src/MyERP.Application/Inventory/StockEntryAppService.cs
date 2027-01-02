@@ -1005,6 +1005,42 @@ public class StockEntryAppService : ApplicationService, IStockEntryAppService
         var repostGuard = LazyServiceProvider.LazyGetRequiredService<Inventory.DomainServices.StockRepostGuardService>();
         await repostGuard.ValidateCanCancelVoucherAsync("StockEntry", entry.Id);
 
+        // Guard: cannot cancel if a submitted Landed Cost Voucher references this Stock Entry
+        var lcvRepo = LazyServiceProvider.LazyGetService<IRepository<LandedCostVoucher, Guid>>();
+        if (lcvRepo != null)
+        {
+            var hasSubmittedLcv = (await lcvRepo.WithDetailsAsync(v => v.Items)).Any(v =>
+                v.Status == DocumentStatus.Submitted
+                && v.Items.Any(i => i.ReceiptType == "StockEntry" && i.ReceiptId == entry.Id));
+            if (!hasSubmittedLcv)
+            {
+                hasSubmittedLcv = (await lcvRepo.GetQueryableAsync()).Any(v =>
+                    v.Status == DocumentStatus.Submitted
+                    && v.Items.Any(i => i.ReceiptType == "StockEntry" && i.ReceiptId == entry.Id));
+            }
+            if (hasSubmittedLcv)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.CannotCancelWithSubmittedDependents)
+                    .WithData("documentType", "Stock Entry")
+                    .WithData("dependent", "Landed Cost Voucher");
+            }
+        }
+
+        // ERPNext validate_closed_subcontracting_order: cannot reverse stock movements against a Closed SCO
+        if (entry.SubcontractingOrderId.HasValue)
+        {
+            var scoRepository = LazyServiceProvider.LazyGetService<IRepository<SubcontractingOrder, Guid>>();
+            if (scoRepository != null)
+            {
+                var sco = await scoRepository.FindAsync(entry.SubcontractingOrderId.Value);
+                if (sco != null && sco.Status == MyERP.Purchasing.SubcontractingOrderStatus.Closed)
+                {
+                    throw new BusinessException(MyERPDomainErrorCodes.LinkedSubcontractingOrderClosed)
+                        .WithData("subcontractingOrderNumber", sco.OrderNumber);
+                }
+            }
+        }
+
         // Per ERPNext stock_entry.py (validate_work_order_status): block cancelling against a
         // Completed Work Order only for MaterialConsumptionForManufacture. Manufacture entries
         // MUST remain cancellable so ReverseProduction can roll the Work Order back from

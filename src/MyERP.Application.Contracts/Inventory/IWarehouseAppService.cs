@@ -7,6 +7,7 @@ namespace MyERP.Inventory;
 public class GetWarehouseListDto : PagedAndSortedResultRequestDto
 {
     public string? Filter { get; set; }
+    public Guid? CompanyId { get; set; }
 }
 
 public interface IWarehouseAppService :

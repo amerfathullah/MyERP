@@ -544,6 +544,7 @@ export interface CreatePickListItemDto {
   itemId?: string;
   itemName?: string | null;
   warehouseId?: string;
+  warehouseName?: string | null;
   qty?: number;
   uom?: string | null;
   stockUom?: string | null;
@@ -1343,6 +1344,7 @@ export interface GetUomListDto extends PagedAndSortedResultRequestDto {
 
 export interface GetWarehouseListDto extends PagedAndSortedResultRequestDto {
   filter?: string | null;
+  companyId?: string | null;
 }
 
 export interface GlRepostVoucherDto {
@@ -2306,7 +2308,9 @@ export interface PickListDto extends EntityDto<string> {
   pickListNumber?: string | null;
   purpose?: string;
   salesOrderId?: string | null;
+  salesOrderNumber?: string | null;
   customerId?: string | null;
+  customerName?: string | null;
   pickManually?: boolean;
   status?: number;
   isFullyTransferred?: boolean;
@@ -2324,6 +2328,7 @@ export interface PickListItemDto {
   itemId?: string;
   itemName?: string | null;
   warehouseId?: string;
+  warehouseName?: string | null;
   qty?: number;
   uom?: string | null;
   stockUom?: string | null;

@@ -14,6 +14,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../shared/components/document-connections/document-connections.component';
 import { AddressManagerComponent } from '../shared/components/address-manager/address-manager.component';
 import { ContactManagerComponent } from '../shared/components/contact-manager/contact-manager.component';
 import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
@@ -28,6 +29,7 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
     LocalizationPipe,
     BreadcrumbComponent,
     ActivityLogComponent,
+    DocumentConnectionsComponent,
     AddressManagerComponent,
     ContactManagerComponent,
   ],
@@ -864,6 +866,9 @@ import { extractAbpErrorMessage } from '../shared/utils/abp-error.util';
             <app-contact-manager [partyType]="'Customer'" [partyId]="entityId" />
           </div>
         </div>
+
+        <!-- Document Connections -->
+        <app-document-connections [documentType]="'Customer'" [documentId]="entityId" />
 
         <!-- Activity Log -->
         <app-activity-log [documentType]="'Customer'" [documentId]="entityId" />

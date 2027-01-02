@@ -757,6 +757,13 @@ public class JobCardAppService : ApplicationService, IJobCardAppService
         var wo = (await woRepo.WithDetailsAsync()).FirstOrDefault(w => w.Id == jc.WorkOrderId)
             ?? await woRepo.FindAsync(jc.WorkOrderId);
 
+        // Per ERPNext CLOSED_WORK_ORDER_STATUSES ("Closed", "Stopped"): cannot cancel Job Card on Closed/Stopped WO
+        if (wo != null && (wo.Status == WorkOrderStatus.Closed || wo.Status == WorkOrderStatus.Stopped))
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                .WithData("detail", $"Cannot cancel Job Card when linked Work Order is {wo.Status}.");
+        }
+
         var seRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<StockEntry, Guid>>();
         var linkedManufactureEntries = (await seRepo.WithDetailsAsync())
             .Where(s => s.JobCardId == jc.Id
@@ -806,6 +813,14 @@ public class JobCardAppService : ApplicationService, IJobCardAppService
 
                 if (wo != null)
                 {
+                    // Roll back consumed raw material quantities on Work Order (mirrors StockEntryAppService.CancelAsync)
+                    foreach (var rmItem in se.Items.Where(i => i.SourceWarehouseId.HasValue && !i.IsFinishedItem && !i.TargetWarehouseId.HasValue))
+                    {
+                        var rmStockQty = rmItem.StockQty > 0 ? rmItem.StockQty : rmItem.Quantity;
+                        WorkOrderManager.DistributeConsumedQuantity(
+                            wo, rmItem.ItemId, rmItem.SourceWarehouseId, rmStockQty, isDeduction: true);
+                    }
+
                     var fgQty = se.Items
                         .Where(i => i.IsFinishedItem && i.ItemId == wo.ItemId && i.TargetWarehouseId.HasValue)
                         .Sum(i => i.StockQty > 0 ? i.StockQty : i.Quantity);

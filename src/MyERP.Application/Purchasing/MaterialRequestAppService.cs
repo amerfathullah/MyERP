@@ -345,6 +345,29 @@ public class MaterialRequestAppService : ApplicationService, IMaterialRequestApp
             }
         }
 
+        // Guard: cannot cancel Material Request while active Stock Entries reference its items (ERPNext back-link check)
+        var seRepo = LazyServiceProvider.LazyGetService<IRepository<Inventory.Entities.StockEntry, Guid>>();
+        if (seRepo != null && mrItemIds.Count > 0)
+        {
+            var hasActiveSe = (await seRepo.WithDetailsAsync(s => s.Items)).Any(se =>
+                se.Status != Core.DocumentStatus.Draft
+                && se.Status != Core.DocumentStatus.Cancelled
+                && se.Items.Any(i => i.MaterialRequestItemId.HasValue && mrItemIds.Contains(i.MaterialRequestItemId.Value)));
+            if (!hasActiveSe)
+            {
+                hasActiveSe = (await seRepo.GetQueryableAsync()).Any(se =>
+                    se.Status != Core.DocumentStatus.Draft
+                    && se.Status != Core.DocumentStatus.Cancelled
+                    && se.Items.Any(i => i.MaterialRequestItemId.HasValue && mrItemIds.Contains(i.MaterialRequestItemId.Value)));
+            }
+            if (hasActiveSe)
+            {
+                throw new Volo.Abp.BusinessException("MyERP:01010")
+                    .WithData("documentType", "Material Request")
+                    .WithData("dependent", "Stock Entry");
+            }
+        }
+
         entity.Cancel();
         await _repository.UpdateAsync(entity);
         await ApplyIndentedQtyAsync(entity, sign: -1);
@@ -467,8 +490,13 @@ public class MaterialRequestAppService : ApplicationService, IMaterialRequestApp
         var typeSign = entity.RequestType == MaterialRequestType.MaterialIssue ? -1 : 1;
         foreach (var item in entity.Items.Where(i => i.WarehouseId.HasValue && stockItemIds.Contains(i.ItemId)))
         {
+            // Per ERPNext stock_balance.py get_indented_qty: only pending (unfulfilled) qty in stock UOM affects Bin.IndentedQty
+            var factor = item.ConversionFactor > 0m ? item.ConversionFactor : 1m;
+            var pendingStockQty = Math.Max(0m, (item.Quantity - item.OrderedQuantity) * factor);
+            if (pendingStockQty <= 0m) continue;
+
             await binService.UpdateIndentedQtyAsync(
-                item.ItemId, item.WarehouseId!.Value, sign * typeSign * item.Quantity, entity.TenantId);
+                item.ItemId, item.WarehouseId!.Value, sign * typeSign * pendingStockQty, entity.TenantId);
         }
     }
 

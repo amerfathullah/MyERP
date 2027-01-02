@@ -42,6 +42,7 @@ public class PurchaseInvoiceDto : EntityDto<Guid>
     public string? LhdnUuid { get; set; }
     public Guid? LhdnSubmissionId { get; set; }
     public DateTime? LhdnSubmittedAt { get; set; }
+    public string? LhdnErrorReason { get; set; }
     public string? LhdnLongId { get; set; }
     public string? QrCodeUrl { get; set; }
     public bool IsSubmitToLhdn { get; set; } = true;

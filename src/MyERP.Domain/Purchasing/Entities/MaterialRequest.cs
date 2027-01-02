@@ -156,7 +156,9 @@ public class MaterialRequest : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     public void Cancel()
     {
-        if (Status is DocumentStatus.Cancelled or DocumentStatus.Draft)
+        // Per ERPNext before_cancel (check_on_hold_or_closed_status): stopped/closed MRs cannot be cancelled directly;
+        // reopen first so pending Bin.IndentedQty and SalesOrderItem.RequestedQty are not double-reversed.
+        if (Status is DocumentStatus.Cancelled or DocumentStatus.Draft or DocumentStatus.Closed)
             throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition);
         Status = DocumentStatus.Cancelled;
     }

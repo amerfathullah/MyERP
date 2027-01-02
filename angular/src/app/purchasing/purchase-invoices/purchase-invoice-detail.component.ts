@@ -85,10 +85,13 @@ export class PurchaseInvoiceDetailComponent implements OnInit, OnDestroy {
   blockHoldComment = signal('');
   blockReleaseDate = signal('');
 
-  // LHDN e-Invoice cancellation modal state (matches EInvoiceListComponent)
+  // LHDN e-Invoice cancellation & buyer rejection modal state (matches EInvoiceListComponent)
   showCancelLhdnDialog = signal(false);
   cancelLhdnReason = signal('');
   isCancellingLhdn = signal(false);
+  showRejectLhdnDialog = signal(false);
+  rejectLhdnReason = signal('');
+  isRejectingLhdn = signal(false);
   readonly lhdnCancelPresets = ['Wrong supplier details', 'Incorrect invoice amount', 'Duplicate submission', 'Order cancelled'];
 
   canEdit(): boolean {
@@ -207,6 +210,7 @@ export class PurchaseInvoiceDetailComponent implements OnInit, OnDestroy {
       actions.push({ name: 'refreshLhdn', label: '::RefreshStatus', icon: 'rotate', color: 'info' });
     }
     if (canCancelEInvoice && (this.invoice.eInvoiceStatus === 'Valid' || isAwaitingLhdnValidation(this.invoice.eInvoiceStatus)) && this.isWithin72HourWindow()) {
+      actions.push({ name: 'rejectLhdn', label: '::RejectEInvoice', icon: 'ban', color: 'warning' });
       actions.push({ name: 'cancelLhdn', label: '::CancelEInvoice', icon: 'cloud-xmark', color: 'warning' });
     }
   }
@@ -420,6 +424,9 @@ export class PurchaseInvoiceDetailComponent implements OnInit, OnDestroy {
       case 'cancelLhdn':
         this.cancelLhdn();
         break;
+      case 'rejectLhdn':
+        this.rejectLhdn();
+        break;
       case 'checkSupplierTin':
         this.checkSupplierTin();
         break;
@@ -500,6 +507,37 @@ export class PurchaseInvoiceDetailComponent implements OnInit, OnDestroy {
       error: (err: any) => {
         this.isCancellingLhdn.set(false);
         this.toaster.error(extractAbpErrorMessage(err, '::LhdnCancelFailed'));
+      },
+    });
+  }
+
+  private rejectLhdn(): void {
+    this.rejectLhdnReason.set('');
+    this.showRejectLhdnDialog.set(true);
+  }
+
+  closeRejectLhdnDialog(): void {
+    if (this.isRejectingLhdn()) return;
+    this.showRejectLhdnDialog.set(false);
+    this.rejectLhdnReason.set('');
+  }
+
+  confirmRejectLhdn(): void {
+    const reason = this.rejectLhdnReason().trim();
+    if (!this.invoice?.id || !reason || this.isRejectingLhdn()) return;
+    this.isRejectingLhdn.set(true);
+    const submissionId = (this.invoice as any).lhdnSubmissionId ?? this.invoice.id;
+    this.eInvoiceService.reject({ submissionId, reason }).subscribe({
+      next: () => {
+        this.isRejectingLhdn.set(false);
+        this.showRejectLhdnDialog.set(false);
+        this.rejectLhdnReason.set('');
+        this.toaster.success('::LhdnRejectedSuccessfully');
+        this.reloadAfterAction();
+      },
+      error: (err: any) => {
+        this.isRejectingLhdn.set(false);
+        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
   }
