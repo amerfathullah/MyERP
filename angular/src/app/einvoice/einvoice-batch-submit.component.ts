@@ -189,6 +189,7 @@ export class EInvoiceBatchSubmitComponent {
   isSelectable(inv: any): boolean {
     if (inv?.isSubmitToLhdn === false) return false;
     if (inv?.status === 'Cancelled' || inv?.isConsolidated || inv?.consolidatedSalesInvoiceId) return false;
+    if (inv?.isEInvoiceOnly && inv?.eInvoiceStatus === 'Cancelled') return false;
     const status = inv?.eInvoiceStatus;
     return status !== 'Valid'
       && status !== 'Submitted'

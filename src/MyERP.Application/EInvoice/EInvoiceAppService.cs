@@ -749,10 +749,13 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
 
     private static string NormalizeBatchSourceDocumentType(string? sourceDocumentType)
     {
-        return sourceDocumentType switch
+        var trimmed = sourceDocumentType?.Trim();
+        return trimmed switch
         {
-            "CreditNote" or "DebitNote" => "SalesInvoice",
-            _ => string.IsNullOrWhiteSpace(sourceDocumentType) ? "SalesInvoice" : sourceDocumentType,
+            "CreditNote" or "DebitNote" or "RefundNote" => "SalesInvoice",
+            "SelfBilledInvoice" or "SelfBilledCreditNote" or "SelfBilledDebitNote" or "SelfBilledRefundNote" => "PurchaseInvoice",
+            null or "" => "SalesInvoice",
+            _ => trimmed,
         };
     }
 

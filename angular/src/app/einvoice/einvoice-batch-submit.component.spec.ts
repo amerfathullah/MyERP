@@ -222,4 +222,22 @@ describe('EInvoiceBatchSubmitComponent', () => {
       documentIds: ['pi-sbdn'],
     });
   });
+
+  it('marks cancelled consolidated parent e-Invoice as non-selectable', () => {
+    const { comp } = createComponent();
+    expect(comp.isSelectable({
+      id: 'cons-1',
+      status: 'Submitted',
+      isSubmitToLhdn: true,
+      isEInvoiceOnly: true,
+      eInvoiceStatus: 'Cancelled',
+    })).toBe(false);
+    expect(comp.isSelectable({
+      id: 'si-1',
+      status: 'Posted',
+      isSubmitToLhdn: true,
+      isEInvoiceOnly: false,
+      eInvoiceStatus: 'Cancelled',
+    })).toBe(true);
+  });
 });

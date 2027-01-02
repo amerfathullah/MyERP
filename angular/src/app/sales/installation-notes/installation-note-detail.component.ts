@@ -48,7 +48,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
             <div class="col-md-4">
               <strong>{{ '::DeliveryNote' | abpLocalization }}:</strong>
               @if (note.deliveryNoteId) {
-                <a class="ms-1" [routerLink]="['/sales/deliveries', note.deliveryNoteId]">{{ note.deliveryNoteNumber || note.deliveryNoteId }}</a>
+                <a class="ms-1" [routerLink]="['/sales/delivery-notes', note.deliveryNoteId]">{{ note.deliveryNoteNumber || note.deliveryNoteId }}</a>
               } @else { — }
             </div>
           </div>

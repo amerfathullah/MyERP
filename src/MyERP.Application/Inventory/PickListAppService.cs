@@ -298,6 +298,8 @@ public class PickListAppService : ApplicationService, IPickListAppService
         }
         await ValidateSerialAndBatchBundlesAsync(pl);
         await _repository.InsertAsync(pl);
+        await TryLogPickListActivityAsync(pl, "Created", "Draft", pl.Status.ToString(),
+            $"Pick List '{pl.PickListNumber}' created with {pl.Items.Count} items");
         return ObjectMapper.Map<PickList, PickListDto>(pl);
     }
 
@@ -313,6 +315,8 @@ public class PickListAppService : ApplicationService, IPickListAppService
         {
             await UpdateSalesOrderPickingStatusAsync(pl, isSubmit: true);
         }
+        await TryLogPickListActivityAsync(pl, "Submitted", "Draft", pl.Status.ToString(),
+            $"Pick List '{pl.PickListNumber}' submitted");
         return ObjectMapper.Map<PickList, PickListDto>(pl);
     }
 
@@ -389,7 +393,26 @@ public class PickListAppService : ApplicationService, IPickListAppService
         {
             await UpdateSalesOrderPickingStatusAsync(pl, isSubmit: false);
         }
+        await TryLogPickListActivityAsync(pl, "Cancelled", "Submitted", pl.Status.ToString(),
+            $"Pick List '{pl.PickListNumber}' cancelled");
         return ObjectMapper.Map<PickList, PickListDto>(pl);
+    }
+
+    private async Task TryLogPickListActivityAsync(
+        PickList pl,
+        string action,
+        string fromStatus,
+        string toStatus,
+        string description)
+    {
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo == null) return;
+
+        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+            GuidGenerator.Create(), "PickList", pl.Id,
+            action, pl.CompanyId,
+            pl.PickListNumber ?? pl.Id.ToString(), fromStatus, toStatus, CurrentUser.Id,
+            description, CurrentTenant.Id));
     }
 
     private async Task<Dictionary<Guid, decimal>> BuildBundleComponentStockQtyMapAsync(

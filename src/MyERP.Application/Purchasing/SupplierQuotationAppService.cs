@@ -143,6 +143,8 @@ public class SupplierQuotationAppService : ApplicationService, ISupplierQuotatio
         foreach (var item in input.Items)
             sq.AddItem(item.ItemId, item.Qty, item.Rate, item.ItemName, item.Uom);
         await _repository.InsertAsync(sq);
+        await TryLogSqActivityAsync(sq, "Created", "Draft", sq.Status.ToString(),
+            $"Supplier Quotation '{sq.QuotationNumber}' created");
         return ObjectMapper.Map<SupplierQuotation, SupplierQuotationDto>(sq);
     }
 
@@ -154,6 +156,8 @@ public class SupplierQuotationAppService : ApplicationService, ISupplierQuotatio
         await _repository.UpdateAsync(sq);
 
         await UpdateRfqSupplierQuoteStatusAsync(sq, includeSelf: true);
+        await TryLogSqActivityAsync(sq, "Submitted", "Draft", sq.Status.ToString(),
+            $"Supplier Quotation '{sq.QuotationNumber}' submitted");
 
         return ObjectMapper.Map<SupplierQuotation, SupplierQuotationDto>(sq);
     }
@@ -185,7 +189,26 @@ public class SupplierQuotationAppService : ApplicationService, ISupplierQuotatio
         sq.Cancel();
         await _repository.UpdateAsync(sq);
         await UpdateRfqSupplierQuoteStatusAsync(sq, includeSelf: false);
+        await TryLogSqActivityAsync(sq, "Cancelled", "Submitted", sq.Status.ToString(),
+            $"Supplier Quotation '{sq.QuotationNumber}' cancelled");
         return ObjectMapper.Map<SupplierQuotation, SupplierQuotationDto>(sq);
+    }
+
+    private async Task TryLogSqActivityAsync(
+        SupplierQuotation sq,
+        string action,
+        string fromStatus,
+        string toStatus,
+        string description)
+    {
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo == null) return;
+
+        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+            GuidGenerator.Create(), "SupplierQuotation", sq.Id,
+            action, sq.CompanyId,
+            sq.QuotationNumber, fromStatus, toStatus, CurrentUser.Id,
+            description, CurrentTenant.Id));
     }
 
     /// <summary>

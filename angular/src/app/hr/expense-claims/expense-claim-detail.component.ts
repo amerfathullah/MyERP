@@ -98,7 +98,7 @@ import { DocumentConnectionsComponent } from '../../shared/components/document-c
                 <div class="col-md-2 mb-2">
                   <small class="text-muted d-block">{{ '::AdvanceAmount' | abpLocalization }}</small>
                   @if (claim.advancePaymentEntryId) {
-                    <a [routerLink]="['/accounting/payment-entries', claim.advancePaymentEntryId]" class="fw-semibold text-decoration-none">
+                    <a [routerLink]="['/accounting/payments', claim.advancePaymentEntryId]" class="fw-semibold text-decoration-none">
                       {{ claim.advanceAmount | number:'1.2-2' }}
                     </a>
                   } @else {

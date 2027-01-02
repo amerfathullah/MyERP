@@ -87,6 +87,8 @@ public class SalarySlipAppService : ApplicationService, ISalarySlipAppService
         ApplyComponents(slip, input);
 
         await _repository.InsertAsync(slip, autoSave: true);
+        await TryLogSalarySlipActivityAsync(slip, "Created", "Draft", slip.Status.ToString(),
+            $"Salary Slip created for '{slip.EmployeeName ?? slip.EmployeeId.ToString()}' ({slip.StartDate:yyyy-MM-dd} to {slip.EndDate:yyyy-MM-dd})");
         return ObjectMapper.Map<SalarySlip, SalarySlipDto>(slip);
     }
 
@@ -189,6 +191,8 @@ public class SalarySlipAppService : ApplicationService, ISalarySlipAppService
 
         slip.Submit();
         await _repository.UpdateAsync(slip, autoSave: true);
+        await TryLogSalarySlipActivityAsync(slip, "Submitted", "Draft", slip.Status.ToString(),
+            $"Salary Slip submitted for '{slip.EmployeeName ?? slip.EmployeeId.ToString()}'");
         return ObjectMapper.Map<SalarySlip, SalarySlipDto>(slip);
     }
 
@@ -220,7 +224,26 @@ public class SalarySlipAppService : ApplicationService, ISalarySlipAppService
 
         slip.Cancel();
         await _repository.UpdateAsync(slip, autoSave: true);
+        await TryLogSalarySlipActivityAsync(slip, "Cancelled", "Submitted", slip.Status.ToString(),
+            $"Salary Slip cancelled for '{slip.EmployeeName ?? slip.EmployeeId.ToString()}'");
         return ObjectMapper.Map<SalarySlip, SalarySlipDto>(slip);
+    }
+
+    private async Task TryLogSalarySlipActivityAsync(
+        SalarySlip slip,
+        string action,
+        string fromStatus,
+        string toStatus,
+        string description)
+    {
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo == null) return;
+
+        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+            GuidGenerator.Create(), "SalarySlip", slip.Id,
+            action, slip.CompanyId,
+            $"SAL-{slip.PostingDate:yyyyMMdd}", fromStatus, toStatus, CurrentUser.Id,
+            description, CurrentTenant.Id));
     }
 }
 

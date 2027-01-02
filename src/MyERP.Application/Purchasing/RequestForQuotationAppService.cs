@@ -197,6 +197,8 @@ public class RequestForQuotationAppService : ApplicationService, IRequestForQuot
         }
 
         await _repository.InsertAsync(rfq, autoSave: true);
+        await TryLogRfqActivityAsync(rfq, "Created", "Draft", rfq.Status.ToString(),
+            $"Request for Quotation '{rfq.RfqNumber}' created");
         return ObjectMapper.Map<RequestForQuotation, RfqDto>(rfq);
     }
 
@@ -206,6 +208,8 @@ public class RequestForQuotationAppService : ApplicationService, IRequestForQuot
         var rfq = await _repository.GetAsync(id);
         rfq.Submit();
         await _repository.UpdateAsync(rfq, autoSave: true);
+        await TryLogRfqActivityAsync(rfq, "Submitted", "Draft", rfq.Status.ToString(),
+            $"Request for Quotation '{rfq.RfqNumber}' submitted");
         return ObjectMapper.Map<RequestForQuotation, RfqDto>(rfq);
     }
 
@@ -232,7 +236,26 @@ public class RequestForQuotationAppService : ApplicationService, IRequestForQuot
 
         rfq.Cancel();
         await _repository.UpdateAsync(rfq, autoSave: true);
+        await TryLogRfqActivityAsync(rfq, "Cancelled", "Submitted", rfq.Status.ToString(),
+            $"Request for Quotation '{rfq.RfqNumber}' cancelled");
         return ObjectMapper.Map<RequestForQuotation, RfqDto>(rfq);
+    }
+
+    private async Task TryLogRfqActivityAsync(
+        RequestForQuotation rfq,
+        string action,
+        string fromStatus,
+        string toStatus,
+        string description)
+    {
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo == null) return;
+
+        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+            GuidGenerator.Create(), "RequestForQuotation", rfq.Id,
+            action, rfq.CompanyId,
+            rfq.RfqNumber, fromStatus, toStatus, CurrentUser.Id,
+            description, CurrentTenant.Id));
     }
 
     /// <summary>

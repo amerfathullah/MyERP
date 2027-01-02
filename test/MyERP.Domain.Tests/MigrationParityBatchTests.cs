@@ -2933,6 +2933,122 @@ public class MigrationParityBatchTests
             Arg.Any<bool>(), Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task EInvoiceAppService_BatchSubmit_NormalizesRefundAndSelfBilledDocTypes()
+    {
+        var companyId = Guid.NewGuid();
+        var company = new Company(companyId, "Batch Norm Co") { EnableLhdnInvoice = true };
+        var piId = Guid.NewGuid();
+        var pi = new MyERP.Purchasing.Entities.PurchaseInvoice(piId, companyId, Guid.NewGuid(), "PI-NORM-1", DateTime.Today)
+        {
+            IsSubmitToLhdn = false,
+        };
+        var siId = Guid.NewGuid();
+        var si = new MyERP.Sales.Entities.SalesInvoice(siId, companyId, Guid.NewGuid(), "RN-NORM-1", DateTime.Today)
+        {
+            IsSubmitToLhdn = false,
+        };
+
+        var companyRepo = Substitute.For<IRepository<Company, Guid>>();
+        companyRepo.GetAsync(companyId, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(company);
+        var piRepo = Substitute.For<IRepository<MyERP.Purchasing.Entities.PurchaseInvoice, Guid>>();
+        piRepo.FindAsync(piId, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(pi);
+        var siRepo = Substitute.For<IRepository<MyERP.Sales.Entities.SalesInvoice, Guid>>();
+        siRepo.FindAsync(siId, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(si);
+
+        var svc = new MyERP.EInvoice.EInvoiceAppService(
+            null!, null!, null!, null!, null!, null!,
+            Substitute.For<IRepository<MyERP.EInvoice.Entities.EInvoiceSubmission, Guid>>(),
+            Substitute.For<IRepository<MyERP.EInvoice.Entities.EInvoiceConsolidation, Guid>>(),
+            Substitute.For<IRepository<MyERP.EInvoice.Entities.LhdnSuccessLog, Guid>>(),
+            siRepo,
+            piRepo,
+            Substitute.For<IRepository<MyERP.Sales.Entities.Customer, Guid>>(),
+            Substitute.For<IRepository<MyERP.Purchasing.Entities.Supplier, Guid>>(),
+            companyRepo,
+            Substitute.For<Volo.Abp.Settings.ISettingProvider>());
+
+        // SelfBilledCreditNote normalizes to PurchaseInvoice and finds PI
+        var piBatch = await svc.BatchSubmitAsync(new MyERP.EInvoice.BatchSubmitEInvoiceDto
+        {
+            CompanyId = companyId,
+            SourceDocumentType = "SelfBilledCreditNote",
+            DocumentIds = new List<Guid> { piId },
+        });
+        piBatch.SkippedCount.ShouldBe(1);
+        piBatch.Results.Single().DocumentNumber.ShouldBe("PI-NORM-1");
+
+        // RefundNote normalizes to SalesInvoice and finds SI
+        var siBatch = await svc.BatchSubmitAsync(new MyERP.EInvoice.BatchSubmitEInvoiceDto
+        {
+            CompanyId = companyId,
+            SourceDocumentType = "RefundNote",
+            DocumentIds = new List<Guid> { siId },
+        });
+        siBatch.SkippedCount.ShouldBe(1);
+        siBatch.Results.Single().DocumentNumber.ShouldBe("RN-NORM-1");
+    }
+
+    [Fact]
+    public async Task RfqAndSalarySlipAppServices_LogActivityOnSubmitAndCancel()
+    {
+        var companyId = Guid.NewGuid();
+        var actRepo = Substitute.For<IRepository<DocumentActivityLog, Guid>>();
+        var guidGen = Substitute.For<Volo.Abp.Guids.IGuidGenerator>();
+        guidGen.Create().Returns(_ => Guid.NewGuid());
+        var currentUser = Substitute.For<Volo.Abp.Users.ICurrentUser>();
+        var currentTenant = Substitute.For<Volo.Abp.MultiTenancy.ICurrentTenant>();
+        var mapper = Substitute.For<Volo.Abp.ObjectMapping.IObjectMapper>();
+        mapper.Map<MyERP.Purchasing.Entities.RequestForQuotation, MyERP.Purchasing.RfqDto>(Arg.Any<MyERP.Purchasing.Entities.RequestForQuotation>())
+            .Returns(new MyERP.Purchasing.RfqDto());
+        mapper.Map<SalarySlip, MyERP.HumanResources.SalarySlipDto>(Arg.Any<SalarySlip>())
+            .Returns(new MyERP.HumanResources.SalarySlipDto());
+
+        var lazy = Substitute.For<IAbpLazyServiceProvider>();
+        lazy.LazyGetService<IRepository<DocumentActivityLog, Guid>>().Returns(actRepo);
+        lazy.LazyGetRequiredService<Volo.Abp.Guids.IGuidGenerator>().Returns(guidGen);
+        lazy.LazyGetRequiredService<Volo.Abp.Users.ICurrentUser>().Returns(currentUser);
+        lazy.LazyGetRequiredService<Volo.Abp.MultiTenancy.ICurrentTenant>().Returns(currentTenant);
+        lazy.LazyGetRequiredService<Volo.Abp.ObjectMapping.IObjectMapper>().Returns(mapper);
+
+        var rfq = new MyERP.Purchasing.Entities.RequestForQuotation(Guid.NewGuid(), companyId, "RFQ-ACT-1", DateTime.Today);
+        rfq.AddItem(Guid.NewGuid(), "Widget", 10m, "Nos");
+        rfq.AddSupplier(Guid.NewGuid(), "Supp A", "a@test.com");
+        var rfqRepo = Substitute.For<IRepository<MyERP.Purchasing.Entities.RequestForQuotation, Guid>>();
+        rfqRepo.GetAsync(rfq.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(rfq);
+
+        var rfqSvc = new MyERP.Purchasing.RequestForQuotationAppService(
+            rfqRepo,
+            Substitute.For<IRepository<MyERP.Purchasing.Entities.Supplier, Guid>>(),
+            Substitute.For<MyERP.Core.DomainServices.IDocumentNumberGenerator>())
+        {
+            LazyServiceProvider = lazy,
+        };
+        await rfqSvc.SubmitAsync(rfq.Id);
+
+        var slip = new SalarySlip(Guid.NewGuid(), companyId, Guid.NewGuid(), DateTime.Today.AddDays(-30), DateTime.Today, DateTime.Today)
+        {
+            EmployeeName = "Zainal",
+        };
+        var slipRepo = Substitute.For<IRepository<SalarySlip, Guid>>();
+        slipRepo.GetAsync(slip.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(slip);
+
+        var slipSvc = new MyERP.HumanResources.SalarySlipAppService(
+            slipRepo,
+            Substitute.For<IRepository<Employee, Guid>>())
+        {
+            LazyServiceProvider = lazy,
+        };
+        await slipSvc.SubmitAsync(slip.Id);
+
+        await actRepo.Received(1).InsertAsync(
+            Arg.Is<DocumentActivityLog>(l => l.DocumentType == "RequestForQuotation" && l.ActivityType == "Submitted"),
+            Arg.Any<bool>(), Arg.Any<CancellationToken>());
+        await actRepo.Received(1).InsertAsync(
+            Arg.Is<DocumentActivityLog>(l => l.DocumentType == "SalarySlip" && l.ActivityType == "Submitted"),
+            Arg.Any<bool>(), Arg.Any<CancellationToken>());
+    }
+
     private static CompanySettingsCache CreateCompanySettingsCache(IRepository<Company, Guid> companyRepo)
     {
         var cache = Substitute.For<IDistributedCache<CompanySettingsCacheItem>>();
