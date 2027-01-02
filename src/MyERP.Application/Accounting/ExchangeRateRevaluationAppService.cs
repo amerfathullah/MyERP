@@ -116,6 +116,8 @@ public class ExchangeRateRevaluationAppService : ApplicationService, IExchangeRa
                 .WithData("detail", "No account balance requires exchange rate revaluation on this date.");
         }
 
+        await TryLogRevalActivityAsync(revaluation, "Created", "Draft", revaluation.Status.ToString(),
+            $"Exchange Rate Revaluation created for {revaluation.PostingDate:yyyy-MM-dd}");
         return await MapDetailAsync(revaluation);
     }
 
@@ -125,6 +127,8 @@ public class ExchangeRateRevaluationAppService : ApplicationService, IExchangeRa
         var revaluation = await _repository.GetAsync(id);
         revaluation.Submit();
         await _repository.UpdateAsync(revaluation, autoSave: true);
+        await TryLogRevalActivityAsync(revaluation, "Submitted", "Draft", revaluation.Status.ToString(),
+            $"Exchange Rate Revaluation submitted ({revaluation.Entries.Count} entries)");
         return await MapDetailAsync(revaluation);
     }
 
@@ -132,7 +136,10 @@ public class ExchangeRateRevaluationAppService : ApplicationService, IExchangeRa
     public async Task<ExchangeRateRevaluationDetailDto> CancelAsync(Guid id)
     {
         var revaluation = await _repository.GetAsync(id);
+        var previousStatus = revaluation.Status.ToString();
         await _manager.CancelAsync(revaluation);
+        await TryLogRevalActivityAsync(revaluation, "Cancelled", previousStatus, revaluation.Status.ToString(),
+            "Exchange Rate Revaluation cancelled");
         return await MapDetailAsync(revaluation);
     }
 
@@ -153,6 +160,8 @@ public class ExchangeRateRevaluationAppService : ApplicationService, IExchangeRa
     {
         var revaluation = await _repository.GetAsync(id);
         await _manager.CreateJournalsAsync(revaluation);
+        await TryLogRevalActivityAsync(revaluation, "JournalsCreated", revaluation.Status.ToString(), revaluation.Status.ToString(),
+            "Revaluation journal entries created");
         return await MapDetailAsync(revaluation);
     }
 
@@ -161,7 +170,26 @@ public class ExchangeRateRevaluationAppService : ApplicationService, IExchangeRa
     {
         var revaluation = await _repository.GetAsync(id);
         await _manager.CreateReversalsAsync(revaluation, MalaysiaTime.Today);
+        await TryLogRevalActivityAsync(revaluation, "ReversalsCreated", revaluation.Status.ToString(), revaluation.Status.ToString(),
+            "Revaluation reversal journal entries created");
         return await MapDetailAsync(revaluation);
+    }
+
+    private async Task TryLogRevalActivityAsync(
+        ExchangeRateRevaluation revaluation,
+        string action,
+        string fromStatus,
+        string toStatus,
+        string description)
+    {
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo == null) return;
+
+        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+            GuidGenerator.Create(), "ExchangeRateRevaluation", revaluation.Id,
+            action, revaluation.CompanyId,
+            $"ERR-{revaluation.PostingDate:yyyyMMdd}", fromStatus, toStatus, CurrentUser.Id,
+            description, CurrentTenant.Id));
     }
 
     private async Task<ExchangeRateRevaluationDetailDto> MapDetailAsync(ExchangeRateRevaluation revaluation)

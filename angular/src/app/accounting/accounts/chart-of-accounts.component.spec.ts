@@ -1,7 +1,7 @@
 import { Injector, runInInjectionContext } from '@angular/core';
 import { Router } from '@angular/router';
 import { LocalizationService } from '@abp/ng.core';
-import { ToasterService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { of, throwError } from 'rxjs';
 import { describe, it, expect, vi } from 'vitest';
 import { FormBuilder, Validators } from '@angular/forms';
@@ -239,6 +239,38 @@ describe('Chart of Accounts logic', () => {
       expect(comp.compatibleMergeTargets().map(a => a.id)).toEqual(['cash-2']);
       // Incompatible pre-selected target is automatically cleared
       expect(comp.mergeNewAccountId()).toBe('');
+    });
+
+    it('confirms before importing preview rows and aborts on cancel (ERPNext PR #72926)', () => {
+      const warnSpy = vi.fn().mockReturnValue(of(Confirmation.Status.reject));
+      const coaImportMock = {
+        getMalaysiaStandardTemplate: vi.fn().mockReturnValue(of([])),
+        import: vi.fn().mockReturnValue(of({ accountsCreated: 1 })),
+      };
+      const injector = Injector.create({
+        providers: [
+          { provide: AccountService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })), getAccountBalances: vi.fn().mockReturnValue(of({})) } },
+          { provide: ChartOfAccountsImportService, useValue: coaImportMock },
+          { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'co-1' } },
+          { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+          { provide: ConfirmationService, useValue: { warn: warnSpy } },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new ChartOfAccountsComponent());
+      comp.selectedCompanyId.set('co-1');
+      comp.previewRows.set([{ accountCode: '1000', accountName: 'Assets', accountType: AccountType.Asset, isGroup: true }]);
+
+      comp.importPreviewRows();
+      expect(warnSpy).toHaveBeenCalledWith('::CoaImportReplaceWarning', '::AreYouSure');
+      expect(coaImportMock.import).not.toHaveBeenCalled();
+
+      warnSpy.mockReturnValueOnce(of(Confirmation.Status.confirm));
+      comp.importPreviewRows();
+      expect(coaImportMock.import).toHaveBeenCalledTimes(1);
     });
   });
 });

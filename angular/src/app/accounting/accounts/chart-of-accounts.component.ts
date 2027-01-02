@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { PageModule } from '@abp/ng.components/page';
-import { ToasterService } from '@abp/ng.theme.shared';
+import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { AccountService } from '../../proxy/accounting/account.service';
 import { ChartOfAccountsImportService } from '../../proxy/accounting/chart-of-accounts-import.service';
 import { CompanyService } from '../../proxy/core/company.service';
@@ -130,6 +130,7 @@ export class ChartOfAccountsComponent implements OnInit {
   private companyService = inject(CompanyService);
   private companyContext = inject(CompanyContextService);
   private toaster = inject(ToasterService);
+  private confirmation = inject(ConfirmationService, { optional: true });
   private l = inject(LocalizationService);
   private router = inject(Router);
 
@@ -348,30 +349,43 @@ export class ChartOfAccountsComponent implements OnInit {
     const rows = this.previewRows();
     if (!companyId || rows.length === 0) return;
 
-    this.importing.set(true);
-    this.coaImportService.import({
-      companyId,
-      rows: rows.map(r => ({
-        accountCode: r.accountCode,
-        accountName: r.accountName,
-        accountType: r.accountType,
-        isGroup: r.isGroup ?? false,
-        parentCode: r.parentCode ?? null,
-        subType: r.subType ?? null,
-      })),
-    }).subscribe({
-      next: (res) => {
-        this.importing.set(false);
-        this.showImportPanel.set(false);
-        this.toaster.success(this.l.instant('::CoaImportSuccess', String(res.accountsCreated ?? rows.length)));
-        this.expandedIds.clear();
-        this.loadAccounts();
-      },
-      error: (err: any) => {
-        this.importing.set(false);
-        this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
-      },
-    });
+    const executeImport = () => {
+      this.importing.set(true);
+      this.coaImportService.import({
+        companyId,
+        rows: rows.map(r => ({
+          accountCode: r.accountCode,
+          accountName: r.accountName,
+          accountType: r.accountType,
+          isGroup: r.isGroup ?? false,
+          parentCode: r.parentCode ?? null,
+          subType: r.subType ?? null,
+        })),
+      }).subscribe({
+        next: (res) => {
+          this.importing.set(false);
+          this.showImportPanel.set(false);
+          this.toaster.success(this.l.instant('::CoaImportSuccess', String(res.accountsCreated ?? rows.length)));
+          this.expandedIds.clear();
+          this.loadAccounts();
+        },
+        error: (err: any) => {
+          this.importing.set(false);
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
+        },
+      });
+    };
+
+    // Per ERPNext PR #72926: confirm before replacing accounts and deleting tax templates
+    if (this.confirmation) {
+      this.confirmation.warn('::CoaImportReplaceWarning', '::AreYouSure').subscribe(status => {
+        if (status === Confirmation.Status.confirm) {
+          executeImport();
+        }
+      });
+    } else {
+      executeImport();
+    }
   }
   buildTree(accounts: AccountDto[]): AccountNode[] {
     const map = new Map<string, AccountNode>();

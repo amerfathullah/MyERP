@@ -182,6 +182,8 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
         }
 
         await _repository.InsertAsync(entity);
+        await TryLogPaymentOrderActivityAsync(entity, "Created", "Draft", entity.Status.ToString(),
+            $"Payment Order '{entity.OrderNumber}' created ({entity.References.Count} references)");
         return MapToDto(entity);
     }
 
@@ -195,6 +197,8 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
             excludeOrderId: entity.Id);
         entity.Submit();
         await _repository.UpdateAsync(entity);
+        await TryLogPaymentOrderActivityAsync(entity, "Submitted", "Draft", entity.Status.ToString(),
+            $"Payment Order '{entity.OrderNumber}' submitted");
         var fulfillmentStatus = await ResolveFulfillmentStatusAsync(entity);
         return MapToDto(entity, fulfillmentStatus);
     }
@@ -263,8 +267,27 @@ public class PaymentOrderAppService : ApplicationService, IPaymentOrderAppServic
         }
 
         await _repository.UpdateAsync(entity);
+        await TryLogPaymentOrderActivityAsync(entity, "Cancelled", "Submitted", entity.Status.ToString(),
+            $"Payment Order '{entity.OrderNumber}' cancelled");
         var fulfillmentStatus = await ResolveFulfillmentStatusAsync(entity);
         return MapToDto(entity, fulfillmentStatus);
+    }
+
+    private async Task TryLogPaymentOrderActivityAsync(
+        PaymentOrder order,
+        string action,
+        string fromStatus,
+        string toStatus,
+        string description)
+    {
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo == null) return;
+
+        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+            GuidGenerator.Create(), "PaymentOrder", order.Id,
+            action, order.CompanyId,
+            order.OrderNumber ?? order.Id.ToString(), fromStatus, toStatus, CurrentUser.Id,
+            description, CurrentTenant.Id));
     }
 
     [Authorize(MyERPPermissions.PaymentOrders.Create)]

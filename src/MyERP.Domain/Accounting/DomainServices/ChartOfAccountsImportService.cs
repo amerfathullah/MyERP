@@ -151,6 +151,29 @@ public class ChartOfAccountsImportService : DomainService
             }
         }
 
+        // Per ERPNext PR #72926 (commit f40d86cb4c): delete Sales/Purchase Tax Templates and
+        // Item Tax Templates linked to this company before deleting accounts, so old templates
+        // do not block account replacement or retain orphaned account references.
+        var taxTemplateRepo = LazyServiceProvider?.LazyGetService<IRepository<MyERP.Tax.Entities.TaxChargesTemplate, Guid>>();
+        if (taxTemplateRepo != null)
+        {
+            var existingTaxTemplates = await taxTemplateRepo.GetListAsync(t => t.CompanyId == companyId);
+            if (existingTaxTemplates is { Count: > 0 })
+            {
+                await taxTemplateRepo.DeleteManyAsync(existingTaxTemplates);
+            }
+        }
+
+        var itemTaxTemplateRepo = LazyServiceProvider?.LazyGetService<IRepository<MyERP.Tax.Entities.ItemTaxTemplate, Guid>>();
+        if (itemTaxTemplateRepo != null)
+        {
+            var existingItemTaxTemplates = await itemTaxTemplateRepo.GetListAsync(t => t.CompanyId == companyId);
+            if (existingItemTaxTemplates is { Count: > 0 })
+            {
+                await itemTaxTemplateRepo.DeleteManyAsync(existingItemTaxTemplates);
+            }
+        }
+
         // Remove existing un-posted accounts for this company before importing new ones
         // Per ERPNext PR #62150 (commit e70518742a): delete children before parents
         var existingAccounts = await _accountRepository.GetListAsync(a => a.CompanyId == companyId);

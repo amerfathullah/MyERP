@@ -3049,6 +3049,78 @@ public class MigrationParityBatchTests
             Arg.Any<bool>(), Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task ChartOfAccountsImportService_DeletesTaxAndItemTaxTemplatesOnReplacePerPR72926()
+    {
+        var companyId = Guid.NewGuid();
+        var acctRepo = Substitute.For<IRepository<Account, Guid>>();
+        acctRepo.GetListAsync(Arg.Any<Expression<Func<Account, bool>>>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(new List<Account>());
+        var jeRepo = Substitute.For<IRepository<JournalEntry, Guid>>();
+        jeRepo.GetQueryableAsync().Returns(Array.Empty<JournalEntry>().AsQueryable());
+
+        var existingSalesTax = new MyERP.Tax.Entities.TaxChargesTemplate(
+            Guid.NewGuid(), companyId, "SST 6%", MyERP.Tax.TaxTemplateType.Selling);
+        var existingItemTax = new MyERP.Tax.Entities.ItemTaxTemplate(
+            Guid.NewGuid(), companyId, "Zero Rated");
+
+        var taxTemplateRepo = Substitute.For<IRepository<MyERP.Tax.Entities.TaxChargesTemplate, Guid>>();
+        taxTemplateRepo.GetListAsync(Arg.Any<Expression<Func<MyERP.Tax.Entities.TaxChargesTemplate, bool>>>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(new List<MyERP.Tax.Entities.TaxChargesTemplate> { existingSalesTax });
+        var itemTaxRepo = Substitute.For<IRepository<MyERP.Tax.Entities.ItemTaxTemplate, Guid>>();
+        itemTaxRepo.GetListAsync(Arg.Any<Expression<Func<MyERP.Tax.Entities.ItemTaxTemplate, bool>>>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(new List<MyERP.Tax.Entities.ItemTaxTemplate> { existingItemTax });
+        var guidGen = Substitute.For<Volo.Abp.Guids.IGuidGenerator>();
+        guidGen.Create().Returns(_ => Guid.NewGuid());
+
+        var lazy = Substitute.For<IAbpLazyServiceProvider>();
+        lazy.LazyGetService<IRepository<MyERP.Tax.Entities.TaxChargesTemplate, Guid>>().Returns(taxTemplateRepo);
+        lazy.LazyGetService<IRepository<MyERP.Tax.Entities.ItemTaxTemplate, Guid>>().Returns(itemTaxRepo);
+        lazy.LazyGetRequiredService<Volo.Abp.Guids.IGuidGenerator>().Returns(guidGen);
+
+        var svc = new ChartOfAccountsImportService(acctRepo, jeRepo) { LazyServiceProvider = lazy };
+
+        var rows = new List<CoaTemplateRow>
+        {
+            new("1000", "Assets", MyERP.Accounting.AccountType.Asset, IsGroup: true),
+            new("1100", "Cash", MyERP.Accounting.AccountType.Asset, ParentCode: "1000"),
+        };
+
+        await svc.ImportAsync(companyId, rows, validateCompleteness: false);
+
+        await taxTemplateRepo.Received(1).DeleteManyAsync(
+            Arg.Is<IEnumerable<MyERP.Tax.Entities.TaxChargesTemplate>>(l => l.Any(t => t.Id == existingSalesTax.Id)),
+            Arg.Any<bool>(), Arg.Any<CancellationToken>());
+        await itemTaxRepo.Received(1).DeleteManyAsync(
+            Arg.Is<IEnumerable<MyERP.Tax.Entities.ItemTaxTemplate>>(l => l.Any(t => t.Id == existingItemTax.Id)),
+            Arg.Any<bool>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task EInvoiceSettingsAppService_SearchTaxpayerAsync_DoesNotSendExpiredTokenWhenRefreshFails()
+    {
+        var settings = Substitute.For<Volo.Abp.Settings.ISettingProvider>();
+        settings.GetOrNullAsync("EInvoice.Environment").Returns("Sandbox");
+        settings.GetOrNullAsync("EInvoice.AccessToken").Returns("expired-token");
+        settings.GetOrNullAsync("EInvoice.TokenExpiresAt").Returns(DateTime.UtcNow.AddHours(-1).ToString("O"));
+        settings.GetOrNullAsync("EInvoice.ClientId").Returns((string?)null);
+        settings.GetOrNullAsync("EInvoice.ClientSecret").Returns((string?)null);
+
+        var lhdnClient = Substitute.For<MyERP.EInvoice.Services.ILhdnApiClient>();
+        var svc = new MyERP.EInvoice.EInvoiceSettingsAppService(
+            settings,
+            Substitute.For<Volo.Abp.SettingManagement.ISettingManager>(),
+            lhdnClient);
+
+        var res = await svc.SearchTaxpayerAsync("BRN", "202001012345");
+
+        res.IsSuccess.ShouldBeFalse();
+        res.ErrorMessage!.ShouldContain("Not connected");
+        await lhdnClient.DidNotReceive().SearchTaxpayerAsync(
+            Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<string?>(),
+            Arg.Any<MyERP.EInvoice.LhdnEnvironment>(), Arg.Any<string?>());
+    }
+
     private static CompanySettingsCache CreateCompanySettingsCache(IRepository<Company, Guid> companyRepo)
     {
         var cache = Substitute.For<IDistributedCache<CompanySettingsCacheItem>>();

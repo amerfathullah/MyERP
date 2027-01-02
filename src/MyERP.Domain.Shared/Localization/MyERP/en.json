@@ -138,6 +138,7 @@
     "CoaTemplate": "Template",
     "CoaLoadTemplate": "Load Template",
     "CoaImportSuccess": "{0} accounts imported successfully.",
+    "CoaImportReplaceWarning": "This replaces the company's Chart of Accounts and deletes its Sales, Purchase, and Item Tax Templates. Continue?",
     "CoaCsvHint": "Paste CSV rows: AccountCode,AccountName,AccountType,IsGroup,ParentCode",
     "CoaNoPreview": "Select a template or paste CSV rows to preview before importing.",
     "AddChild": "Add Child",

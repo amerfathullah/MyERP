@@ -141,6 +141,8 @@ public class ProcessDeferredAccountingAppService : MyERPAppService, IProcessDefe
             CurrentTenant.Id);
 
         await _repository.InsertAsync(entity, autoSave: true);
+        await TryLogDeferredActivityAsync(entity, "Created", "Draft", "Draft",
+            $"Process Deferred Accounting '{entity.ProcessNumber}' created ({entity.Type})");
         return await GetAsync(entity.Id);
     }
 
@@ -254,6 +256,8 @@ public class ProcessDeferredAccountingAppService : MyERPAppService, IProcessDefe
 
         entity.Submit(processed);
         await _repository.UpdateAsync(entity, autoSave: true);
+        await TryLogDeferredActivityAsync(entity, "Submitted", "Draft", "Submitted",
+            $"Process Deferred Accounting '{entity.ProcessNumber}' submitted ({processed} entries processed)");
         return await GetAsync(entity.Id);
     }
 
@@ -276,7 +280,26 @@ public class ProcessDeferredAccountingAppService : MyERPAppService, IProcessDefe
         await _deferredAccountingService.ReverseProcessAsync(entity.Id, entity.Type == DeferredAccountingType.Income);
 
         await _repository.UpdateAsync(entity, autoSave: true);
+        await TryLogDeferredActivityAsync(entity, "Cancelled", "Submitted", "Cancelled",
+            $"Process Deferred Accounting '{entity.ProcessNumber}' cancelled and entries reversed");
         return await GetAsync(entity.Id);
+    }
+
+    private async Task TryLogDeferredActivityAsync(
+        ProcessDeferredAccounting entity,
+        string action,
+        string fromStatus,
+        string toStatus,
+        string description)
+    {
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo == null) return;
+
+        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+            GuidGenerator.Create(), "ProcessDeferredAccounting", entity.Id,
+            action, entity.CompanyId,
+            entity.ProcessNumber, fromStatus, toStatus, CurrentUser.Id,
+            description, CurrentTenant.Id));
     }
 
     /// <summary>

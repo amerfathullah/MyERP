@@ -124,6 +124,8 @@ public class PeriodClosingVoucherAppService : ApplicationService, IPeriodClosing
         await pcvPostingService.ValidateClosingAccountAsync(pcv);
 
         await _repository.InsertAsync(pcv);
+        await TryLogPcvActivityAsync(pcv, "Created", "Draft", pcv.Status.ToString(),
+            $"Period Closing Voucher '{pcv.VoucherNumber}' created for {pcv.PostingDate:yyyy-MM-dd}");
         var dto = ObjectMapper.Map<PeriodClosingVoucher, PeriodClosingVoucherDto>(pcv);
         await PopulateClosingAccountNamesAsync([dto]);
         return dto;
@@ -229,6 +231,8 @@ public class PeriodClosingVoucherAppService : ApplicationService, IPeriodClosing
             var zeroPlPeriod = AccountClosingBalanceService.GetPeriodFromDate(pcv.PostingDate);
             await _closingBalanceService.RebuildAsync(
                 pcv.CompanyId, pcv.PostingDate, zeroPlPeriod, CurrentTenant.Id);
+            await TryLogPcvActivityAsync(pcv, "Submitted", "Draft", pcv.Status.ToString(),
+                $"Period Closing Voucher '{pcv.VoucherNumber}' submitted (zero net P&L)");
 
             var zeroDto = ObjectMapper.Map<PeriodClosingVoucher, PeriodClosingVoucherDto>(pcv);
             await PopulateClosingAccountNamesAsync([zeroDto]);
@@ -256,6 +260,8 @@ public class PeriodClosingVoucherAppService : ApplicationService, IPeriodClosing
         var period = AccountClosingBalanceService.GetPeriodFromDate(pcv.PostingDate);
         await _closingBalanceService.RebuildAsync(
             pcv.CompanyId, pcv.PostingDate, period, CurrentTenant.Id);
+        await TryLogPcvActivityAsync(pcv, "Submitted", "Draft", pcv.Status.ToString(),
+            $"Period Closing Voucher '{pcv.VoucherNumber}' submitted ({result.Balances.Count} P&L balances closed)");
 
         var submittedDto = ObjectMapper.Map<PeriodClosingVoucher, PeriodClosingVoucherDto>(pcv);
         await PopulateClosingAccountNamesAsync([submittedDto]);
@@ -291,10 +297,29 @@ public class PeriodClosingVoucherAppService : ApplicationService, IPeriodClosing
         // Delete closing balances for the cancelled period
         var period = AccountClosingBalanceService.GetPeriodFromDate(pcv.PostingDate);
         await _closingBalanceService.DeleteForPeriodAsync(pcv.CompanyId, period);
+        await TryLogPcvActivityAsync(pcv, "Cancelled", "Submitted", pcv.Status.ToString(),
+            $"Period Closing Voucher '{pcv.VoucherNumber}' cancelled and closing balances deleted");
 
         var cancelledDto = ObjectMapper.Map<PeriodClosingVoucher, PeriodClosingVoucherDto>(pcv);
         await PopulateClosingAccountNamesAsync([cancelledDto]);
         return cancelledDto;
+    }
+
+    private async Task TryLogPcvActivityAsync(
+        PeriodClosingVoucher pcv,
+        string action,
+        string fromStatus,
+        string toStatus,
+        string description)
+    {
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo == null) return;
+
+        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+            GuidGenerator.Create(), "PeriodClosingVoucher", pcv.Id,
+            action, pcv.CompanyId,
+            pcv.VoucherNumber ?? pcv.Id.ToString(), fromStatus, toStatus, CurrentUser.Id,
+            description, CurrentTenant.Id));
     }
 
     private async Task PopulateClosingAccountNamesAsync(System.Collections.Generic.IReadOnlyList<PeriodClosingVoucherDto> dtos)

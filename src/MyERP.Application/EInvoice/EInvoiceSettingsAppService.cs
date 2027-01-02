@@ -281,6 +281,10 @@ public class EInvoiceSettingsAppService : ApplicationService, IEInvoiceSettingsA
             {
                 accessToken = refreshed;
             }
+            else if (isTokenExpired)
+            {
+                accessToken = null;
+            }
         }
 
         if (string.IsNullOrEmpty(accessToken))
