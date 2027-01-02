@@ -1512,6 +1512,230 @@ public class MigrationParityBatchTests
             .Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("Customer");
     }
 
+    [Fact]
+    public async Task ShareTransfer_CancelAndCreateJe_BlocksActiveJeDuplicateJeAndTransferredShares()
+    {
+        var companyId = Guid.NewGuid();
+        var shareTypeId = Guid.NewGuid();
+        var holderA = new Shareholder(Guid.NewGuid(), companyId, "Alice");
+        var holderB = new Shareholder(Guid.NewGuid(), companyId, "Bob");
+        var company = new Company(companyId, "Share Co");
+
+        // 1. ShareTransferService.CancelAsync blocks cancelling Issue after holderA transferred shares away
+        var holders = new List<Shareholder> { holderA, holderB };
+        var holderRepo = Substitute.For<IRepository<Shareholder, Guid>>();
+        holderRepo.GetQueryableAsync().Returns(_ => holders.AsQueryable());
+        holderRepo.GetAsync(holderA.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(holderA);
+        holderRepo.GetAsync(holderB.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(holderB);
+        holderRepo.InsertAsync(Arg.Any<Shareholder>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(ci => { var s = ci.ArgAt<Shareholder>(0); holders.Add(s); return Task.FromResult(s); });
+
+        var svc = new ShareTransferService(holderRepo);
+        var issue = new ShareTransfer(
+            Guid.NewGuid(), companyId, MyERP.Accounting.ShareTransferType.Issue,
+            new DateTime(2026, 3, 1), shareTypeId, 1, 100, 10m)
+        {
+            ToShareholderId = holderA.Id,
+            EquityOrLiabilityAccountId = Guid.NewGuid(),
+            AssetAccountId = Guid.NewGuid(),
+        };
+        await svc.SubmitAsync(issue, company.Name);
+
+        var transfer = new ShareTransfer(
+            Guid.NewGuid(), companyId, MyERP.Accounting.ShareTransferType.Transfer,
+            new DateTime(2026, 3, 2), shareTypeId, 1, 50, 10m)
+        {
+            FromShareholderId = holderA.Id,
+            ToShareholderId = holderB.Id,
+        };
+        await svc.SubmitAsync(transfer, company.Name);
+
+        // Cancelling original issue while Alice only holds 51..100 must throw ShareTransferSharesDoNotExist
+        var ex = await Should.ThrowAsync<BusinessException>(() => svc.CancelAsync(issue, company.Name));
+        ex.Code.ShouldBe(MyERPDomainErrorCodes.ShareTransferSharesDoNotExist);
+
+        // 2. ShareTransferAppService.CancelAsync blocks when a Posted JE exists, and CreateJournalEntryAsync blocks duplicate JE
+        var postedJe = new JournalEntry(Guid.NewGuid(), companyId, Guid.NewGuid(), new DateTime(2026, 3, 1))
+        {
+            EntryNumber = "JE-SH-1",
+            ReferenceType = "ShareTransfer",
+            ReferenceId = issue.Id,
+        };
+        postedJe.AddLine(Guid.NewGuid(), 1000m, isDebit: true);
+        postedJe.AddLine(Guid.NewGuid(), 1000m, isDebit: false);
+        postedJe.Post();
+
+        var stRepo = Substitute.For<IRepository<ShareTransfer, Guid>>();
+        stRepo.GetAsync(issue.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(issue);
+        var companyRepo = Substitute.For<IRepository<Company, Guid>>();
+        companyRepo.GetAsync(companyId, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(company);
+        var jeRepo = Substitute.For<IRepository<JournalEntry, Guid>>();
+        jeRepo.GetQueryableAsync().Returns(new[] { postedJe }.AsQueryable());
+
+        var lazy = Substitute.For<IAbpLazyServiceProvider>();
+        lazy.LazyGetService<IRepository<JournalEntry, Guid>>().Returns(jeRepo);
+
+        var appSvc = new MyERP.Accounting.ShareTransferAppService(stRepo, companyRepo, svc)
+        {
+            LazyServiceProvider = lazy,
+        };
+
+        var cancelEx = await Should.ThrowAsync<BusinessException>(() => appSvc.CancelAsync(issue.Id));
+        cancelEx.Code.ShouldBe(MyERPDomainErrorCodes.CannotCancelWithSubmittedDependents);
+
+        var dupJeEx = await Should.ThrowAsync<BusinessException>(() => appSvc.CreateJournalEntryAsync(issue.Id));
+        dupJeEx.Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+    }
+
+    [Fact]
+    public async Task UnreconcilePaymentAppService_SubmitAsync_BlocksFrozenAccountingPeriod()
+    {
+        var companyId = Guid.NewGuid();
+        var postingDate = new DateTime(2026, 2, 10);
+        var peId = Guid.NewGuid();
+        var siId = Guid.NewGuid();
+
+        var ple = new PaymentLedgerEntry(
+            Guid.NewGuid(), companyId, postingDate, Guid.NewGuid(),
+            "Customer", Guid.NewGuid(), "PaymentEntry", peId,
+            "SalesInvoice", siId, -250m, -250m, "MYR");
+
+        var unrec = new UnreconcilePayment(Guid.NewGuid(), companyId, MyERP.Accounting.UnreconcileVoucherType.PaymentEntry, peId);
+        unrec.AddAllocation(ple.Id, "SalesInvoice", siId, -250m);
+
+        var unrecRepo = Substitute.For<IRepository<UnreconcilePayment, Guid>>();
+        unrecRepo.WithDetailsAsync().Returns(new[] { unrec }.AsQueryable());
+        var pleRepo = Substitute.For<IRepository<PaymentLedgerEntry, Guid>>();
+        pleRepo.GetAsync(ple.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(ple);
+
+        var company = new Company(companyId, "Frozen Unrec Co")
+        {
+            AccountsFrozenTillDate = new DateTime(2026, 2, 28),
+        };
+        var companyRepo = Substitute.For<IRepository<Company, Guid>>();
+        companyRepo.FindAsync(companyId, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(company);
+        companyRepo.GetAsync(companyId, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(company);
+        var periodRepo = Substitute.For<IRepository<AccountingPeriod, Guid>>();
+        periodRepo.GetQueryableAsync().Returns(Array.Empty<AccountingPeriod>().AsQueryable());
+        var fy = new FiscalYear(Guid.NewGuid(), companyId, "FY2026", new DateTime(2026, 1, 1), new DateTime(2026, 12, 31));
+        var fyRepo = Substitute.For<IRepository<FiscalYear, Guid>>();
+        fyRepo.GetQueryableAsync().Returns(new[] { fy }.AsQueryable());
+
+        var settingsCache = CreateCompanySettingsCache(companyRepo);
+        var orchestrator = new DocumentPostingOrchestrator(
+            null!, null!, null!, null!, settingsCache, null!, null!,
+            periodRepo, fyRepo, companyRepo, null!, null!, null!);
+
+        var appSvc = new MyERP.Accounting.UnreconcilePaymentAppService(unrecRepo, pleRepo, orchestrator);
+
+        var ex = await Should.ThrowAsync<BusinessException>(() => appSvc.SubmitAsync(unrec.Id));
+        ex.Code.ShouldBe(MyERPDomainErrorCodes.AccountingPeriodClosed);
+    }
+
+    [Fact]
+    public async Task SubcontractingInwardOrderAppService_CancelAsync_BlocksStockFrozenPeriod()
+    {
+        var companyId = Guid.NewGuid();
+        var orderDate = new DateTime(2026, 3, 15);
+        var scio = new SubcontractingInwardOrder(Guid.NewGuid(), companyId, "SCIO-FRZ-1", orderDate, Guid.NewGuid());
+        scio.AddItem(new SubcontractingInwardOrderItem(Guid.NewGuid(), scio.Id, Guid.NewGuid(), 10m, 50m)
+        {
+            WarehouseId = Guid.NewGuid(),
+            ReceivedQty = 4m,
+        });
+        scio.Submit();
+
+        var scioRepo = Substitute.For<IRepository<SubcontractingInwardOrder, Guid>>();
+        scioRepo.GetAsync(scio.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(scio);
+
+        var company = new Company(companyId, "Frozen SCIO Co")
+        {
+            StockFrozenUpto = new DateTime(2026, 3, 31),
+        };
+        var companyRepo = Substitute.For<IRepository<Company, Guid>>();
+        companyRepo.FindAsync(companyId, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(company);
+
+        var lazy = Substitute.For<IAbpLazyServiceProvider>();
+        lazy.LazyGetService<IRepository<Company, Guid>>().Returns(companyRepo);
+
+        var svc = new SubcontractingInwardOrderAppService(
+            scioRepo,
+            Substitute.For<IRepository<DocumentSeries, Guid>>(),
+            null!,
+            null!)
+        {
+            LazyServiceProvider = lazy,
+        };
+
+        var ex = await Should.ThrowAsync<BusinessException>(() => svc.CancelAsync(scio.Id));
+        ex.Code.ShouldBe(MyERPDomainErrorCodes.StockFrozenPeriod);
+    }
+
+    [Fact]
+    public async Task DocumentConnectionsAppService_ReturnsConnectionsForBatch5AccountingStockAndPosDoctypes()
+    {
+        var companyId = Guid.NewGuid();
+        var lazy = Substitute.For<IAbpLazyServiceProvider>();
+
+        var errId = Guid.NewGuid();
+        var pdaId = Guid.NewGuid();
+        var srId = Guid.NewGuid();
+        var jeErr = new JournalEntry(Guid.NewGuid(), companyId, Guid.NewGuid(), DateTime.Today)
+        { EntryNumber = "JE-ERR", ReferenceType = "ExchangeRateRevaluation", ReferenceId = errId };
+        var jePda = new JournalEntry(Guid.NewGuid(), companyId, Guid.NewGuid(), DateTime.Today)
+        { EntryNumber = "JE-PDA", ReferenceType = "ProcessDeferredAccounting", ReferenceId = pdaId };
+        var jeSr = new JournalEntry(Guid.NewGuid(), companyId, Guid.NewGuid(), DateTime.Today)
+        { EntryNumber = "JE-SR", ReferenceType = "StockReconciliation", ReferenceId = srId };
+
+        var pe = new PaymentEntry(Guid.NewGuid(), companyId, MyERP.Accounting.PaymentType.Receive, DateTime.Today, 100m, Guid.NewGuid(), Guid.NewGuid())
+        { PaymentNumber = "PE-500" };
+        var si = new MyERP.Sales.Entities.SalesInvoice(Guid.NewGuid(), companyId, Guid.NewGuid(), "SI-500", DateTime.Today);
+        var unrec = new UnreconcilePayment(Guid.NewGuid(), companyId, MyERP.Accounting.UnreconcileVoucherType.PaymentEntry, pe.Id);
+        unrec.AddAllocation(Guid.NewGuid(), "SalesInvoice", si.Id, -100m);
+
+        var opening = new MyERP.Sales.Entities.PosOpeningEntry(Guid.NewGuid(), companyId, Guid.NewGuid(), Guid.NewGuid());
+        var closing = new MyERP.Sales.Entities.PosClosingEntry(Guid.NewGuid(), companyId, opening.PosProfileId, opening.Id, opening.UserId);
+        closing.AddInvoice(si.Id, si.InvoiceNumber, 100m);
+
+        var jeRepo = Substitute.For<IRepository<JournalEntry, Guid>>();
+        jeRepo.GetQueryableAsync().Returns(new[] { jeErr, jePda, jeSr }.AsQueryable());
+        var unrecRepo = Substitute.For<IRepository<UnreconcilePayment, Guid>>();
+        unrecRepo.WithDetailsAsync(Arg.Any<Expression<Func<UnreconcilePayment, object>>[]>()).Returns(new[] { unrec }.AsQueryable());
+        var peRepo = Substitute.For<IRepository<PaymentEntry, Guid>>();
+        peRepo.FindAsync(pe.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(pe);
+        var siRepo = Substitute.For<IRepository<MyERP.Sales.Entities.SalesInvoice, Guid>>();
+        siRepo.GetQueryableAsync().Returns(new[] { si }.AsQueryable());
+        var openRepo = Substitute.For<IRepository<MyERP.Sales.Entities.PosOpeningEntry, Guid>>();
+        openRepo.FindAsync(opening.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(opening);
+        var closeRepo = Substitute.For<IRepository<MyERP.Sales.Entities.PosClosingEntry, Guid>>();
+        closeRepo.GetQueryableAsync().Returns(new[] { closing }.AsQueryable());
+        closeRepo.WithDetailsAsync(Arg.Any<Expression<Func<MyERP.Sales.Entities.PosClosingEntry, object>>[]>()).Returns(new[] { closing }.AsQueryable());
+
+        lazy.LazyGetRequiredService<IRepository<JournalEntry, Guid>>().Returns(jeRepo);
+        lazy.LazyGetRequiredService<IRepository<UnreconcilePayment, Guid>>().Returns(unrecRepo);
+        lazy.LazyGetRequiredService<IRepository<PaymentEntry, Guid>>().Returns(peRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.SalesInvoice, Guid>>().Returns(siRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.PosOpeningEntry, Guid>>().Returns(openRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.PosClosingEntry, Guid>>().Returns(closeRepo);
+
+        var service = new DocumentConnectionsAppService { LazyServiceProvider = lazy };
+
+        (await service.GetConnectionsAsync("ExchangeRateRevaluation", errId))
+            .Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("Journal Entry");
+        (await service.GetConnectionsAsync("ProcessDeferredAccounting", pdaId))
+            .Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("Journal Entry");
+        (await service.GetConnectionsAsync("StockReconciliation", srId))
+            .Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("Journal Entry");
+        var unrecConn = await service.GetConnectionsAsync("UnreconcilePayment", unrec.Id);
+        unrecConn.Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("Payment Entry");
+        unrecConn.Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("Sales Invoice");
+        (await service.GetConnectionsAsync("PosOpeningEntry", opening.Id))
+            .Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("POS Closing Entry");
+        var closeConn = await service.GetConnectionsAsync("PosClosingEntry", closing.Id);
+        closeConn.Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("POS Opening Entry");
+        closeConn.Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("Sales Invoice");
+    }
+
     private static CompanySettingsCache CreateCompanySettingsCache(IRepository<Company, Guid> companyRepo)
     {
         var cache = Substitute.For<IDistributedCache<CompanySettingsCacheItem>>();

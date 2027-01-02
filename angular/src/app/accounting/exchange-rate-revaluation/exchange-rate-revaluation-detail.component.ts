@@ -16,11 +16,13 @@ import {
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 import { RevaluationAccountsTableComponent } from './revaluation-accounts-table.component';
 import { statusLabel } from './exchange-rate-revaluation.util';
+import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 
 @Component({
   selector: 'app-exchange-rate-revaluation-detail',
   standalone: true,
-  imports: [CommonModule, RouterLink, LocalizationPipe, StatusBadgeComponent, RevaluationAccountsTableComponent],
+  imports: [CommonModule, RouterLink, LocalizationPipe, StatusBadgeComponent, RevaluationAccountsTableComponent, ActivityLogComponent, DocumentConnectionsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (doc(); as d) {
@@ -109,6 +111,10 @@ import { statusLabel } from './exchange-rate-revaluation.util';
             </div>
           </div>
         </div>
+      }
+      @if (d.id) {
+        <app-document-connections documentType="ExchangeRateRevaluation" [documentId]="d.id" />
+        <app-activity-log documentType="ExchangeRateRevaluation" [documentId]="d.id" />
       }
     }
   `,

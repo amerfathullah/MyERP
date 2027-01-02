@@ -36,6 +36,15 @@ public class UnreconcilePaymentAppService : ApplicationService, IUnreconcilePaym
 
     private Guid CreateGuid() => LazyServiceProvider != null ? GuidGenerator.Create() : Guid.NewGuid();
 
+    private async Task ValidateUnreconcilePostingPeriodsAsync(Guid companyId, System.Collections.Generic.IEnumerable<DateTime> postingDates)
+    {
+        if (_postingOrchestrator is null) return;
+        foreach (var date in postingDates.Select(d => d.Date).Distinct())
+        {
+            await _postingOrchestrator.ValidatePostingPeriodAsync(companyId, date, "UnreconcilePayment");
+        }
+    }
+
     public async Task<UnreconcilePaymentDto> GetAsync(Guid id)
     {
         var entity = (await _repository.WithDetailsAsync()).First(u => u.Id == id);
@@ -124,6 +133,8 @@ public class UnreconcilePaymentAppService : ApplicationService, IUnreconcilePaym
             }
             resolvedPles[allocation.PaymentLedgerEntryId] = ple;
         }
+
+        await ValidateUnreconcilePostingPeriodsAsync(entity.CompanyId, resolvedPles.Values.Select(p => p.PostingDate));
 
         entity.Submit();
 
@@ -275,6 +286,16 @@ public class UnreconcilePaymentAppService : ApplicationService, IUnreconcilePaym
     public async Task<UnreconcilePaymentDto> CancelAsync(Guid id)
     {
         var entity = (await _repository.WithDetailsAsync()).First(u => u.Id == id);
+        var pleDates = new System.Collections.Generic.List<DateTime>();
+        foreach (var allocation in entity.Allocations)
+        {
+            var pleForGuard = await _pleRepository.FindAsync(allocation.PaymentLedgerEntryId);
+            if (pleForGuard != null)
+            {
+                pleDates.Add(pleForGuard.PostingDate);
+            }
+        }
+        await ValidateUnreconcilePostingPeriodsAsync(entity.CompanyId, pleDates);
         entity.Cancel();
 
         var soRepo = LazyServiceProvider?.LazyGetService<IRepository<Sales.Entities.SalesOrder, Guid>>();

@@ -8,6 +8,7 @@ import { PosClosingService } from '../../proxy/sales/pos-closing.service';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { VoucherLedgerComponent } from '../../shared/components/voucher-ledger/voucher-ledger.component';
 import type { PosClosingDto } from '../../proxy/sales/models';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
@@ -15,7 +16,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 @Component({
   selector: 'app-pos-closing-detail',
   standalone: true,
-  imports: [CommonModule, LocalizationPipe, StatusBadgeComponent, BreadcrumbComponent, ActivityLogComponent, VoucherLedgerComponent, RouterLink],
+  imports: [CommonModule, LocalizationPipe, StatusBadgeComponent, BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent, VoucherLedgerComponent, RouterLink],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-breadcrumb />
@@ -171,6 +172,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
             [showStock]="false"
             [showAccounting]="true" />
         }
+        <app-document-connections documentType="PosClosingEntry" [documentId]="entryId" />
         <app-activity-log documentType="PosClosingEntry" [documentId]="entryId" />
       }
     </div>

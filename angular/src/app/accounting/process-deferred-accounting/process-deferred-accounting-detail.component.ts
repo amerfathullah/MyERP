@@ -12,11 +12,13 @@ import type { DeferredAccountingPreviewDto, ProcessDeferredAccountingDto } from 
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 import { Subscription } from 'rxjs';
+import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 
 @Component({
   selector: 'app-process-deferred-accounting-detail',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterModule, LocalizationPipe],
+  imports: [CommonModule, ReactiveFormsModule, RouterModule, LocalizationPipe, ActivityLogComponent, DocumentConnectionsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="card">
@@ -156,6 +158,10 @@ import { Subscription } from 'rxjs';
         </form>
       </div>
     </div>
+    @if (!isNew && process?.id) {
+      <app-document-connections documentType="ProcessDeferredAccounting" [documentId]="process!.id!" />
+      <app-activity-log documentType="ProcessDeferredAccounting" [documentId]="process!.id!" />
+    }
   `
 })
 export class ProcessDeferredAccountingDetailComponent implements OnInit, OnDestroy {

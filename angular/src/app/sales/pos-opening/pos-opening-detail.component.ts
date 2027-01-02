@@ -7,12 +7,13 @@ import { PosOpeningService } from '../../proxy/sales/pos-opening.service';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-pos-opening-detail',
   standalone: true,
-  imports: [CommonModule, RouterLink, LocalizationPipe, StatusBadgeComponent, BreadcrumbComponent, ActivityLogComponent],
+  imports: [CommonModule, RouterLink, LocalizationPipe, StatusBadgeComponent, BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-breadcrumb />
@@ -104,6 +105,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
           </div>
         }
 
+        <app-document-connections documentType="PosOpeningEntry" [documentId]="entryId" />
         <app-activity-log documentType="PosOpeningEntry" [documentId]="entryId" />
       }
     </div>

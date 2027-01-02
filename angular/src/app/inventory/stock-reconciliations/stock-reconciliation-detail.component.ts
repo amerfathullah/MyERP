@@ -14,12 +14,13 @@ import type { StockReconciliationDto } from '../../proxy/dtos/models';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { VoucherLedgerComponent } from '../../shared/components/voucher-ledger/voucher-ledger.component';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-stock-reconciliation-detail', standalone: true,
-  imports: [BreadcrumbComponent, CommonModule, PageModule, LocalizationPipe, StatusBadgeComponent, ActivityLogComponent, VoucherLedgerComponent],
+  imports: [BreadcrumbComponent, CommonModule, PageModule, LocalizationPipe, StatusBadgeComponent, ActivityLogComponent, DocumentConnectionsComponent, VoucherLedgerComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <abp-page [title]="'::StockReconciliations' | abpLocalization">
@@ -90,6 +91,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
             <app-voucher-ledger voucherType="StockReconciliation" [voucherId]="d.id" />
           </div>
         }
+        <app-document-connections documentType="StockReconciliation" [documentId]="d.id!" />
         <app-activity-log documentType="StockReconciliation" [documentId]="d.id!" />
       }
     </abp-page>

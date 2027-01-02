@@ -1337,7 +1337,7 @@ public class DocumentPostingOrchestrator : DomainService
     /// Users with the period's exempted role can bypass.
     /// Public so cancel paths can also validate before reversing.
     /// </summary>
-    public async Task ValidatePostingPeriodAsync(Guid companyId, DateTime postingDate, string documentType, IEnumerable<string>? currentUserRoles = null)
+    public virtual async Task ValidatePostingPeriodAsync(Guid companyId, DateTime postingDate, string documentType, IEnumerable<string>? currentUserRoles = null)
     {
         // Check accounts frozen date — uses cached company settings (5-min TTL)
         // to avoid hitting the database on every single posting operation.

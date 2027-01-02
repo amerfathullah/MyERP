@@ -108,6 +108,7 @@ public class ShareTransferService : DomainService
             {
                 var companyHolder = await GetOrCreateCompanyShareholderAsync(transfer.CompanyId, companyTitle, transfer.TenantId);
                 var toHolder = await _shareholderRepository.GetAsync(transfer.ToShareholderId!.Value);
+                ValidateSharesHeld(toHolder, transfer);
 
                 companyHolder.RemoveShareBalanceRange(transfer.ShareTypeId, transfer.FromNo, transfer.ToNo);
                 toHolder.RemoveShareBalanceRange(transfer.ShareTypeId, transfer.FromNo, transfer.ToNo);
@@ -132,6 +133,7 @@ public class ShareTransferService : DomainService
             {
                 var toHolder = await _shareholderRepository.GetAsync(transfer.ToShareholderId!.Value);
                 var fromHolder = await _shareholderRepository.GetAsync(transfer.FromShareholderId!.Value);
+                ValidateSharesHeld(toHolder, transfer);
 
                 toHolder.RemoveShareBalanceRange(transfer.ShareTypeId, transfer.FromNo, transfer.ToNo);
                 fromHolder.AddShareBalance(transfer.ShareTypeId, transfer.FromNo, transfer.ToNo, transfer.Rate);

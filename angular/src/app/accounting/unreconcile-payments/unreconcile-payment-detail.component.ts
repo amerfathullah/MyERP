@@ -7,6 +7,8 @@ import { ToasterService, ConfirmationService } from '@abp/ng.theme.shared';
 import { UnreconcilePaymentService } from '../../proxy/accounting/unreconcile-payment.service';
 import type { UnreconcilePaymentDto } from '../../proxy/accounting/models';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
+import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 const STATUS_LABELS = ['Draft', 'Submitted', 'Approved', 'Posted', 'Cancelled'];
@@ -15,7 +17,7 @@ const VOUCHER_TYPE_LABELS = ['Payment Entry', 'Journal Entry'];
 @Component({
   selector: 'app-unreconcile-payment-detail',
   standalone: true,
-  imports: [BreadcrumbComponent, CommonModule, RouterModule, PageModule, LocalizationPipe],
+  imports: [BreadcrumbComponent, CommonModule, RouterModule, PageModule, LocalizationPipe, ActivityLogComponent, DocumentConnectionsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <abp-page [title]="'::UnreconcilePayments' | abpLocalization">
@@ -51,6 +53,8 @@ const VOUCHER_TYPE_LABELS = ['Payment Entry', 'Journal Entry'];
             </div>
           }
         </div></div>
+        <app-document-connections documentType="UnreconcilePayment" [documentId]="d.id!" />
+        <app-activity-log documentType="UnreconcilePayment" [documentId]="d.id!" />
       }
     </abp-page>
   `,

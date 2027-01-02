@@ -304,25 +304,57 @@ public class SubcontractingInwardOrderAppService : ApplicationService, ISubcontr
     {
         var entity = await _repository.GetAsync(id);
         var previousStatus = entity.Status.ToString();
-        entity.Cancel();
 
-        // Reverse any stock received against this SCIO so cancellation never strands phantom inventory.
-        if (entity.Items.Any(i => i.ReceivedQty > 0m))
+        // Guard stock-frozen period before cancelling a received SCIO
+        var hasReceived = entity.Items.Any(i => i.ReceivedQty > 0m);
+        List<Inventory.Entities.StockLedgerEntry>? receivedSles = null;
+        if (hasReceived)
         {
-            var sleRepo = LazyServiceProvider?.LazyGetService<IRepository<Inventory.Entities.StockLedgerEntry, Guid>>();
-            if (sleRepo != null)
+            var sleRepoForGuard = LazyServiceProvider?.LazyGetService<IRepository<Inventory.Entities.StockLedgerEntry, Guid>>();
+            if (sleRepoForGuard != null)
             {
-                var receivedSles = await sleRepo.GetListAsync(s =>
+                receivedSles = await sleRepoForGuard.GetListAsync(s =>
                     s.VoucherType == "SubcontractingInwardOrder"
                     && s.VoucherId == entity.Id
                     && !s.IsCancelled);
+            }
+
+            var companyRepo = LazyServiceProvider?.LazyGetService<IRepository<MyERP.Core.Entities.Company, Guid>>();
+            if (companyRepo != null)
+            {
+                var company = await companyRepo.FindAsync(entity.CompanyId);
+                if (company?.StockFrozenUpto.HasValue == true)
+                {
+                    var checkDates = receivedSles != null && receivedSles.Count > 0
+                        ? receivedSles.Select(s => s.PostingDate.Date).Distinct()
+                        : new[] { entity.OrderDate.Date };
+                    foreach (var d in checkDates)
+                    {
+                        if (d <= company.StockFrozenUpto.Value.Date)
+                        {
+                            throw new BusinessException(MyERPDomainErrorCodes.StockFrozenPeriod)
+                                .WithData("postingDate", d.ToString("yyyy-MM-dd"))
+                                .WithData("frozenUpto", company.StockFrozenUpto.Value.ToString("yyyy-MM-dd"));
+                        }
+                    }
+                }
+            }
+        }
+
+        entity.Cancel();
+
+        // Reverse any stock received against this SCIO at its original SLE posting date so cancellation never strands phantom inventory.
+        if (hasReceived)
+        {
+            if (receivedSles != null)
+            {
                 foreach (var sle in receivedSles)
                 {
                     var revRate = sle.QuantityChange != 0m
                         ? Math.Abs(sle.StockValueDifference / sle.QuantityChange)
                         : sle.ValuationRate;
                     var revSle = await _stockValuationService.CreateLedgerEntryAsync(
-                        entity.CompanyId, sle.ItemId, sle.WarehouseId, MalaysiaTime.Now,
+                        entity.CompanyId, sle.ItemId, sle.WarehouseId, sle.PostingDate,
                         -sle.QuantityChange, revRate, "SubcontractingInwardOrder", entity.Id, entity.TenantId);
                     await _binService.ApplyStockMovementAsync(
                         sle.ItemId, sle.WarehouseId, -sle.QuantityChange, revSle.StockValueDifference, entity.TenantId);
@@ -333,7 +365,7 @@ public class SubcontractingInwardOrderAppService : ApplicationService, ISubcontr
                 foreach (var item in entity.Items.Where(i => i.ReceivedQty > 0m && i.WarehouseId.HasValue))
                 {
                     var revSle = await _stockValuationService.CreateLedgerEntryAsync(
-                        entity.CompanyId, item.ItemId, item.WarehouseId!.Value, MalaysiaTime.Now,
+                        entity.CompanyId, item.ItemId, item.WarehouseId!.Value, entity.OrderDate,
                         -item.ReceivedQty, item.ServiceCostPerQty, "SubcontractingInwardOrder", entity.Id, entity.TenantId);
                     await _binService.ApplyStockMovementAsync(
                         item.ItemId, item.WarehouseId.Value, -item.ReceivedQty,

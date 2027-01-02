@@ -324,6 +324,23 @@ public class ShareTransferAppService : ApplicationService, IShareTransferAppServ
     public async Task<ShareTransferDto> CancelAsync(Guid id)
     {
         var transfer = await _repository.GetAsync(id);
+
+        // Block cancelling Share Transfer while an active linked Journal Entry exists
+        var jeRepo = LazyServiceProvider?.LazyGetService<IRepository<JournalEntry, Guid>>();
+        if (jeRepo != null)
+        {
+            var activeJe = (await jeRepo.GetQueryableAsync())
+                .FirstOrDefault(j => j.ReferenceType == "ShareTransfer"
+                    && j.ReferenceId == transfer.Id
+                    && (j.Status == DocumentStatus.Submitted || j.Status == DocumentStatus.Posted));
+            if (activeJe != null)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.CannotCancelWithSubmittedDependents)
+                    .WithData("documentType", "ShareTransfer")
+                    .WithData("dependent", $"Journal Entry {activeJe.EntryNumber ?? activeJe.Id.ToShortCode()}");
+            }
+        }
+
         var company = await _companyRepository.GetAsync(transfer.CompanyId);
         await _shareTransferService.CancelAsync(transfer, company.Name);
         await _repository.UpdateAsync(transfer);
@@ -367,6 +384,8 @@ public class ShareTransferAppService : ApplicationService, IShareTransferAppServ
             throw new BusinessException(MyERPDomainErrorCodes.ShareTransferMissingAccount)
                 .WithData("field", "AssetAccount");
         }
+
+        await ValidateCreateJournalEntryGuardsAsync(transfer);
 
         var fyRepo = LazyServiceProvider.LazyGetRequiredService<IRepository<FiscalYear, Guid>>();
         var fyQuery = await fyRepo.GetQueryableAsync();
@@ -418,6 +437,29 @@ public class ShareTransferAppService : ApplicationService, IShareTransferAppServ
             $"Journal Entry {je.EntryNumber ?? je.Id.ToShortCode()} created for amount {transfer.Amount:C}");
 
         return je;
+    }
+
+    private async Task ValidateCreateJournalEntryGuardsAsync(ShareTransfer transfer)
+    {
+        var jeRepo = LazyServiceProvider?.LazyGetService<IRepository<JournalEntry, Guid>>();
+        if (jeRepo != null)
+        {
+            var existingJe = (await jeRepo.GetQueryableAsync())
+                .FirstOrDefault(j => j.ReferenceType == "ShareTransfer"
+                    && j.ReferenceId == transfer.Id
+                    && j.Status != DocumentStatus.Cancelled);
+            if (existingJe != null)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Journal Entry {existingJe.EntryNumber ?? existingJe.Id.ToShortCode()} already exists for this Share Transfer.");
+            }
+        }
+
+        var orchestrator = LazyServiceProvider?.LazyGetService<DocumentPostingOrchestrator>();
+        if (orchestrator != null)
+        {
+            await orchestrator.ValidatePostingPeriodAsync(transfer.CompanyId, transfer.Date, "ShareTransfer");
+        }
     }
 
     private async Task PopulateAndValidateShareholdersAsync(ShareTransfer transfer)
