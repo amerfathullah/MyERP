@@ -299,7 +299,7 @@ export class EinvoiceConsolidationComponent implements OnInit {
   confirmCancel(): void {
     const target = this.cancelTarget();
     const reason = this.cancelReason().trim();
-    if (!target?.lhdnSubmissionId || !reason || this.isCancelling()) return;
+    if (!target?.lhdnSubmissionId || !reason || reason.length > 300 || this.isCancelling()) return;
     if (this.isCancellationWindowExpired(target)) {
       this.toaster.error('::CancellationNotAllowedAfter72Hours');
       return;

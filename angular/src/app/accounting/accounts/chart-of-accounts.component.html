@@ -189,6 +189,11 @@
                 <span class="badge bg-secondary text-white me-1">Disabled</span>
               }
               <span class="ms-auto d-flex align-items-center gap-1">
+                @if (node.balance) {
+                  <span class="small font-monospace me-2" [class.fw-semibold]="node.isGroup" [class.text-danger]="node.balance < 0" [class.text-muted]="node.balance >= 0">
+                    {{ (node.balance < 0 ? -node.balance : node.balance) | number:'1.2-2' }} {{ node.balance < 0 ? 'Cr' : 'Dr' }}
+                  </span>
+                }
                 @if (node.isGroup) {
                   <button type="button" class="btn btn-link btn-sm py-0 px-1 text-decoration-none"
                     [title]="'::AddChild' | abpLocalization" (click)="addAccount(node.id)">

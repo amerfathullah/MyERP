@@ -63,6 +63,7 @@ public class ProspectAppService : ApplicationService, IProspectAppService
         entity.Notes = input.Notes;
 
         await _repository.InsertAsync(entity);
+        await LogDocumentActivityAsync(entity, "Created", string.Empty, "Open", $"Created Prospect {entity.ProspectName}");
         return MapToDto(entity);
     }
 
@@ -72,7 +73,21 @@ public class ProspectAppService : ApplicationService, IProspectAppService
         var entity = await _repository.GetAsync(id);
         entity.ConvertToCustomer(customerId);
         await _repository.UpdateAsync(entity);
+        await LogDocumentActivityAsync(entity, "Converted", "Open", "Converted", $"Converted Prospect {entity.ProspectName} to Customer");
         return MapToDto(entity);
+    }
+
+    private async Task LogDocumentActivityAsync(Prospect entity, string action, string fromStatus, string toStatus, string description)
+    {
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo == null) return;
+
+        var id = LazyServiceProvider?.LazyGetService<Volo.Abp.Guids.IGuidGenerator>()?.Create() ?? Guid.NewGuid();
+        var userId = LazyServiceProvider?.LazyGetService<Volo.Abp.Users.ICurrentUser>()?.Id;
+        var tenantId = LazyServiceProvider?.LazyGetService<Volo.Abp.MultiTenancy.ICurrentTenant>()?.Id;
+        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+            id, "Prospect", entity.Id, action, entity.CompanyId,
+            entity.ProspectName, fromStatus, toStatus, userId, description, tenantId));
     }
 
     [Authorize(MyERPPermissions.Leads.Edit)]
@@ -295,6 +310,7 @@ public class ContractAppService : ApplicationService, IContractAppService
         entity.RecalculateFulfilmentStatus(MalaysiaTime.Now);
 
         await _repository.InsertAsync(entity);
+        await LogDocumentActivityAsync(entity, "Created", string.Empty, entity.Status.ToString(), $"Created Contract {entity.ContractNumber}");
         return MapToDto(entity);
     }
 
@@ -330,8 +346,10 @@ public class ContractAppService : ApplicationService, IContractAppService
     public async Task<ContractDto> SignAsync(Guid id)
     {
         var entity = await _repository.GetAsync(id);
+        var fromStatus = entity.Status.ToString();
         entity.Sign(MalaysiaTime.Now);
         await _repository.UpdateAsync(entity);
+        await LogDocumentActivityAsync(entity, "Signed", fromStatus, entity.Status.ToString(), $"Signed Contract {entity.ContractNumber}");
         return MapToDto(entity);
     }
 
@@ -339,8 +357,10 @@ public class ContractAppService : ApplicationService, IContractAppService
     public async Task<ContractDto> RenewAsync(Guid id, DateTime newEndDate)
     {
         var entity = await _repository.GetAsync(id);
+        var fromStatus = entity.Status.ToString();
         entity.Renew(newEndDate);
         await _repository.UpdateAsync(entity);
+        await LogDocumentActivityAsync(entity, "Renewed", fromStatus, entity.Status.ToString(), $"Renewed Contract {entity.ContractNumber} until {newEndDate:yyyy-MM-dd}");
         return MapToDto(entity);
     }
 
@@ -348,9 +368,24 @@ public class ContractAppService : ApplicationService, IContractAppService
     public async Task<ContractDto> CancelAsync(Guid id)
     {
         var entity = await _repository.GetAsync(id);
+        var fromStatus = entity.Status.ToString();
         entity.Cancel();
         await _repository.UpdateAsync(entity);
+        await LogDocumentActivityAsync(entity, "Cancelled", fromStatus, entity.Status.ToString(), $"Cancelled Contract {entity.ContractNumber}");
         return MapToDto(entity);
+    }
+
+    private async Task LogDocumentActivityAsync(Contract entity, string action, string fromStatus, string toStatus, string description)
+    {
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo == null) return;
+
+        var id = LazyServiceProvider?.LazyGetService<Volo.Abp.Guids.IGuidGenerator>()?.Create() ?? Guid.NewGuid();
+        var userId = LazyServiceProvider?.LazyGetService<Volo.Abp.Users.ICurrentUser>()?.Id;
+        var tenantId = LazyServiceProvider?.LazyGetService<Volo.Abp.MultiTenancy.ICurrentTenant>()?.Id;
+        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+            id, "Contract", entity.Id, action, entity.CompanyId,
+            entity.ContractNumber, fromStatus, toStatus, userId, description, tenantId));
     }
 
     [Authorize(MyERPPermissions.Leads.Edit)]
@@ -517,6 +552,7 @@ public class ShipmentAppService : ApplicationService, IShipmentAppService
         }
 
         await _repository.InsertAsync(entity);
+        await LogDocumentActivityAsync(entity, "Created", string.Empty, entity.Status.ToString(), $"Created Shipment {entity.ShipmentNumber}");
         return MapToDto(entity);
     }
 
@@ -612,8 +648,10 @@ public class ShipmentAppService : ApplicationService, IShipmentAppService
     public async Task<ShipmentDto> SubmitAsync(Guid id)
     {
         var entity = await _repository.GetAsync(id);
+        var fromStatus = entity.Status.ToString();
         entity.Submit();
         await _repository.UpdateAsync(entity);
+        await LogDocumentActivityAsync(entity, "Submitted", fromStatus, entity.Status.ToString(), $"Submitted Shipment {entity.ShipmentNumber}");
         return MapToDto(entity);
     }
 
@@ -621,8 +659,10 @@ public class ShipmentAppService : ApplicationService, IShipmentAppService
     public async Task<ShipmentDto> MarkInTransitAsync(Guid id)
     {
         var entity = await _repository.GetAsync(id);
+        var fromStatus = entity.Status.ToString();
         entity.MarkInTransit();
         await _repository.UpdateAsync(entity);
+        await LogDocumentActivityAsync(entity, "InTransit", fromStatus, entity.Status.ToString(), $"Marked Shipment {entity.ShipmentNumber} in transit");
         return MapToDto(entity);
     }
 
@@ -630,8 +670,10 @@ public class ShipmentAppService : ApplicationService, IShipmentAppService
     public async Task<ShipmentDto> MarkDeliveredAsync(Guid id)
     {
         var entity = await _repository.GetAsync(id);
+        var fromStatus = entity.Status.ToString();
         entity.MarkDelivered(DateTime.UtcNow);
         await _repository.UpdateAsync(entity);
+        await LogDocumentActivityAsync(entity, "Delivered", fromStatus, entity.Status.ToString(), $"Marked Shipment {entity.ShipmentNumber} delivered");
         return MapToDto(entity);
     }
 
@@ -639,9 +681,24 @@ public class ShipmentAppService : ApplicationService, IShipmentAppService
     public async Task<ShipmentDto> CancelAsync(Guid id)
     {
         var entity = await _repository.GetAsync(id);
+        var fromStatus = entity.Status.ToString();
         entity.Cancel();
         await _repository.UpdateAsync(entity);
+        await LogDocumentActivityAsync(entity, "Cancelled", fromStatus, entity.Status.ToString(), $"Cancelled Shipment {entity.ShipmentNumber}");
         return MapToDto(entity);
+    }
+
+    private async Task LogDocumentActivityAsync(Shipment entity, string action, string fromStatus, string toStatus, string description)
+    {
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo == null) return;
+
+        var id = LazyServiceProvider?.LazyGetService<Volo.Abp.Guids.IGuidGenerator>()?.Create() ?? Guid.NewGuid();
+        var userId = LazyServiceProvider?.LazyGetService<Volo.Abp.Users.ICurrentUser>()?.Id;
+        var tenantId = LazyServiceProvider?.LazyGetService<Volo.Abp.MultiTenancy.ICurrentTenant>()?.Id;
+        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+            id, "Shipment", entity.Id, action, entity.CompanyId,
+            entity.ShipmentNumber, fromStatus, toStatus, userId, description, tenantId));
     }
 
     [Authorize(MyERPPermissions.SalesOrders.Delete)]

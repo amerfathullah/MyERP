@@ -417,21 +417,31 @@ public class AccountAppService :
             .OrderBy(a => a.AccountCode)
             .ToList();
 
-        var nodes = accounts.Select(a => new AccountTreeNodeDto
+        var balances = BalanceService != null
+            ? await BalanceService.GetTrialBalanceAsync(companyId, MalaysiaTime.Now)
+            : null;
+
+        var nodes = accounts.Select(a =>
         {
-            Id = a.Id,
-            CompanyId = a.CompanyId,
-            AccountCode = a.AccountCode,
-            AccountName = a.AccountName,
-            AccountType = a.AccountType,
-            AccountSubType = a.AccountSubType,
-            ParentAccountId = a.ParentAccountId,
-            IsGroup = a.IsGroup,
-            Currency = a.Currency,
-            IsFrozen = a.IsFrozen,
-            IsActive = a.IsActive,
-            IncludeInGross = a.IncludeInGross,
-            Balance = 0
+            var leafBalance = balances != null && balances.TryGetValue(a.Id, out var bal)
+                ? Math.Round(bal.Balance, 2, MidpointRounding.AwayFromZero)
+                : 0m;
+            return new AccountTreeNodeDto
+            {
+                Id = a.Id,
+                CompanyId = a.CompanyId,
+                AccountCode = a.AccountCode,
+                AccountName = a.AccountName,
+                AccountType = a.AccountType,
+                AccountSubType = a.AccountSubType,
+                ParentAccountId = a.ParentAccountId,
+                IsGroup = a.IsGroup,
+                Currency = a.Currency,
+                IsFrozen = a.IsFrozen,
+                IsActive = a.IsActive,
+                IncludeInGross = a.IncludeInGross,
+                Balance = leafBalance,
+            };
         }).ToList();
 
         var nodeMap = nodes.ToDictionary(n => n.Id);
@@ -449,7 +459,32 @@ public class AccountAppService :
             }
         }
 
+        // Per ERPNext PR #73118 (get_account_balances_coa): roll up child balances bottom-up
+        // and round each parent balance after summing so sub-cent noise does not accumulate.
+        foreach (var root in rootNodes)
+        {
+            RollupTreeBalances(root);
+        }
+
         return rootNodes;
+    }
+
+    private static decimal RollupTreeBalances(AccountTreeNodeDto node)
+    {
+        if (node.Children.Count == 0)
+        {
+            node.Balance = Math.Round(node.Balance, 2, MidpointRounding.AwayFromZero);
+            return node.Balance;
+        }
+
+        var sum = node.Balance;
+        foreach (var child in node.Children)
+        {
+            sum += RollupTreeBalances(child);
+        }
+
+        node.Balance = Math.Round(sum, 2, MidpointRounding.AwayFromZero);
+        return node.Balance;
     }
 
     /// <summary>

@@ -120,6 +120,7 @@ public class BatchAppService : ApplicationService, IBatchAppService
         batch.ValidateDates();
 
         await _repository.InsertAsync(batch);
+        await LogDocumentActivityAsync(batch, "Created", string.Empty, "Active", $"Created Batch {batch.BatchNo}");
         return ObjectMapper.Map<Batch, BatchDto>(batch);
     }
 
@@ -129,6 +130,7 @@ public class BatchAppService : ApplicationService, IBatchAppService
         var batch = await _repository.GetAsync(id);
         batch.IsDisabled = true;
         await _repository.UpdateAsync(batch);
+        await LogDocumentActivityAsync(batch, "Disabled", "Active", "Disabled", $"Disabled Batch {batch.BatchNo}");
     }
 
     /// <summary>
@@ -515,6 +517,7 @@ public class BatchAppService : ApplicationService, IBatchAppService
         var createdEntry = await _stockEntryAppService.CreateAsync(createEntryDto);
         await _stockEntryAppService.SubmitAsync(createdEntry.Id);
         await _stockEntryAppService.PostAsync(createdEntry.Id);
+        await LogDocumentActivityAsync(sourceBatch, "Split", "Active", "Active", $"Split {input.SplitQuantity:N2} from Batch {sourceBatch.BatchNo} into {newBatch.BatchNo}");
 
         return new SplitBatchResultDto
         {
@@ -609,6 +612,7 @@ public class BatchAppService : ApplicationService, IBatchAppService
         var createdEntry = await _stockEntryAppService.CreateAsync(createEntryDto);
         await _stockEntryAppService.SubmitAsync(createdEntry.Id);
         await _stockEntryAppService.PostAsync(createdEntry.Id);
+        await LogDocumentActivityAsync(batch, "Moved", "Active", "Active", $"Moved {input.Quantity:N2} of Batch {batch.BatchNo} from {sourceWarehouse.Name} to {targetWarehouse.Name}");
 
         return new MoveBatchResultDto
         {
@@ -616,6 +620,19 @@ public class BatchAppService : ApplicationService, IBatchAppService
             StockEntryId = createdEntry.Id,
             StockEntryNumber = createdEntry.EntryNumber,
         };
+    }
+
+    private async Task LogDocumentActivityAsync(Batch batch, string action, string fromStatus, string toStatus, string description)
+    {
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo == null) return;
+
+        var id = LazyServiceProvider?.LazyGetService<Volo.Abp.Guids.IGuidGenerator>()?.Create() ?? Guid.NewGuid();
+        var userId = LazyServiceProvider?.LazyGetService<Volo.Abp.Users.ICurrentUser>()?.Id;
+        var tenantId = LazyServiceProvider?.LazyGetService<Volo.Abp.MultiTenancy.ICurrentTenant>()?.Id;
+        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+            id, "Batch", batch.Id, action, Guid.Empty,
+            batch.BatchNo, fromStatus, toStatus, userId, description, tenantId));
     }
 
     /// <summary>

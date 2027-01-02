@@ -255,6 +255,11 @@ describe('E-Invoice B2C Consolidation Logic', () => {
       lhdnSubmittedAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
     };
     comp.openCancelModal(activeConsol);
+    // Reason exceeding LHDN 300-char limit must not invoke API
+    comp.cancelReason.set('z'.repeat(301));
+    comp.confirmCancel();
+    expect(eInvoiceMock.cancel).not.toHaveBeenCalled();
+
     comp.cancelReason.set('  Incorrect invoice amount  ');
     comp.confirmCancel();
     expect(eInvoiceMock.cancel).toHaveBeenCalledWith({ submissionId: 'sub-ok', reason: 'Incorrect invoice amount' });

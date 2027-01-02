@@ -243,7 +243,7 @@
           </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-secondary btn-sm" (click)="closeOriginalInvoicesModal()">{{ '::Close' | abpLocalization }}</button>
-            @if (!sel.eInvoiceStatus || sel.eInvoiceStatus === 'NotSubmitted' || sel.eInvoiceStatus === 'Invalid' || sel.eInvoiceStatus === 'Rejected') {
+            @if (!sel.eInvoiceStatus || sel.eInvoiceStatus === 'NotSubmitted' || sel.eInvoiceStatus === 'Invalid' || sel.eInvoiceStatus === 'Rejected' || sel.eInvoiceStatus === 'Failed') {
               <button type="button" class="btn btn-primary btn-sm" (click)="submitConsolidatedToLhdn(sel); closeOriginalInvoicesModal()">
                 <i class="fa fa-cloud-arrow-up me-1"></i>{{ '::SubmitToLhdn' | abpLocalization }}
               </button>
@@ -282,15 +282,19 @@
             <textarea
               class="form-control form-control-sm"
               rows="3"
+              maxlength="300"
               [ngModel]="cancelReason()"
               (ngModelChange)="cancelReason.set($event)"
               [placeholder]="'::LhdnCancelReasonPlaceholder' | abpLocalization"></textarea>
+            <div class="text-end small mt-1" [class.text-danger]="cancelReason().trim().length > 300" [class.text-muted]="cancelReason().trim().length <= 300">
+              {{ cancelReason().trim().length }}/300
+            </div>
           </div>
           <div class="modal-footer py-2">
             <button type="button" class="btn btn-sm btn-secondary" (click)="closeCancelModal()" [disabled]="isCancelling()">
               {{ '::Close' | abpLocalization }}
             </button>
-            <button type="button" class="btn btn-sm btn-danger" (click)="confirmCancel()" [disabled]="!cancelReason().trim() || isCancelling()">
+            <button type="button" class="btn btn-sm btn-danger" (click)="confirmCancel()" [disabled]="!cancelReason().trim() || cancelReason().trim().length > 300 || isCancelling()">
               @if (isCancelling()) { <span class="spinner-border spinner-border-sm me-1"></span> }
               {{ '::ConfirmCancel' | abpLocalization }}
             </button>

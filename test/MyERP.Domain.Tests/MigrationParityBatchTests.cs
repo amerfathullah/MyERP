@@ -3380,6 +3380,94 @@ public class MigrationParityBatchTests
             Arg.Any<bool>(), Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task AccountAppService_GetTreeAsync_PopulatesAndRollsUpRoundedBalances_PR73118()
+    {
+        var companyId = Guid.NewGuid();
+        var rootId = Guid.NewGuid();
+        var cashId = Guid.NewGuid();
+        var bankId = Guid.NewGuid();
+
+        var rootAcc = new Account(rootId, companyId, "1000", "Assets", MyERP.Accounting.AccountType.Asset) { IsGroup = true };
+        var cashAcc = new Account(cashId, companyId, "1100", "Cash", MyERP.Accounting.AccountType.Asset) { ParentAccountId = rootId };
+        var bankAcc = new Account(bankId, companyId, "1200", "Bank", MyERP.Accounting.AccountType.Asset) { ParentAccountId = rootId };
+
+        var accountRepo = Substitute.For<IRepository<Account, Guid>>();
+        accountRepo.GetQueryableAsync().Returns(new[] { rootAcc, cashAcc, bankAcc }.AsQueryable());
+
+        var je = new JournalEntry(Guid.NewGuid(), companyId, Guid.NewGuid(), DateTime.Today);
+        je.AddLine(cashId, 10.004m, isDebit: true);
+        je.AddLine(cashId, 10.004m, isDebit: true);
+        je.AddLine(bankId, 5.00m, isDebit: true);
+        je.AddLine(bankId, 8.00m, isDebit: false);
+        je.AddLine(Guid.NewGuid(), 17.008m, isDebit: false);
+        je.Post();
+
+        var jeRepo = Substitute.For<IRepository<JournalEntry, Guid>>();
+        jeRepo.GetListAsync(Arg.Any<Expression<Func<JournalEntry, bool>>>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(new List<JournalEntry> { je });
+
+        var lineRepo = Substitute.For<IRepository<JournalEntryLine, Guid>>();
+        lineRepo.GetListAsync(Arg.Any<Expression<Func<JournalEntryLine, bool>>>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(je.Lines.ToList());
+
+        var closingRepo = Substitute.For<IRepository<AccountClosingBalance, Guid>>();
+        var balanceSvc = new AccountBalanceService(jeRepo, lineRepo, closingRepo, accountRepo);
+        var svc = new MyERP.Accounting.AccountAppService(accountRepo, accountBalanceService: balanceSvc);
+
+        var tree = await svc.GetTreeAsync(companyId);
+
+        tree.Count.ShouldBe(1);
+        var rootNode = tree[0];
+        // Per ERPNext PR #73118: sum before rounding (10.004 + 10.004 = 20.008 -> 20.01), then roll up into parent (20.01 - 3.00 = 17.01)
+        rootNode.Children.Single(c => c.Id == cashId).Balance.ShouldBe(20.01m);
+        rootNode.Children.Single(c => c.Id == bankId).Balance.ShouldBe(-3.00m);
+        rootNode.Balance.ShouldBe(17.01m);
+    }
+
+    [Fact]
+    public async Task Contract_And_Shipment_LogDocumentActivity()
+    {
+        var companyId = Guid.NewGuid();
+        var activityLogRepo = Substitute.For<IRepository<MyERP.Core.Entities.DocumentActivityLog, Guid>>();
+        var lazy = Substitute.For<IAbpLazyServiceProvider>();
+        lazy.LazyGetService<IRepository<MyERP.Core.Entities.DocumentActivityLog, Guid>>().Returns(activityLogRepo);
+
+        var contract = new MyERP.CRM.Entities.Contract(
+            Guid.NewGuid(), companyId, "CON-001", "Customer", Guid.NewGuid(), DateTime.Today);
+        var contractRepo = Substitute.For<IRepository<MyERP.CRM.Entities.Contract, Guid>>();
+        contractRepo.GetAsync(contract.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(contract);
+
+        var contractSvc = new MyERP.CRM.ContractAppService(
+            contractRepo,
+            Substitute.For<IRepository<MyERP.CRM.Entities.ContractTemplate, Guid>>(),
+            Substitute.For<IDocumentNumberGenerator>())
+        {
+            LazyServiceProvider = lazy,
+        };
+        await contractSvc.SignAsync(contract.Id);
+
+        await activityLogRepo.Received(1).InsertAsync(
+            Arg.Is<MyERP.Core.Entities.DocumentActivityLog>(l =>
+                l.DocumentType == "Contract" && l.DocumentId == contract.Id && l.ActivityType == "Signed"),
+            Arg.Any<bool>(), Arg.Any<CancellationToken>());
+
+        var shipment = new MyERP.Sales.Entities.Shipment(Guid.NewGuid(), companyId, "SHIP-001");
+        var shipmentRepo = Substitute.For<IRepository<MyERP.Sales.Entities.Shipment, Guid>>();
+        shipmentRepo.GetAsync(shipment.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(shipment);
+
+        var shipmentSvc = new MyERP.CRM.ShipmentAppService(shipmentRepo, Substitute.For<IDocumentNumberGenerator>())
+        {
+            LazyServiceProvider = lazy,
+        };
+        await shipmentSvc.SubmitAsync(shipment.Id);
+
+        await activityLogRepo.Received(1).InsertAsync(
+            Arg.Is<MyERP.Core.Entities.DocumentActivityLog>(l =>
+                l.DocumentType == "Shipment" && l.DocumentId == shipment.Id && l.ActivityType == "Submitted"),
+            Arg.Any<bool>(), Arg.Any<CancellationToken>());
+    }
+
     private static CompanySettingsCache CreateCompanySettingsCache(IRepository<Company, Guid> companyRepo)
     {
         var cache = Substitute.For<IDistributedCache<CompanySettingsCacheItem>>();

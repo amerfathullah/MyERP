@@ -144,6 +144,7 @@ public class MasterProductionScheduleAppService : ApplicationService, IMasterPro
             await forecastRepo.UpdateAsync(linkedForecast);
         }
 
+        await LogDocumentActivityAsync(schedule, "Created", string.Empty, schedule.Status.ToString(), $"Created Master Production Schedule {schedule.ScheduleNumber}");
         return ObjectMapper.Map<MasterProductionSchedule, MasterProductionScheduleDto>(schedule);
     }
 
@@ -634,7 +635,21 @@ public class MasterProductionScheduleAppService : ApplicationService, IMasterPro
         }
 
         await _productionPlanRepository.InsertAsync(plan, autoSave: true);
+        await LogDocumentActivityAsync(schedule, "CreatedProductionPlan", schedule.Status.ToString(), schedule.Status.ToString(), $"Created Production Plan {plan.PlanNumber} from MPS {schedule.ScheduleNumber}");
         return plan.Id;
+    }
+
+    private async Task LogDocumentActivityAsync(MasterProductionSchedule schedule, string action, string fromStatus, string toStatus, string description)
+    {
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo == null) return;
+
+        var id = LazyServiceProvider?.LazyGetService<Volo.Abp.Guids.IGuidGenerator>()?.Create() ?? Guid.NewGuid();
+        var userId = LazyServiceProvider?.LazyGetService<Volo.Abp.Users.ICurrentUser>()?.Id;
+        var tenantId = LazyServiceProvider?.LazyGetService<Volo.Abp.MultiTenancy.ICurrentTenant>()?.Id;
+        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+            id, "MasterProductionSchedule", schedule.Id, action, schedule.CompanyId,
+            schedule.ScheduleNumber, fromStatus, toStatus, userId, description, tenantId));
     }
 
     /// <summary>
