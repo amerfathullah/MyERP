@@ -1169,6 +1169,13 @@ public class PurchaseOrderAppService : ApplicationService, IPurchaseOrderAppServ
         return ObjectMapper.Map<PurchaseOrder, PurchaseOrderDto>(order);
     }
 
+    private async Task<bool> IsAllowEditStockUomQtyForPurchaseAsync()
+    {
+        var settingProvider = LazyServiceProvider?.LazyGetService<Volo.Abp.Settings.ISettingProvider>();
+        return settingProvider != null
+            && await settingProvider.IsTrueAsync(MyERP.Settings.MyERPSettings.Stock.AllowToEditStockUomQtyForPurchase);
+    }
+
     /// <summary>
     /// Update items on a submitted Purchase Order without cancel/amend cycle.
     /// Per ERPNext update_child_qty_rate: modifies qty/rate on active orders with guards.
@@ -1333,23 +1340,27 @@ public class PurchaseOrderAppService : ApplicationService, IPurchaseOrderAppServ
 
             _childItemUpdateService.ValidatePurchaseOrderItemUpdate(poItem, update.Quantity, update.UnitPrice);
 
-            // Per ERPNext PR #59832: cannot change UOM or conversion factor once item is partially/fully received
+            // Per ERPNext PR #59832 & PR #73141: block UOM/factor changes after receipt unless
+            // StockSettings.AllowToEditStockUomQtyForPurchase allows editing conversion factor with UOM unchanged.
+            var allowEditStockQty = await IsAllowEditStockUomQtyForPurchaseAsync();
             _childItemUpdateService.ValidateUomUnchangedAfterFulfilment(
                 poItem.Description,
                 poItem.ReceivedQty,
                 poItem.Uom,
                 update.Uom,
                 poItem.ConversionFactor,
-                update.ConversionFactor);
+                update.ConversionFactor,
+                allowEditStockQty: allowEditStockQty,
+                newQty: update.Quantity);
 
             var newConversionFactor = update.ConversionFactor.HasValue && update.ConversionFactor.Value > 0
                 ? update.ConversionFactor.Value
                 : poItem.ConversionFactor;
 
-            // Guard: cannot reduce qty below already received in stock UOM (per ERPNext PR #58603)
+            // Guard: cannot reduce qty below already received in transaction or stock UOM (ERPNext PR #58603 & #73141)
             var newStockQty = update.Quantity * newConversionFactor;
             var receivedStockQty = poItem.ReceivedQty * poItem.ConversionFactor;
-            if (newStockQty < receivedStockQty)
+            if (newStockQty < receivedStockQty || update.Quantity < poItem.ReceivedQty)
                 throw new BusinessException("MyERP:04019")
                     .WithData("itemId", poItem.ItemId)
                     .WithData("receivedQty", poItem.ReceivedQty)

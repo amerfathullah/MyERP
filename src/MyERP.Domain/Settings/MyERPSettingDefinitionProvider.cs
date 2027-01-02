@@ -27,7 +27,8 @@ public class MyERPSettingDefinitionProvider : SettingDefinitionProvider
             new SettingDefinition(MyERPSettings.Stock.AllowUomWithConversionRateDefinedInItem, "false"),
             new SettingDefinition(MyERPSettings.Stock.AutoCreateSerialAndBatchBundleForOutward, "false"),
             new SettingDefinition(MyERPSettings.Stock.DisableSerialNoAndBatchSelector, "false", isVisibleToClients: true),
-            new SettingDefinition(MyERPSettings.Stock.AutoRepostIncorrectValuationEntries, "false")
+            new SettingDefinition(MyERPSettings.Stock.AutoRepostIncorrectValuationEntries, "false"),
+            new SettingDefinition(MyERPSettings.Stock.AllowToEditStockUomQtyForPurchase, "false", isVisibleToClients: true)
         );
 
         // ═══════════ Selling Settings ═══════════

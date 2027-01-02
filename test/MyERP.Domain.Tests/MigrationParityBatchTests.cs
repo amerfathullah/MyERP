@@ -3468,6 +3468,58 @@ public class MigrationParityBatchTests
             Arg.Any<bool>(), Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public void ChildItemUpdate_AllowEditStockQtyForPurchase_AllowsFactorChangeWhenUomUnchangedAndQtyCoversReceived_PR73141()
+    {
+        var svc = new ChildItemUpdateService();
+
+        // Default (setting disabled): changing conversion factor after partial receipt throws
+        Should.Throw<BusinessException>(() => svc.ValidateUomUnchangedAfterFulfilment(
+            itemDescription: "Steel Rod",
+            fulfilledQty: 2m,
+            currentUom: "Box",
+            newUom: "Box",
+            currentConversionFactor: 10m,
+            newConversionFactor: 12m,
+            allowEditStockQty: false,
+            newQty: 5m)).Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+
+        // Enabled + UOM unchanged + qty >= receivedQty: conversion factor edit allowed (PR #73141)
+        Should.NotThrow(() => svc.ValidateUomUnchangedAfterFulfilment(
+            itemDescription: "Steel Rod",
+            fulfilledQty: 2m,
+            currentUom: "Box",
+            newUom: "Box",
+            currentConversionFactor: 10m,
+            newConversionFactor: 12m,
+            allowEditStockQty: true,
+            newQty: 5m));
+
+        // Enabled + UOM unchanged + qty < receivedQty: rejected even if stock qty >= received stock qty
+        var lowQtyEx = Should.Throw<BusinessException>(() => svc.ValidateUomUnchangedAfterFulfilment(
+            itemDescription: "Steel Rod",
+            fulfilledQty: 2m,
+            currentUom: "Box",
+            newUom: "Box",
+            currentConversionFactor: 10m,
+            newConversionFactor: 30m,
+            allowEditStockQty: true,
+            newQty: 1m));
+        lowQtyEx.Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+        (lowQtyEx.Data["detail"]?.ToString() ?? string.Empty).ShouldContain("less than received quantity");
+
+        // Enabled + UOM itself changed: still rejected
+        Should.Throw<BusinessException>(() => svc.ValidateUomUnchangedAfterFulfilment(
+            itemDescription: "Steel Rod",
+            fulfilledQty: 2m,
+            currentUom: "Box",
+            newUom: "Carton",
+            currentConversionFactor: 10m,
+            newConversionFactor: 12m,
+            allowEditStockQty: true,
+            newQty: 5m)).Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+    }
+
     private static CompanySettingsCache CreateCompanySettingsCache(IRepository<Company, Guid> companyRepo)
     {
         var cache = Substitute.For<IDistributedCache<CompanySettingsCacheItem>>();

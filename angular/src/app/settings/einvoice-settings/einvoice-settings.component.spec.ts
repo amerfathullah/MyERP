@@ -106,4 +106,24 @@ describe('Settings EInvoiceSettingsComponent', () => {
     expect(comp.tinValidationResult()?.isValid).toBe(true);
     expect(comp.isValidatingTin()).toBe(false);
   });
+
+  it('flags missing certificate only when documentVersion is 1.1 and no certificate is configured', () => {
+    const injector = Injector.create({
+      providers: [
+        { provide: EInvoiceSettingsService, useValue: { getConnectionStatus: vi.fn().mockReturnValue(of({})) } },
+        { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+      ],
+    });
+
+    const comp = runInInjectionContext(injector, () => new EInvoiceSettingsComponent());
+    comp.status.set({ isConfigured: true, isConnected: false, isCertificateConfigured: false, documentVersion: '1.0' });
+    comp.credentials.documentVersion = '1.0';
+    expect(comp.isMissingCertificateForSignedVersion()).toBe(false);
+
+    comp.credentials.documentVersion = '1.1';
+    expect(comp.isMissingCertificateForSignedVersion()).toBe(true);
+
+    comp.status.set({ isConfigured: true, isConnected: false, isCertificateConfigured: true, documentVersion: '1.1' });
+    expect(comp.isMissingCertificateForSignedVersion()).toBe(false);
+  });
 });

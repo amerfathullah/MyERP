@@ -44,6 +44,11 @@ public static class MyERPSettings
         /// Kept off by default per ERPNext PR #63403 (commit 58ddc0ac13).
         /// </summary>
         public const string AutoRepostIncorrectValuationEntries = G + ".AutoRepostIncorrectValuationEntries";
+        /// <summary>
+        /// Allows editing stock UOM conversion factor (stock qty) on partially received Purchase Order
+        /// rows during Update Items when UOM is unchanged (ERPNext PR #73141).
+        /// </summary>
+        public const string AllowToEditStockUomQtyForPurchase = G + ".AllowToEditStockUomQtyForPurchase";
     }
 
     // ═══════════════════════════════════════════════════

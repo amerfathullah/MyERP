@@ -7,7 +7,7 @@ import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme
 import { AccountService } from '../../proxy/accounting/account.service';
 import { ChartOfAccountsImportService } from '../../proxy/accounting/chart-of-accounts-import.service';
 import { CompanyService } from '../../proxy/core/company.service';
-import type { AccountDto, CoaTemplateRowDto } from '../../proxy/accounting/models';
+import type { AccountDto, AccountTreeNodeDto, CoaTemplateRowDto } from '../../proxy/accounting/models';
 import type { CompanyDto } from '../../proxy/core/models';
 import { AccountType } from '../../proxy/accounting/account-type.enum';
 import { AccountSubType } from '../../proxy/accounting/account-sub-type.enum';
@@ -201,8 +201,29 @@ export class ChartOfAccountsComponent implements OnInit {
 
   loadAccounts(): void {
     this.loading.set(true);
+    const companyId = this.selectedCompanyId();
+    if (companyId && typeof this.accountService.getTree === 'function') {
+      this.accountService.getTree(companyId, true).subscribe({
+        next: (treeDtos) => {
+          const tree = this.mapTreeDtos(treeDtos ?? []);
+          this.accounts.set(tree);
+          if (this.expandedIds.size === 0) {
+            for (const root of tree) {
+              this.expandedIds.add(root.id);
+            }
+          }
+          this.loading.set(false);
+        },
+        error: (err: any) => {
+          this.loading.set(false);
+          this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
+        },
+      });
+      return;
+    }
+
     this.accountService.getList({
-      companyId: this.selectedCompanyId() || undefined,
+      companyId: companyId || undefined,
       skipCount: 0,
       maxResultCount: 1000,
       sorting: 'accountCode asc',
@@ -223,6 +244,22 @@ export class ChartOfAccountsComponent implements OnInit {
         this.toaster.error(extractAbpErrorMessage(err, '::OperationFailed'));
       },
     });
+  }
+
+  private mapTreeDtos(dtos: AccountTreeNodeDto[]): AccountNode[] {
+    return dtos.map(d => ({
+      id: d.id!,
+      accountCode: d.accountCode ?? '',
+      accountName: d.accountName ?? '',
+      accountType: d.accountType as AccountType,
+      accountSubType: d.accountSubType,
+      isGroup: !!d.isGroup,
+      currency: d.currency,
+      isFrozen: d.isFrozen,
+      isActive: d.isActive,
+      balance: d.balance ?? 0,
+      children: d.children?.length ? this.mapTreeDtos(d.children) : [],
+    }));
   }
 
   addAccount(parentAccountId?: string): void {

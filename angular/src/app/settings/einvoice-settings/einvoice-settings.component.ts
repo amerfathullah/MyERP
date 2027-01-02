@@ -36,6 +36,9 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
                 <span class="badge" [class]="status()!.environment === 'Production' ? 'bg-danger' : 'bg-info'">
                   {{ (status()!.environment === 'Production' ? '::Production' : '::Sandbox') | abpLocalization }}
                 </span>
+                @if (status()!.documentVersion) {
+                  <span class="badge bg-secondary ms-1">v{{ status()!.documentVersion }}</span>
+                }
               </div>
               <div class="col-md-3">
                 <small class="text-muted d-block">{{ '::Credentials' | abpLocalization }}</small>
@@ -82,6 +85,11 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
               <input type="password" class="form-control" [(ngModel)]="credentials.clientSecret" [placeholder]="'::Placeholder:LeaveBlankToKeepExisting' | abpLocalization">
             </div>
           </div>
+          @if (isMissingCertificateForSignedVersion()) {
+            <div class="alert alert-warning py-2 px-3 small mt-3 mb-0">
+              <i class="fa fa-triangle-exclamation me-1"></i>{{ '::CertificateRequiredForV11' | abpLocalization }}
+            </div>
+          }
           <div class="mt-3 d-flex gap-2">
             <button class="btn btn-primary" (click)="saveCredentials()" [disabled]="isSaving()">
               <i class="fa fa-save me-1"></i>{{ '::Save' | abpLocalization }}
@@ -231,6 +239,11 @@ export class EInvoiceSettingsComponent implements OnInit {
 
   ngOnInit() {
     this.loadStatus();
+  }
+
+  isMissingCertificateForSignedVersion(): boolean {
+    const version = this.credentials.documentVersion || this.status()?.documentVersion;
+    return version === '1.1' && !this.status()?.isCertificateConfigured;
   }
 
   loadStatus() {

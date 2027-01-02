@@ -272,5 +272,44 @@ describe('Chart of Accounts logic', () => {
       comp.importPreviewRows();
       expect(coaImportMock.import).toHaveBeenCalledTimes(1);
     });
+
+    it('loads COA tree via getTree with rolled-up balances when a company is selected', () => {
+      const getTree = vi.fn().mockReturnValue(of([
+        {
+          id: 'root-1',
+          accountCode: '1000',
+          accountName: 'Assets',
+          accountType: AccountType.Asset,
+          isGroup: true,
+          balance: 17.01,
+          children: [
+            { id: 'cash-1', accountCode: '1100', accountName: 'Cash', accountType: AccountType.Asset, isGroup: false, balance: 20.01, children: [] },
+            { id: 'bank-1', accountCode: '1200', accountName: 'Bank', accountType: AccountType.Asset, isGroup: false, balance: -3.00, children: [] },
+          ],
+        },
+      ]));
+      const getList = vi.fn().mockReturnValue(of({ items: [] }));
+      const injector = Injector.create({
+        providers: [
+          { provide: AccountService, useValue: { getTree, getList } },
+          { provide: ChartOfAccountsImportService, useValue: {} },
+          { provide: CompanyService, useValue: { getList: vi.fn().mockReturnValue(of({ items: [] })) } },
+          { provide: CompanyContextService, useValue: { currentCompanyId: () => 'co-1' } },
+          { provide: ToasterService, useValue: { success: vi.fn(), error: vi.fn() } },
+          { provide: LocalizationService, useValue: { instant: (k: string) => k } },
+          { provide: Router, useValue: { navigate: vi.fn() } },
+        ],
+      });
+
+      const comp = runInInjectionContext(injector, () => new ChartOfAccountsComponent());
+      comp.selectedCompanyId.set('co-1');
+      comp.loadAccounts();
+
+      expect(getTree).toHaveBeenCalledWith('co-1', true);
+      expect(getList).not.toHaveBeenCalled();
+      expect(comp.accounts()[0].balance).toBe(17.01);
+      expect(comp.accounts()[0].children?.[0].balance).toBe(20.01);
+      expect(comp.accounts()[0].children?.[1].balance).toBe(-3.00);
+    });
   });
 });

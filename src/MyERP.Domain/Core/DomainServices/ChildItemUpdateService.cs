@@ -279,8 +279,10 @@ public class ChildItemUpdateService : DomainService
     /// <summary>
     /// Validates that UOM and conversion factor are not changed after an order item has already been
     /// partially or fully fulfilled (received on Purchase Order or delivered on Sales Order).
-    /// Per ERPNext PR #59832 (commit 008fb0c12e):
-    /// "Cannot change the UOM or conversion factor of Item after part of it was received or delivered".
+    /// Per ERPNext PR #59832 (commit 008fb0c12e) &amp; PR #73141 (<c>child_item_update.py</c>):
+    /// - Blocks UOM or conversion factor changes once fulfilled, EXCEPT when
+    ///   <paramref name="allowEditStockQty"/> is true on a Purchase Order and UOM itself is unchanged
+    ///   (in which case <paramref name="newQty"/>, when supplied, must cover <paramref name="fulfilledQty"/>).
     /// </summary>
     public void ValidateUomUnchangedAfterFulfilment(
         string itemDescription,
@@ -289,7 +291,9 @@ public class ChildItemUpdateService : DomainService
         string? newUom,
         decimal currentConversionFactor,
         decimal? newConversionFactor,
-        bool hasKeptStockReservation = false)
+        bool hasKeptStockReservation = false,
+        bool allowEditStockQty = false,
+        decimal? newQty = null)
     {
         var uomChanged = !string.IsNullOrWhiteSpace(newUom)
             && !string.Equals(currentUom, newUom, StringComparison.OrdinalIgnoreCase);
@@ -307,6 +311,19 @@ public class ChildItemUpdateService : DomainService
 
         if (fulfilledQty <= 0)
             return;
+
+        if (!uomChanged && allowEditStockQty)
+        {
+            if (newQty.HasValue && newQty.Value < fulfilledQty)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("item", itemDescription)
+                    .WithData("fulfilledQty", fulfilledQty)
+                    .WithData("requestedQty", newQty.Value)
+                    .WithData("detail", $"Cannot set quantity less than received quantity ({fulfilledQty}).");
+            }
+            return;
+        }
 
         if (uomChanged || factorChanged)
         {
