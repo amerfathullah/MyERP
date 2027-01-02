@@ -210,6 +210,11 @@ import { ItemPickerComponent } from '../../shared/components/item-picker/item-pi
             </button>
           </div>
           @if (secondaryItems.length > 0) {
+          @if (hasMixedSecondaryValuationTypes) {
+          <div class="alert alert-warning py-2 px-3 m-2 mb-0 small" role="alert">
+            <i class="fa fa-exclamation-triangle me-1"></i>{{ '::BomMixedSecondaryValuationTypes' | abpLocalization }}
+          </div>
+          }
           <div class="card-body p-0">
             <table class="table table-sm table-hover mb-0">
               <thead class="table-light">
@@ -307,6 +312,17 @@ export class BomFormComponent implements OnInit {
   get materials(): FormArray { return this.form.get('materials') as FormArray; }
   get operations(): FormArray { return this.form.get('operations') as FormArray; }
   get secondaryItems(): FormArray { return this.form.get('secondaryItems') as FormArray; }
+
+  /**
+   * Per ERPNext PR #73026: secondary items cannot mix % of Component Cost (1) with
+   * Valuation Rate (0) or Manual (2).
+   */
+  get hasMixedSecondaryValuationTypes(): boolean {
+    const types = new Set(
+      this.secondaryItems.controls.map(c => Number(c.get('valuationType')?.value ?? 0))
+    );
+    return types.has(1) && (types.has(0) || types.has(2));
+  }
 
   get materialCost(): number {
     return this.materials.controls.reduce((sum, c) =>
@@ -641,6 +657,10 @@ export class BomFormComponent implements OnInit {
 
   save(): void {
     if (this.form.invalid) { this.form.markAllAsTouched(); return; }
+    if (this.hasMixedSecondaryValuationTypes) {
+      this.toaster.error('::BomMixedSecondaryValuationTypes');
+      return;
+    }
     const raw = this.form.getRawValue();
     const payload = {
       ...raw,

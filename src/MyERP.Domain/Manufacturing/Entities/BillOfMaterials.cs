@@ -600,6 +600,31 @@ public class BillOfMaterials : FullAuditedAggregateRoot<Guid>, IMultiTenant
     }
 
     /// <summary>
+    /// Validates that secondary items do not mix <see cref="SecondaryItemValuationType.PercentageOfComponentCost"/>
+    /// with own-cost valuation types (<see cref="SecondaryItemValuationType.ValuationRate"/> or
+    /// <see cref="SecondaryItemValuationType.Manual"/>).
+    /// Per ERPNext PR #73026 (<c>BOM.validate_secondary_items_valuation_types</c>):
+    /// percentage rows split what own-cost rows leave, which can drop below zero on repost.
+    /// </summary>
+    public void ValidateSecondaryItemsValuationTypes()
+    {
+        var valuationTypes = SecondaryItems
+            .Where(si => !si.IsLegacy)
+            .Select(si => si.ValuationType)
+            .ToHashSet();
+
+        if (valuationTypes.Contains(SecondaryItemValuationType.PercentageOfComponentCost)
+            && (valuationTypes.Contains(SecondaryItemValuationType.ValuationRate)
+                || valuationTypes.Contains(SecondaryItemValuationType.Manual)))
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("title", "Mixed Valuation Types")
+                .WithData("detail",
+                    "Secondary items cannot mix '% of Component Cost' with 'Valuation Rate' or 'Manual'. Use '% of Component Cost' for all secondary items, or use only 'Valuation Rate' and 'Manual'.");
+        }
+    }
+
+    /// <summary>
     /// Validates that total cost of secondary items does not exceed total raw material cost.
     /// Per ERPNext PR #58979 (commit 4d95a240bb / b9502c74cc):
     /// "The cost of the secondary items cannot exceed the raw material cost of {0}."

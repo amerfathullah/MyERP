@@ -652,6 +652,7 @@ public class BomCreatorService : DomainService
         var validLevels = isProcessManufacturing ? new HashSet<int> { 0 } : new HashSet<int>(assemblyNodeIds) { 0 };
         var seen = new HashSet<(int BomNodeId, string ItemCode, string SecondaryItemType)>();
         var allocatedByNode = new Dictionary<int, decimal>();
+        var valuationTypesByNode = new Dictionary<int, HashSet<string>>();
 
         for (int i = 0; i < secondaryItems.Count; i++)
         {
@@ -692,15 +693,40 @@ public class BomCreatorService : DomainService
                     .WithData("detail", $"{label}: the item made by the BOM cannot be its own secondary item.");
             }
 
-            var effectiveAlloc = string.Equals(row.ValuationType?.Trim(), "% of Component Cost", StringComparison.OrdinalIgnoreCase)
+            var normalizedValuationType = string.IsNullOrWhiteSpace(row.ValuationType)
+                ? "% of Component Cost"
+                : row.ValuationType.Trim();
+            if (!valuationTypesByNode.TryGetValue(row.BomNodeId, out var nodeValuationTypes))
+            {
+                nodeValuationTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                valuationTypesByNode[row.BomNodeId] = nodeValuationTypes;
+            }
+            nodeValuationTypes.Add(normalizedValuationType);
+
+            var effectiveAlloc = string.Equals(normalizedValuationType, "% of Component Cost", StringComparison.OrdinalIgnoreCase)
                 ? row.CostAllocationPer
                 : 0m;
-            var effectiveCost = string.Equals(row.ValuationType?.Trim(), "Manual", StringComparison.OrdinalIgnoreCase)
+            var effectiveCost = string.Equals(normalizedValuationType, "Manual", StringComparison.OrdinalIgnoreCase)
                 ? row.Cost
                 : 0m;
 
             allocatedByNode[row.BomNodeId] = allocatedByNode.GetValueOrDefault(row.BomNodeId, 0m) + effectiveAlloc;
             normalized.Add(row with { CostAllocationPer = effectiveAlloc, Cost = effectiveCost });
+        }
+
+        // Per ERPNext PR #73026: secondary items on the same BOM node cannot mix % of Component Cost
+        // with own-cost valuation types (Valuation Rate or Manual).
+        foreach (var (nodeId, nodeValuationTypes) in valuationTypesByNode)
+        {
+            if (nodeValuationTypes.Contains("% of Component Cost")
+                && (nodeValuationTypes.Contains("Valuation Rate") || nodeValuationTypes.Contains("Manual")))
+            {
+                var levelName = levelNameByNodeId.TryGetValue(nodeId, out var ln) ? ln : rootLevelName;
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("title", "Mixed Valuation Types")
+                    .WithData("detail",
+                        $"Secondary items of {levelName} cannot mix '% of Component Cost' with 'Valuation Rate' or 'Manual'. Use '% of Component Cost' for all secondary items, or use only 'Valuation Rate' and 'Manual'.");
+            }
         }
 
         foreach (var (nodeId, total) in allocatedByNode)

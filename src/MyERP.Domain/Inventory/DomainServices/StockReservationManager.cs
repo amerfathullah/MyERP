@@ -960,11 +960,15 @@ public class StockReservationManager : DomainService
             return Array.Empty<ReservationConsumption>();
 
         var queryable = await _sreRepository.GetQueryableAsync();
+        // Per ERPNext PR #73130: never mark transfer-created reservations (FromVoucherType == StockEntry)
+        // as transferred, so transferred WIP material stays reserved when source and WIP warehouses match.
         var activeSres = queryable
             .Where(s => s.VoucherId == voucherId
                 && s.ItemId == itemId
                 && s.WarehouseId == sourceWarehouseId
                 && (!targetWarehouseId.HasValue || s.WarehouseId != targetWarehouseId.Value)
+                && s.FromVoucherType != "StockEntry"
+                && s.FromVoucherType != "Stock Entry"
                 && (s.Status == DocumentStatus.Submitted || s.TransferredQty > 0)
                 && (voucherDetailId == null || s.VoucherDetailId == voucherDetailId)
                 && (s.ReservedQty - s.TransferredQty - s.ConsumedQty) > 0
@@ -1500,6 +1504,8 @@ public class StockReservationManager : DomainService
         // Per ERPNext PR #70337 (commit 466128df15): when voucherDetailId is supplied, match by
         // voucherDetailId without over-filtering by item_code so alternative-item WIP reservations
         // linked to the Work Order row are consumed accurately.
+        // Per ERPNext PR #73130: consume transfer-made WIP reservations before source-warehouse
+        // reservations when both sit in the same warehouse.
         var activeSres = queryable
             .Where(s => s.VoucherId == voucherId
                 && (voucherDetailId != null
@@ -1510,6 +1516,7 @@ public class StockReservationManager : DomainService
                 && ((s.TransferredQty > 0 ? s.TransferredQty : s.ReservedQty) - s.ConsumedQty) > 0
                 && (s.BatchId == null || (batchId != null && s.BatchId == batchId)))
             .OrderByDescending(s => s.WarehouseId == warehouseId)
+            .ThenByDescending(s => s.FromVoucherType == "StockEntry" || s.FromVoucherType == "Stock Entry")
             .ThenByDescending(s => s.BatchId == batchId && batchId != null)
             .ThenByDescending(s => s.BatchId != null || s.SerialAndBatchBundleId != null)
             .ThenBy(s => s.CreationTime)

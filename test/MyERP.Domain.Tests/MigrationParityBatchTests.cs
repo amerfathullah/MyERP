@@ -3672,6 +3672,306 @@ public class MigrationParityBatchTests
         group[MyERP.Settings.MyERPSettings.Stock.AllowToEditStockUomQtyForPurchase].ShouldBe("true");
     }
 
+    [Fact]
+    public async Task PurchaseInvoice_DebitNoteValidation_CountsOnlyCapitalizedRepairsAndBlocksExcess_PR71736_PR73103()
+    {
+        var companyId = Guid.NewGuid();
+        var supplierId = Guid.NewGuid();
+        var expenseAccId = Guid.NewGuid();
+        var payableAccId = Guid.NewGuid();
+
+        var origPi = new PurchaseInvoice(
+            Guid.NewGuid(), companyId, supplierId, "PI-2026-100", new DateTime(2026, 6, 1));
+        origPi.AddItem(Guid.NewGuid(), "Repair Service", 1m, 1000m, 0m);
+        origPi.Submit();
+        origPi.Post();
+
+        var debitNote = new PurchaseInvoice(
+            Guid.NewGuid(), companyId, supplierId, "PI-RET-100", new DateTime(2026, 6, 5))
+        {
+            IsReturn = true,
+            ReturnAgainstId = origPi.Id,
+        };
+
+        var origJe = new JournalEntry(
+            Guid.NewGuid(), companyId, Guid.NewGuid(), new DateTime(2026, 6, 1))
+        {
+            ReferenceType = "PurchaseInvoice",
+            ReferenceId = origPi.Id,
+        };
+        origJe.AddLine(expenseAccId, 1000m, isDebit: true);
+        origJe.AddLine(payableAccId, 1000m, isDebit: false);
+        origJe.Post();
+
+        var dnJe700 = new JournalEntry(
+            Guid.NewGuid(), companyId, Guid.NewGuid(), new DateTime(2026, 6, 5))
+        {
+            ReferenceType = "PurchaseInvoice",
+            ReferenceId = debitNote.Id,
+        };
+        dnJe700.AddLine(payableAccId, 700m, isDebit: true);
+        dnJe700.AddLine(expenseAccId, 700m, isDebit: false);
+        dnJe700.Post();
+
+        // Non-capitalized completed repair of 800 should NOT block a 700 return (PR #73103)
+        var nonCapRepair = new MyERP.Assets.Entities.AssetRepair(
+            Guid.NewGuid(), "AR-NONCAP-1", companyId, Guid.NewGuid())
+        {
+            CapitalizeRepairCost = false,
+            FailureDate = new DateTime(2026, 6, 2),
+            CompletionDate = new DateTime(2026, 6, 2),
+        };
+        nonCapRepair.AddInvoice(Guid.NewGuid(), origPi.Id, 800m, origPi.InvoiceNumber, expenseAccId);
+        nonCapRepair.Complete();
+
+        var repairs = new List<MyERP.Assets.Entities.AssetRepair> { nonCapRepair };
+        var repairRepo = Substitute.For<IRepository<MyERP.Assets.Entities.AssetRepair, Guid>>();
+        repairRepo.WithDetailsAsync(Arg.Any<Expression<Func<MyERP.Assets.Entities.AssetRepair, object>>[]>())
+            .Returns(_ => Task.FromResult(repairs.AsQueryable()));
+        repairRepo.GetQueryableAsync().Returns(_ => Task.FromResult(repairs.AsQueryable()));
+
+        var piRepo = Substitute.For<IRepository<PurchaseInvoice, Guid>>();
+        piRepo.GetQueryableAsync().Returns(Task.FromResult(new[] { origPi, debitNote }.AsQueryable()));
+        piRepo.FindAsync(origPi.Id).Returns(Task.FromResult<PurchaseInvoice?>(origPi));
+
+        var jeRepo = Substitute.For<IRepository<JournalEntry, Guid>>();
+        jeRepo.GetQueryableAsync().Returns(Task.FromResult(new[] { origJe }.AsQueryable()));
+
+        var lazy = Substitute.For<IAbpLazyServiceProvider>();
+        lazy.LazyGetService<IRepository<MyERP.Assets.Entities.AssetRepair, Guid>>().Returns(repairRepo);
+        lazy.LazyGetService<IRepository<JournalEntry, Guid>>().Returns(jeRepo);
+
+        var svc = new MyERP.Purchasing.PurchaseInvoiceAppService(
+            piRepo,
+            Substitute.For<IRepository<MyERP.Purchasing.Entities.PurchaseOrder, Guid>>(),
+            Substitute.For<IRepository<MyERP.Purchasing.Entities.Supplier, Guid>>(),
+            Substitute.For<IRepository<MyERP.Tax.Entities.TransactionTaxRow, Guid>>(),
+            Substitute.For<IRepository<MyERP.Accounting.Entities.PaymentScheduleEntry, Guid>>(),
+            Substitute.For<IRepository<Company, Guid>>(),
+            Substitute.For<IRepository<MyERP.Accounting.Entities.FiscalYear, Guid>>(),
+            Substitute.For<IRepository<MyERP.Inventory.Entities.Item, Guid>>(),
+            null!, null!, null!, null!, null!, null!, null!, null!)
+        {
+            LazyServiceProvider = lazy,
+        };
+
+        await svc.ValidateDebitNoteAgainstCapitalizedAssetRepairsAsync(debitNote, dnJe700);
+
+        // Adding a capitalized completed repair of 400 leaves only 600 returnable -> 700 return must throw (PR #71736)
+        var capRepair = new MyERP.Assets.Entities.AssetRepair(
+            Guid.NewGuid(), "AR-CAP-1", companyId, Guid.NewGuid())
+        {
+            CapitalizeRepairCost = true,
+            FailureDate = new DateTime(2026, 6, 3),
+            CompletionDate = new DateTime(2026, 6, 3),
+        };
+        capRepair.AddInvoice(Guid.NewGuid(), origPi.Id, 400m, origPi.InvoiceNumber, expenseAccId);
+        capRepair.Complete();
+        repairs.Add(capRepair);
+
+        var ex = await Should.ThrowAsync<BusinessException>(
+            () => svc.ValidateDebitNoteAgainstCapitalizedAssetRepairsAsync(debitNote, dnJe700));
+        (ex.Data["detail"]?.ToString() ?? string.Empty).ShouldContain("Only 600.00 can be returned");
+
+        // Returning exactly 600 succeeds
+        var dnJe600 = new JournalEntry(
+            Guid.NewGuid(), companyId, Guid.NewGuid(), new DateTime(2026, 6, 5))
+        {
+            ReferenceType = "PurchaseInvoice",
+            ReferenceId = debitNote.Id,
+        };
+        dnJe600.AddLine(payableAccId, 600m, isDebit: true);
+        dnJe600.AddLine(expenseAccId, 600m, isDebit: false);
+        dnJe600.Post();
+
+        await svc.ValidateDebitNoteAgainstCapitalizedAssetRepairsAsync(debitNote, dnJe600);
+    }
+
+    [Fact]
+    public void Bom_ValidateSecondaryItemsValuationTypes_ForbidsMixingPercentageWithOwnCost_PR73026()
+    {
+        var companyId = Guid.NewGuid();
+        var bom = new MyERP.Manufacturing.Entities.BillOfMaterials(
+            Guid.NewGuid(), companyId, "BOM-MIX-001", Guid.NewGuid());
+
+        // Mixing ValuationRate + Manual is allowed
+        bom.AddSecondaryItem(new MyERP.Manufacturing.Entities.BomSecondaryItem(
+            Guid.NewGuid(), bom.Id, Guid.NewGuid(), MyERP.Manufacturing.SecondaryItemType.Scrap, 1m)
+        {
+            ValuationType = MyERP.Manufacturing.SecondaryItemValuationType.ValuationRate,
+        });
+        bom.AddSecondaryItem(new MyERP.Manufacturing.Entities.BomSecondaryItem(
+            Guid.NewGuid(), bom.Id, Guid.NewGuid(), MyERP.Manufacturing.SecondaryItemType.ByProduct, 1m)
+        {
+            ValuationType = MyERP.Manufacturing.SecondaryItemValuationType.Manual,
+            Rate = 10m,
+        });
+        Should.NotThrow(() => bom.ValidateSecondaryItemsValuationTypes());
+
+        // Adding PercentageOfComponentCost alongside own-cost rows must throw
+        bom.AddSecondaryItem(new MyERP.Manufacturing.Entities.BomSecondaryItem(
+            Guid.NewGuid(), bom.Id, Guid.NewGuid(), MyERP.Manufacturing.SecondaryItemType.CoProduct, 1m)
+        {
+            ValuationType = MyERP.Manufacturing.SecondaryItemValuationType.PercentageOfComponentCost,
+            CostAllocationPercentage = 20m,
+        });
+        var ex = Should.Throw<BusinessException>(() => bom.ValidateSecondaryItemsValuationTypes());
+        (ex.Data["title"]?.ToString() ?? string.Empty).ShouldBe("Mixed Valuation Types");
+
+        // BomCreatorService rejects mixing on same node, allows different types on separate nodes
+        var sameNodeMixed = new[]
+        {
+            new MyERP.Manufacturing.DomainServices.BomCreatorSecondaryItemInput(0, "Co-Product", "CO-1", 1m, "Unit", "% of Component Cost", 20m, 0m, 0m),
+            new MyERP.Manufacturing.DomainServices.BomCreatorSecondaryItemInput(0, "Scrap", "SCRAP-1", 1m, "Unit", "Manual", 0m, 15m, 0m),
+        };
+        Should.Throw<BusinessException>(() =>
+            MyERP.Manufacturing.DomainServices.BomCreatorService.ValidateAndNormalizeSecondaryItems(
+                isProcessManufacturing: false,
+                rootLevelName: "FG-1",
+                rootProcessLossPercentage: 0m,
+                nodeItemCodeByNodeId: new Dictionary<int, string> { [0] = "FG-1", [1] = "SUB-1" },
+                levelNameByNodeId: new Dictionary<int, string> { [0] = "FG-1", [1] = "SUB-1" },
+                partProcessLossByNodeId: null,
+                assemblyNodeIds: new HashSet<int> { 1 },
+                secondaryItems: sameNodeMixed));
+
+        var separateNodes = new[]
+        {
+            new MyERP.Manufacturing.DomainServices.BomCreatorSecondaryItemInput(0, "Co-Product", "CO-1", 1m, "Unit", "% of Component Cost", 20m, 0m, 0m),
+            new MyERP.Manufacturing.DomainServices.BomCreatorSecondaryItemInput(1, "Scrap", "SCRAP-1", 1m, "Unit", "Manual", 0m, 15m, 0m),
+        };
+        var normalized = MyERP.Manufacturing.DomainServices.BomCreatorService.ValidateAndNormalizeSecondaryItems(
+            isProcessManufacturing: false,
+            rootLevelName: "FG-1",
+            rootProcessLossPercentage: 0m,
+            nodeItemCodeByNodeId: new Dictionary<int, string> { [0] = "FG-1", [1] = "SUB-1" },
+            levelNameByNodeId: new Dictionary<int, string> { [0] = "FG-1", [1] = "SUB-1" },
+            partProcessLossByNodeId: null,
+            assemblyNodeIds: new HashSet<int> { 1 },
+            secondaryItems: separateNodes);
+        normalized.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public void Asset_ExtendedLifeProRata_PreservesMonthEndAfterLeapFebruaryAndFinanceBookFractional_PR71739_PR73149()
+    {
+        // ERPNext PR #73149 test cases: available_for_use 2026-08-30, opening 2 periods, first posting 2026-10-31
+        foreach (var (initialMonths, increase, expectedLastDate) in new[]
+        {
+            (18, 1, new DateTime(2028, 3, 31)),
+            (17, 2, new DateTime(2028, 3, 30)),
+        })
+        {
+            var asset = new MyERP.Assets.Entities.Asset(
+                Guid.NewGuid(), Guid.NewGuid(), "AST-EXT-1", "Turbine",
+                new DateTime(2026, 8, 30), 180000m)
+            {
+                AvailableForUseDate = new DateTime(2026, 8, 30),
+                CalculateDepreciation = true,
+                DepreciationMethod = MyERP.Assets.DepreciationMethod.StraightLine,
+                UsefulLifeMonths = initialMonths,
+                FrequencyMonths = 1,
+                DepreciationStartDate = new DateTime(2026, 10, 31),
+                OpeningAccumulatedDepreciation = 10000m,
+                OpeningNumberOfBookedDepreciations = 2,
+                ValueAfterDepreciation = 170000m,
+            };
+            asset.GenerateDepreciationSchedule();
+
+            asset.ApplyRepairCapitalization(550m, increase);
+
+            var rows = asset.DepreciationSchedule.OrderBy(r => r.ScheduleDate).ToList();
+            rows.Count.ShouldBe(18);
+            rows[^1].ScheduleDate.Date.ShouldBe(expectedLastDate);
+            rows[^1].AccumulatedDepreciation.ShouldBe(180550m);
+        }
+
+        // ERPNext PR #71739: finance book with fractional life extension (6 months on 12-month frequency)
+        var fbAsset = new MyERP.Assets.Entities.Asset(
+            Guid.NewGuid(), Guid.NewGuid(), "AST-EXT-FB", "Press",
+            new DateTime(2030, 1, 1), 24000m)
+        {
+            AvailableForUseDate = new DateTime(2030, 1, 1),
+            CalculateDepreciation = true,
+            DepreciationMethod = MyERP.Assets.DepreciationMethod.StraightLine,
+            UsefulLifeMonths = 24,
+            FrequencyMonths = 12,
+            DepreciationStartDate = new DateTime(2030, 12, 31),
+            ValueAfterDepreciation = 24000m,
+        };
+        var detail = new MyERP.Assets.Entities.AssetDepreciationDetail(
+            Guid.NewGuid(), fbAsset.Id, MyERP.Assets.DepreciationMethod.StraightLine, 2, 12, 24000m)
+        {
+            DepreciationStartDate = new DateTime(2030, 12, 31),
+            ValueAfterDepreciation = 24000m,
+        };
+        fbAsset.DepreciationDetails.Add(detail);
+        fbAsset.GenerateDepreciationSchedule();
+
+        fbAsset.ApplyRepairCapitalization(6000m, increaseInUsefulLifeMonths: 6);
+
+        var fbRows = fbAsset.DepreciationSchedule.OrderBy(r => r.ScheduleDate).ToList();
+        fbRows.Count.ShouldBe(3);
+        fbRows[^1].ScheduleDate.Date.ShouldBe(new DateTime(2032, 6, 30));
+        fbRows[^1].AccumulatedDepreciation.ShouldBe(30000m);
+    }
+
+    [Fact]
+    public async Task StockReservation_WorkOrder_PreservesTransferReservationAndConsumesItFirst_PR73130()
+    {
+        var companyId = Guid.NewGuid();
+        var woId = Guid.NewGuid();
+        var woItemId = Guid.NewGuid();
+        var itemId = Guid.NewGuid();
+        var sharedWhId = Guid.NewGuid();
+        var otherWhId = Guid.NewGuid();
+
+        var sourceSre = new MyERP.Inventory.Entities.StockReservationEntry(
+            Guid.NewGuid(), companyId, itemId, sharedWhId, "WorkOrder", woId, 10m, 10m)
+        {
+            VoucherDetailId = woItemId,
+        };
+        sourceSre.Submit();
+
+        var transferSre = new MyERP.Inventory.Entities.StockReservationEntry(
+            Guid.NewGuid(), companyId, itemId, sharedWhId, "WorkOrder", woId, 6m, 6m)
+        {
+            VoucherDetailId = woItemId,
+            FromVoucherType = "StockEntry",
+            FromVoucherId = Guid.NewGuid(),
+        };
+        transferSre.Submit();
+
+        var sres = new List<MyERP.Inventory.Entities.StockReservationEntry> { sourceSre, transferSre };
+        var sreRepo = Substitute.For<IRepository<MyERP.Inventory.Entities.StockReservationEntry, Guid>>();
+        sreRepo.GetQueryableAsync().Returns(_ => Task.FromResult(sres.AsQueryable()));
+        sreRepo.InsertAsync(Arg.Any<MyERP.Inventory.Entities.StockReservationEntry>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(ci =>
+            {
+                var inserted = ci.Arg<MyERP.Inventory.Entities.StockReservationEntry>();
+                sres.Add(inserted);
+                return Task.FromResult(inserted);
+            });
+
+        var mgr = new MyERP.Inventory.DomainServices.StockReservationManager(
+            sreRepo,
+            Substitute.For<IRepository<MyERP.Inventory.Entities.Bin, Guid>>(),
+            Substitute.For<IRepository<MyERP.Inventory.Entities.StockLedgerEntry, Guid>>());
+
+        // Transferring 10 from sharedWhId -> otherWhId must only mark sourceSre as transferred, never transferSre
+        await mgr.ApplyWorkOrderTransferAsync(
+            woId, itemId, sharedWhId, 10m, workOrderItemId: woItemId, targetWarehouseId: otherWhId, stockEntryId: Guid.NewGuid());
+
+        sourceSre.TransferredQty.ShouldBe(10m);
+        transferSre.TransferredQty.ShouldBe(0m);
+
+        // Consuming 5 from sharedWhId must consume transferSre FIRST before sourceSre
+        await mgr.ApplyWorkOrderConsumptionAsync(woId, itemId, sharedWhId, 5m, workOrderItemId: woItemId);
+
+        transferSre.ConsumedQty.ShouldBe(5m);
+        sourceSre.ConsumedQty.ShouldBe(0m);
+    }
+
     private static CompanySettingsCache CreateCompanySettingsCache(IRepository<Company, Guid> companyRepo)
     {
         var cache = Substitute.For<IDistributedCache<CompanySettingsCacheItem>>();

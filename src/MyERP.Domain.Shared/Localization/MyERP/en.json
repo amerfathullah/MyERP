@@ -7343,6 +7343,7 @@
     "AutoRepostIncorrectValuationEntriesHint": "Audit stock ledger entries weekly and queue reposts for incorrect valuations.",
     "AllowToEditStockUomQtyForPurchase": "Allow Editing Stock UOM Qty on Purchase Orders",
     "AllowToEditStockUomQtyForPurchaseHint": "Allow changing conversion factor (stock qty) on partially received Purchase Order rows via Update Items when UOM is unchanged.",
+    "BomMixedSecondaryValuationTypes": "Secondary items cannot mix '% of Component Cost' with 'Valuation Rate' or 'Manual'. Use '% of Component Cost' for all secondary items, or use only 'Valuation Rate' and 'Manual'.",
     "ActionIfQiNotSubmitted": "Action if QI Not Submitted",
     "ActionIfQiRejected": "Action if QI Rejected",
     "StopBlockSubmission": "Stop (Block Submission)",

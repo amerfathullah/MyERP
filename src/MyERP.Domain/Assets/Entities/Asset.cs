@@ -859,6 +859,7 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
             SalvageValue = ExpectedValueAfterUsefulLife,
             FiscalYearStartMonth = FiscalYearStartMonth ?? 1,
             UseTotalDays = UseTotalDaysForDepreciation,
+            IncreaseInAssetLifeMonths = _increaseInAssetLifeMonths,
         });
     }
 
@@ -1042,6 +1043,8 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
         SyncValueAfterDepreciation();
     }
 
+    private int _increaseInAssetLifeMonths;
+
     public void ApplyRepairCapitalization(decimal additionalCost, int increaseInUsefulLifeMonths)
     {
         var wasEnteredRate = IsEnteredDepreciationRate();
@@ -1052,6 +1055,7 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
         if (increaseInUsefulLifeMonths != 0)
         {
             UsefulLifeMonths += increaseInUsefulLifeMonths;
+            _increaseInAssetLifeMonths += increaseInUsefulLifeMonths;
         }
 
         foreach (var detail in DepreciationDetails)
@@ -1060,11 +1064,14 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
             detail.ValueAfterDepreciation += additionalCost;
             if (increaseInUsefulLifeMonths != 0)
             {
+                var previousIncrease = detail.IncreaseInAssetLife;
                 detail.IncreaseInAssetLife += increaseInUsefulLifeMonths;
-                var additionalPeriods = detail.FrequencyOfDepreciation > 0
-                    ? (int)Math.Round((decimal)increaseInUsefulLifeMonths / detail.FrequencyOfDepreciation)
-                    : 0;
-                detail.TotalNumberOfDepreciations += additionalPeriods;
+                if (detail.FrequencyOfDepreciation > 0)
+                {
+                    var deltaPeriods = (detail.IncreaseInAssetLife / detail.FrequencyOfDepreciation)
+                        - (previousIncrease / detail.FrequencyOfDepreciation);
+                    detail.TotalNumberOfDepreciations += deltaPeriods;
+                }
             }
 
             RecalculateWdvRateOnReschedule(detail, wasRateEntered);
@@ -1170,10 +1177,11 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
             return;
 
         var frequency = detail.FrequencyOfDepreciation > 0 ? detail.FrequencyOfDepreciation : FrequencyMonths;
+        var fractionalExtensionMonths = frequency > 0 ? detail.IncreaseInAssetLife % frequency : 0;
         RebuildPendingRows(detail.FinanceBookId, detail.OpeningAccumulatedDepreciation, new DepreciationTerms
         {
             Method = detail.DepreciationMethod,
-            LifeMonths = detail.TotalNumberOfDepreciations * frequency,
+            LifeMonths = detail.TotalNumberOfDepreciations * frequency + fractionalExtensionMonths,
             FrequencyMonths = frequency,
             YearlyRate = detail.Rate > 0
                 ? detail.Rate
@@ -1188,6 +1196,7 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
             SalvageValue = detail.ExpectedValueAfterUsefulLife,
             FiscalYearStartMonth = FiscalYearStartMonth ?? 1,
             UseTotalDays = UseTotalDaysForDepreciation,
+            IncreaseInAssetLifeMonths = detail.IncreaseInAssetLife,
         });
     }
 

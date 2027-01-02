@@ -325,6 +325,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
             throw new BusinessException(MyERPDomainErrorCodes.SecondaryItemCostAllocationInvalid);
 
         bom.ValidateOperationsConfiguration();
+        bom.ValidateSecondaryItemsValuationTypes();
         bom.RecalculateCost();
         bom.ValidateSecondaryItemsCost();
 
@@ -509,6 +510,7 @@ public class ManufacturingAppService : ApplicationService, IManufacturingAppServ
         if (!bom.ValidateCostAllocation())
             throw new BusinessException(MyERPDomainErrorCodes.SecondaryItemCostAllocationInvalid);
 
+        bom.ValidateSecondaryItemsValuationTypes();
         bom.RecalculateCost();
         bom.ValidateSecondaryItemsCost();
         await _bomRepository.UpdateAsync(bom);

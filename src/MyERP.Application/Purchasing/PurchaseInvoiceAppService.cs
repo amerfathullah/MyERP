@@ -2414,7 +2414,13 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
         invoice.Post();
 
         var glService = LazyServiceProvider.LazyGetRequiredService<Accounting.DomainServices.GlRepostService>();
-        await glService.RebuildPurchaseInvoiceGlAsync(invoice);
+        var postedJournal = await glService.RebuildPurchaseInvoiceGlAsync(invoice);
+
+        // Per ERPNext PR #71736 & PR #73103: prevent returning expense already capitalized by Asset Repairs
+        if (invoice.IsReturn && invoice.ReturnAgainstId.HasValue)
+        {
+            await ValidateDebitNoteAgainstCapitalizedAssetRepairsAsync(invoice, postedJournal);
+        }
 
         // Auto-insert item prices (per ERPNext: auto_insert_price_list_rate_if_missing)
         try
@@ -2458,6 +2464,126 @@ public class PurchaseInvoiceAppService : ApplicationService, IPurchaseInvoiceApp
             invoice.InvoiceNumber, invoice.TenantId);
 
         return ObjectMapper.Map<PurchaseInvoice, PurchaseInvoiceDto>(invoice);
+    }
+
+    /// <summary>
+    /// Validates that a posted Purchase Invoice Debit Note (Return) does not return expense already
+    /// capitalized by submitted Asset Repairs against the original Purchase Invoice.
+    /// Per ERPNext PR #71736 &amp; PR #73103 (<c>validate_debit_note_against_repair_cost</c>):
+    /// only completed Asset Repairs with <c>CapitalizeRepairCost = true</c> restrict debit notes.
+    /// </summary>
+    [Volo.Abp.RemoteService(false)]
+    public async Task ValidateDebitNoteAgainstCapitalizedAssetRepairsAsync(
+        PurchaseInvoice debitNote,
+        JournalEntry? debitNoteJournal)
+    {
+        if (!debitNote.IsReturn || !debitNote.ReturnAgainstId.HasValue || debitNoteJournal == null)
+            return;
+
+        var repairRepo = LazyServiceProvider?.LazyGetService<IRepository<MyERP.Assets.Entities.AssetRepair, Guid>>();
+        var journalRepo = LazyServiceProvider?.LazyGetService<IRepository<JournalEntry, Guid>>();
+        if (repairRepo == null || journalRepo == null)
+            return;
+
+        var creditedAccountIds = debitNoteJournal.Lines
+            .Where(l => !l.IsDebit)
+            .Select(l => l.AccountId)
+            .Distinct()
+            .ToList();
+        if (creditedAccountIds.Count == 0)
+            return;
+
+        var repairDetails = await repairRepo.WithDetailsAsync(r => r.Invoices);
+        var capitalizedRepairs = (repairDetails ?? Enumerable.Empty<MyERP.Assets.Entities.AssetRepair>())
+            .Where(r => r.Status == MyERP.Assets.AssetRepairStatus.Completed && r.CapitalizeRepairCost)
+            .ToList();
+        if (capitalizedRepairs.Count == 0)
+        {
+            var repairQuery = await repairRepo.GetQueryableAsync();
+            if (repairQuery != null)
+            {
+                capitalizedRepairs = repairQuery
+                    .Where(r => r.Status == MyERP.Assets.AssetRepairStatus.Completed && r.CapitalizeRepairCost)
+                    .ToList();
+            }
+        }
+
+        if (capitalizedRepairs.Count == 0)
+            return;
+
+        var originalId = debitNote.ReturnAgainstId.Value;
+        var allocatedByAccount = new Dictionary<Guid, decimal>();
+        foreach (var accountId in creditedAccountIds)
+        {
+            var allocated = capitalizedRepairs
+                .SelectMany(r => r.Invoices)
+                .Where(i => i.PurchaseInvoiceId == originalId && i.ExpenseAccountId == accountId)
+                .Sum(i => i.RepairCost);
+            if (allocated > 0m)
+            {
+                allocatedByAccount[accountId] = allocated;
+            }
+        }
+
+        if (allocatedByAccount.Count == 0)
+            return;
+
+        var piQuery = await _repository.GetQueryableAsync();
+        var otherDebitNoteIds = piQuery != null
+            ? piQuery
+                .Where(p => p.IsReturn
+                    && p.ReturnAgainstId == originalId
+                    && p.Id != debitNote.Id
+                    && (p.Status == Core.DocumentStatus.Submitted || p.Status == Core.DocumentStatus.Posted))
+                .Select(p => p.Id)
+                .ToList()
+            : new List<Guid>();
+
+        var originalPi = await _repository.FindAsync(originalId);
+        var originalPiNumber = originalPi?.InvoiceNumber ?? originalId.ToString();
+
+        var voucherIds = new HashSet<Guid>(otherDebitNoteIds) { originalId };
+        var jeQuery = await journalRepo.GetQueryableAsync();
+        var postedJournals = jeQuery != null
+            ? jeQuery
+                .Where(je => je.ReferenceType == "PurchaseInvoice"
+                    && je.ReferenceId.HasValue
+                    && voucherIds.Contains(je.ReferenceId.Value)
+                    && je.Id != debitNoteJournal.Id
+                    && je.Status == Core.DocumentStatus.Posted)
+                .ToList()
+            : new List<JournalEntry>();
+
+        foreach (var (accountId, allocatedAmount) in allocatedByAccount)
+        {
+            var originalExpense = postedJournals
+                .Where(je => je.ReferenceId == originalId)
+                .SelectMany(je => je.Lines)
+                .Where(l => l.AccountId == accountId)
+                .Sum(l => l.IsDebit ? l.Amount : -l.Amount);
+
+            var otherDebitNotesExpense = postedJournals
+                .Where(je => je.ReferenceId.HasValue && je.ReferenceId.Value != originalId)
+                .SelectMany(je => je.Lines)
+                .Where(l => l.AccountId == accountId)
+                .Sum(l => l.IsDebit ? l.Amount : -l.Amount);
+
+            var netAmount = originalExpense + otherDebitNotesExpense;
+            var returnableAmount = netAmount - allocatedAmount;
+            var returnedAmount = -debitNoteJournal.Lines
+                .Where(l => l.AccountId == accountId)
+                .Sum(l => l.IsDebit ? l.Amount : -l.Amount);
+
+            if (Math.Round(returnedAmount - returnableAmount, 2, MidpointRounding.AwayFromZero) <= 0m)
+                continue;
+
+            var previouslyReturned = originalExpense - netAmount;
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                .WithData("title", "Debit Note Exceeds Unallocated Repair Expense")
+                .WithData("detail",
+                    $"Only {Math.Max(returnableAmount, 0m):N2} can be returned against Purchase Invoice {originalPiNumber} for account {accountId}, " +
+                    $"as {previouslyReturned:N2} has already been returned by Debit Notes and Asset Repairs have capitalized {allocatedAmount:N2}.");
+        }
     }
 
     [Authorize(MyERPPermissions.PurchaseInvoices.Cancel)]

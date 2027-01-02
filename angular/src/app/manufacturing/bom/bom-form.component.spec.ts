@@ -439,5 +439,29 @@ describe('BomFormComponent', () => {
       comp.onSubBomSelected(0);
       expect(comp.materials.at(0).get('rate')?.value).toBe(100);
     });
+
+    it('blocks saving when secondary items mix PercentageOfComponentCost with ValuationRate or Manual (PR #73026)', () => {
+      const comp = createBomForm();
+      const toaster = (comp as any).toaster;
+      comp.form.patchValue({ companyId: 'co-1', itemId: 'fg-1', quantity: 1 });
+      comp.addMaterial({ itemId: 'rm-1', itemName: 'Steel', quantity: 5, rate: 10 });
+
+      // ValuationRate (0) + Manual (2) is allowed
+      comp.addSecondaryItem({ itemId: 'sec-1', valuationType: 0, quantity: 1 });
+      comp.addSecondaryItem({ itemId: 'sec-2', valuationType: 2, quantity: 1, rate: 5 });
+      expect(comp.hasMixedSecondaryValuationTypes).toBe(false);
+
+      // Adding PercentageOfComponentCost (1) creates a mixed combination and blocks save()
+      comp.addSecondaryItem({ itemId: 'sec-3', valuationType: 1, quantity: 1, costAllocationPercentage: 10 });
+      expect(comp.hasMixedSecondaryValuationTypes).toBe(true);
+
+      comp.save();
+      expect(toaster.error).toHaveBeenCalledWith('::BomMixedSecondaryValuationTypes');
+
+      // Pure PercentageOfComponentCost is allowed
+      comp.removeSecondaryItem(0);
+      comp.removeSecondaryItem(0);
+      expect(comp.hasMixedSecondaryValuationTypes).toBe(false);
+    });
   });
 });

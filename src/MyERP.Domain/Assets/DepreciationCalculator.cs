@@ -35,6 +35,12 @@ public sealed record DepreciationTerms
 
     /// <summary>Weight straight line periods by their calendar days.</summary>
     public bool UseTotalDays { get; init; }
+
+    /// <summary>
+    /// Additional useful-life months added by capitalized Asset Repairs (ERPNext PR #71739 &amp; PR #73149).
+    /// Used to extend the original end-of-life date while preserving month-end alignment (e.g. Feb 29 -> Mar 31).
+    /// </summary>
+    public int IncreaseInAssetLifeMonths { get; init; }
 }
 
 public readonly record struct DepreciationRow(DateTime ScheduleDate, decimal Amount);
@@ -152,10 +158,36 @@ public static class DepreciationCalculator
 
             if (index > 0 && share < 1m)
             {
-                // The rest of the life ends when the asset's life does, not on the next regular date.
-                end = useDate.AddMonths(terms.LifeMonths);
-                if (IsMonthEnd(useDate))
-                    end = ToMonthEnd(end);
+                // Per ERPNext PR #71739 & PR #73149: when asset life was extended by a capitalized repair,
+                // extend from the original end-of-life date and preserve month-end alignment if the original
+                // end-of-life landed on a month end (even 29 February -> 31 March).
+                var originalLifeMonths = terms.LifeMonths - terms.IncreaseInAssetLifeMonths;
+                if (terms.IncreaseInAssetLifeMonths > 0 && originalLifeMonths > 0 && firstShare < 1m)
+                {
+                    var originalEnd = useDate.AddMonths(originalLifeMonths);
+                    if (IsMonthEnd(useDate))
+                        originalEnd = ToMonthEnd(originalEnd);
+                    end = originalEnd.AddMonths(terms.IncreaseInAssetLifeMonths);
+                    if (IsMonthEnd(originalEnd))
+                        end = ToMonthEnd(end);
+                }
+                else if (terms.IncreaseInAssetLifeMonths > 0 && originalLifeMonths > 0 && firstDate.HasValue)
+                {
+                    var originalPendingPeriods = (originalLifeMonths / frequency) - terms.OpeningPeriods;
+                    var originalEnd = originalPendingPeriods > 0
+                        ? DateOf(originalPendingPeriods - 1)
+                        : firstDate.Value;
+                    end = originalEnd.AddMonths(terms.IncreaseInAssetLifeMonths);
+                    if (keepMonthEnd)
+                        end = ToMonthEnd(end);
+                }
+                else
+                {
+                    // The rest of the life ends when the asset's life does, not on the next regular date.
+                    end = useDate.AddMonths(terms.LifeMonths);
+                    if (IsMonthEnd(useDate))
+                        end = ToMonthEnd(end);
+                }
                 if (end <= start)
                     end = start.AddDays(1);
                 // That date is the first day after the life, so it is not charged itself.
