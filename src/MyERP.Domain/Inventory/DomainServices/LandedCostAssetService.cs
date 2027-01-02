@@ -180,25 +180,42 @@ public class LandedCostAssetService : DomainService
                     .ToList();
             }
 
-            foreach (var asset in draftAssets)
-            {
-                var linkedRowId = isPurchaseInvoice ? asset.PurchaseInvoiceItemId : asset.PurchaseReceiptItemId;
-                var matchedRow = linkedRowId.HasValue
-                    ? rowRates.FirstOrDefault(r => r.RowId == linkedRowId.Value)
-                    : rowRates[0];
-                if (matchedRow.RowId == Guid.Empty)
-                    matchedRow = rowRates[0];
-
-                var newAmount = Math.Round(matchedRow.UnitValuation * asset.AssetQuantity, 2, MidpointRounding.AwayFromZero);
-                asset.PurchaseAmount = newAmount;
-                asset.ValueAfterDepreciation = Math.Max(0m, newAmount - asset.OpeningAccumulatedDepreciation);
-                foreach (var detail in asset.DepreciationDetails)
+            // Per ERPNext PR #71734: allocate each purchase row's landed-cost-inclusive amount across
+            // all its draft assets via running-total rounding so their sum equals the row total exactly.
+            var assetsByRow = draftAssets
+                .GroupBy(asset =>
                 {
-                    detail.NetPurchaseAmount = newAmount;
-                    detail.ValueAfterDepreciation = Math.Max(0m, newAmount - detail.OpeningAccumulatedDepreciation);
-                }
+                    var linkedRowId = isPurchaseInvoice ? asset.PurchaseInvoiceItemId : asset.PurchaseReceiptItemId;
+                    var matchedRow = linkedRowId.HasValue
+                        ? rowRates.FirstOrDefault(r => r.RowId == linkedRowId.Value)
+                        : rowRates[0];
+                    return matchedRow.RowId == Guid.Empty ? rowRates[0] : matchedRow;
+                });
 
-                await _assetRepository.UpdateAsync(asset);
+            foreach (var rowGroup in assetsByRow)
+            {
+                var orderedAssets = rowGroup
+                    .OrderBy(a => a.CreationTime)
+                    .ThenBy(a => a.Id)
+                    .ToList();
+                var allocatedAmounts = MyERP.Assets.DomainServices.AssetLifecycleManager.AllocateAssetPurchaseAmounts(
+                    rowGroup.Key.UnitValuation,
+                    orderedAssets.Select(a => (decimal)a.AssetQuantity).ToList());
+
+                for (var i = 0; i < orderedAssets.Count; i++)
+                {
+                    var asset = orderedAssets[i];
+                    var newAmount = allocatedAmounts[i];
+                    asset.PurchaseAmount = newAmount;
+                    asset.ValueAfterDepreciation = Math.Max(0m, newAmount - asset.OpeningAccumulatedDepreciation);
+                    foreach (var detail in asset.DepreciationDetails)
+                    {
+                        detail.NetPurchaseAmount = newAmount;
+                        detail.ValueAfterDepreciation = Math.Max(0m, newAmount - detail.OpeningAccumulatedDepreciation);
+                    }
+
+                    await _assetRepository.UpdateAsync(asset);
+                }
             }
         }
     }

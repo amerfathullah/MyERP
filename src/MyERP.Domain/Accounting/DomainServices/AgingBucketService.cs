@@ -514,9 +514,19 @@ public class AgingBucketService : DomainService
             return new AgingFutureAndDraftAllocation(0m, null, 0m, null, outstanding);
         }
 
+        // Per ERPNext PR #73048 (accounts_receivable.py): sort future & draft payments by posting date
+        // and voucher reference before allocating so earliest payments apply first deterministically.
         var list = payments.ToList();
-        var futurePayments = list.Where(p => !p.IsDraft).ToList();
-        var draftPayments = list.Where(p => p.IsDraft).ToList();
+        var futurePayments = list
+            .Where(p => !p.IsDraft)
+            .OrderBy(p => p.PostingDate)
+            .ThenBy(p => p.Reference ?? string.Empty, StringComparer.Ordinal)
+            .ToList();
+        var draftPayments = list
+            .Where(p => p.IsDraft)
+            .OrderBy(p => p.PostingDate)
+            .ThenBy(p => p.Reference ?? string.Empty, StringComparer.Ordinal)
+            .ToList();
 
         var (futureAmount, futureRef) = AllocatePendingPaymentGroup(futurePayments, outstanding, inPartyCurrency);
         var (draftAmount, draftRef) = AllocatePendingPaymentGroup(draftPayments, outstanding - futureAmount, inPartyCurrency);

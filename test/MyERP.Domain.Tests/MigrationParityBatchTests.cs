@@ -3972,6 +3972,194 @@ public class MigrationParityBatchTests
         sourceSre.ConsumedQty.ShouldBe(0m);
     }
 
+    [Fact]
+    public async Task Asset_AllocatePurchaseAmounts_AndLandedCostDraftUpdate_SumToExactRowAmount_PR71734()
+    {
+        // Running-total rounding distributes 100.00 across 3 assets without losing 0.01
+        var allocated = MyERP.Assets.DomainServices.AssetLifecycleManager.AllocateAssetPurchaseAmounts(
+            100m / 3m, new[] { 1m, 1m, 1m });
+        allocated.ShouldBe(new[] { 33.33m, 33.34m, 33.33m });
+        allocated.Sum().ShouldBe(100.00m);
+
+        // End-to-end LandedCostAssetService.UpdateDraftAssetsAsync across 3 draft assets for one PR row
+        var companyId = Guid.NewGuid();
+        var itemId = Guid.NewGuid();
+        var pr = new MyERP.Purchasing.Entities.PurchaseReceipt(
+            Guid.NewGuid(), companyId, Guid.NewGuid(), Guid.NewGuid(), "PR-LCV-001", new DateTime(2026, 7, 1));
+        pr.AddItem(itemId, "CNC Lathe", 3m, 30m, 0m);
+        var prItem = pr.Items[0];
+        prItem.LandedCostVoucherAmount = 10m; // Base 90 + LCV 10 = 100 across 3 assets
+
+        var lcv = new MyERP.Inventory.Entities.LandedCostVoucher(Guid.NewGuid(), companyId, new DateTime(2026, 7, 2));
+        lcv.AddItem(pr.Id, "PurchaseReceipt", itemId, 3m, 90m, "CNC Lathe", applicableCharges: 10m);
+
+        var fixedAssetItem = new MyERP.Inventory.Entities.Item(
+            itemId, companyId, "FA-LATHE", "CNC Lathe", MyERP.Inventory.ItemType.FixedAsset);
+        var draftAssets = Enumerable.Range(1, 3).Select(i => new MyERP.Assets.Entities.Asset(
+            Guid.NewGuid(), companyId, $"AST-00{i}", $"CNC Lathe {i}", new DateTime(2026, 7, 1), 30m)
+        {
+            ItemId = itemId,
+            AssetQuantity = 1,
+            PurchaseReceiptId = pr.Id,
+            PurchaseReceiptItemId = prItem.Id,
+        }).ToList();
+
+        var itemRepo = Substitute.For<IRepository<MyERP.Inventory.Entities.Item, Guid>>();
+        itemRepo.GetListAsync(Arg.Any<Expression<Func<MyERP.Inventory.Entities.Item, bool>>>(), Arg.Any<bool>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new List<MyERP.Inventory.Entities.Item> { fixedAssetItem }));
+
+        var assetRepo = Substitute.For<IRepository<MyERP.Assets.Entities.Asset, Guid>>();
+        assetRepo.WithDetailsAsync(Arg.Any<Expression<Func<MyERP.Assets.Entities.Asset, object>>[]>())
+            .Returns(Task.FromResult(draftAssets.AsQueryable()));
+        assetRepo.GetQueryableAsync().Returns(Task.FromResult(draftAssets.AsQueryable()));
+
+        var prRepo = Substitute.For<IRepository<MyERP.Purchasing.Entities.PurchaseReceipt, Guid>>();
+        prRepo.FindAsync(pr.Id, true, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<MyERP.Purchasing.Entities.PurchaseReceipt?>(pr));
+
+        var prItemRepo = Substitute.For<IRepository<MyERP.Purchasing.Entities.PurchaseReceiptItem, Guid>>();
+        prItemRepo.GetQueryableAsync().Returns(Task.FromResult(new[] { prItem }.AsQueryable()));
+
+        var lcvAssetSvc = new MyERP.Inventory.DomainServices.LandedCostAssetService(
+            itemRepo,
+            assetRepo,
+            Substitute.For<IRepository<MyERP.Assets.Entities.AssetCategory, Guid>>(),
+            prRepo,
+            prItemRepo,
+            Substitute.For<IRepository<PurchaseInvoice, Guid>>(),
+            Substitute.For<IRepository<MyERP.Purchasing.Entities.PurchaseInvoiceItem, Guid>>());
+
+        await lcvAssetSvc.UpdateDraftAssetsAsync(lcv);
+
+        draftAssets.Sum(a => a.PurchaseAmount).ShouldBe(100.00m);
+        draftAssets.Select(a => a.PurchaseAmount).OrderBy(x => x).ToList().ShouldBe(new[] { 33.33m, 33.33m, 33.34m });
+    }
+
+    [Fact]
+    public void AgingBucketService_AllocateFutureAndDraftPayments_SortsByPostingDateThenReference_PR73048()
+    {
+        var payments = new[]
+        {
+            new MyERP.Accounting.DomainServices.AgingPendingPayment
+            {
+                IsDraft = false, Amount = 700m, BaseAmount = 700m, Reference = "PE-002", PostingDate = new DateTime(2027, 2, 15),
+            },
+            new MyERP.Accounting.DomainServices.AgingPendingPayment
+            {
+                IsDraft = false, Amount = 600m, BaseAmount = 600m, Reference = "PE-001", PostingDate = new DateTime(2027, 2, 5),
+            },
+            new MyERP.Accounting.DomainServices.AgingPendingPayment
+            {
+                IsDraft = true, Amount = 300m, BaseAmount = 300m, Reference = "PDC-B", PostingDate = new DateTime(2027, 2, 20),
+            },
+            new MyERP.Accounting.DomainServices.AgingPendingPayment
+            {
+                IsDraft = true, Amount = 250m, BaseAmount = 250m, Reference = "PDC-A", PostingDate = new DateTime(2027, 2, 20),
+            },
+        };
+
+        // Outstanding 1000: PE-001 (Feb 5, 600) allocates first, then PE-002 (Feb 15) takes remaining 400
+        var res = MyERP.Accounting.DomainServices.AgingBucketService.AllocateFutureAndDraftPayments(1000m, payments);
+        res.FutureAmount.ShouldBe(1000m);
+        res.FutureRef.ShouldBe("PE-001/2027-02-05, PE-002/2027-02-15");
+        res.RemainingBalance.ShouldBe(0m);
+
+        // Draft payments on same date tie-break by reference (PDC-A before PDC-B)
+        var draftOnly = new[]
+        {
+            new MyERP.Accounting.DomainServices.AgingPendingPayment
+            {
+                IsDraft = true, Amount = 300m, BaseAmount = 300m, Reference = "PDC-B", PostingDate = new DateTime(2027, 2, 20),
+            },
+            new MyERP.Accounting.DomainServices.AgingPendingPayment
+            {
+                IsDraft = true, Amount = 250m, BaseAmount = 250m, Reference = "PDC-A", PostingDate = new DateTime(2027, 2, 20),
+            },
+        };
+        var draftRes = MyERP.Accounting.DomainServices.AgingBucketService.AllocateFutureAndDraftPayments(400m, draftOnly);
+        draftRes.DraftPaymentAmount.ShouldBe(400m);
+        draftRes.DraftPaymentRef.ShouldBe("PDC-A/2027-02-20, PDC-B/2027-02-20");
+    }
+
+    [Fact]
+    public void ProductionPlan_CombineFetchedSalesOrderItems_KeepsSoSequenceAndBundleRule_PR73011()
+    {
+        var soId = Guid.NewGuid();
+        var whId = Guid.NewGuid();
+        var bom0 = Guid.NewGuid();
+        var bomComp1 = Guid.NewGuid();
+        var bomComp2 = Guid.NewGuid();
+        var bom1 = Guid.NewGuid();
+        var fg0 = Guid.NewGuid();
+        var comp1 = Guid.NewGuid();
+        var comp2 = Guid.NewGuid();
+        var fg1 = Guid.NewGuid();
+        var bundleId = Guid.NewGuid();
+
+        // Simulate ERPs returning SO items first, then packed bundle items separately (out of sequence)
+        var rows = new[]
+        {
+            new MyERP.Manufacturing.DomainServices.FetchedSalesOrderPlanRow(soId, Guid.NewGuid(), fg0, whId, bom0, 1m, null, SalesOrderItemIdx: 1),
+            new MyERP.Manufacturing.DomainServices.FetchedSalesOrderPlanRow(soId, Guid.NewGuid(), fg1, whId, bom1, 1m, null, SalesOrderItemIdx: 3),
+            new MyERP.Manufacturing.DomainServices.FetchedSalesOrderPlanRow(soId, Guid.NewGuid(), comp2, whId, bomComp2, 2m, bundleId, SalesOrderItemIdx: 2, PackedItemIdx: 2),
+            new MyERP.Manufacturing.DomainServices.FetchedSalesOrderPlanRow(soId, Guid.NewGuid(), comp1, whId, bomComp1, 2m, bundleId, SalesOrderItemIdx: 2, PackedItemIdx: 1),
+        };
+
+        var uncombined = MyERP.Manufacturing.DomainServices.ProductionPlanMaterialPlanningService
+            .CombineFetchedSalesOrderItems(rows, combineItems: false);
+        uncombined.Select(r => r.ItemId).ToList().ShouldBe(new[] { fg0, comp1, comp2, fg1 });
+
+        // Combining a bundle component row + direct SO row of the same item clears ProductBundleItemId
+        var mixedRows = new[]
+        {
+            new MyERP.Manufacturing.DomainServices.FetchedSalesOrderPlanRow(soId, Guid.NewGuid(), comp1, whId, bomComp1, 10m, bundleId, SalesOrderItemIdx: 1, PackedItemIdx: 1),
+            new MyERP.Manufacturing.DomainServices.FetchedSalesOrderPlanRow(soId, Guid.NewGuid(), comp1, whId, bomComp1, 20m, null, SalesOrderItemIdx: 2),
+        };
+        var combinedMixed = MyERP.Manufacturing.DomainServices.ProductionPlanMaterialPlanningService
+            .CombineFetchedSalesOrderItems(mixedRows, combineItems: true);
+        combinedMixed.Count.ShouldBe(1);
+        combinedMixed[0].PlannedQty.ShouldBe(30m);
+        combinedMixed[0].ProductBundleItemId.ShouldBeNull();
+
+        // Combining two rows of the SAME bundle keeps ProductBundleItemId
+        var sameBundleRows = new[]
+        {
+            new MyERP.Manufacturing.DomainServices.FetchedSalesOrderPlanRow(soId, Guid.NewGuid(), comp1, whId, bomComp1, 5m, bundleId, SalesOrderItemIdx: 1, PackedItemIdx: 1),
+            new MyERP.Manufacturing.DomainServices.FetchedSalesOrderPlanRow(Guid.NewGuid(), Guid.NewGuid(), comp1, whId, bomComp1, 7m, bundleId, SalesOrderItemIdx: 1, PackedItemIdx: 1),
+        };
+        var combinedSameBundle = MyERP.Manufacturing.DomainServices.ProductionPlanMaterialPlanningService
+            .CombineFetchedSalesOrderItems(sameBundleRows, combineItems: true);
+        combinedSameBundle.Count.ShouldBe(1);
+        combinedSameBundle[0].PlannedQty.ShouldBe(12m);
+        combinedSameBundle[0].ProductBundleItemId.ShouldBe(bundleId);
+    }
+
+    [Fact]
+    public void StockEntryManager_IsCostedOutOfFinishedItem_IdentifiesOwnCostSecondaryRowsForRepost_PR73022()
+    {
+        var companyId = Guid.NewGuid();
+        var fgWhId = Guid.NewGuid();
+        var entry = new MyERP.Inventory.Entities.StockEntry(
+            Guid.NewGuid(), companyId, MyERP.Inventory.StockEntryType.Manufacture, new DateTime(2026, 7, 1));
+
+        var fgRow = entry.AddItem(Guid.NewGuid(), 10m, targetWarehouseId: fgWhId, valuationRate: 100m, isFinishedItem: true);
+        var manualSecRow = entry.AddItem(
+            Guid.NewGuid(), 2m, targetWarehouseId: fgWhId, valuationRate: 25m,
+            secondaryItemType: "Scrap", valuationType: MyERP.Manufacturing.SecondaryItemValuationType.Manual);
+        var valRateSecRow = entry.AddItem(
+            Guid.NewGuid(), 2m, targetWarehouseId: fgWhId, valuationRate: 30m,
+            secondaryItemType: "By-Product", valuationType: MyERP.Manufacturing.SecondaryItemValuationType.ValuationRate);
+        var pctSecRow = entry.AddItem(
+            Guid.NewGuid(), 2m, targetWarehouseId: fgWhId, valuationRate: 40m,
+            secondaryItemType: "Co-Product", valuationType: MyERP.Manufacturing.SecondaryItemValuationType.PercentageOfComponentCost,
+            bomSecondaryItemId: Guid.NewGuid());
+
+        MyERP.Inventory.DomainServices.StockEntryManager.IsCostedOutOfFinishedItem(fgRow).ShouldBeFalse();
+        MyERP.Inventory.DomainServices.StockEntryManager.IsCostedOutOfFinishedItem(manualSecRow).ShouldBeTrue();
+        MyERP.Inventory.DomainServices.StockEntryManager.IsCostedOutOfFinishedItem(valRateSecRow).ShouldBeTrue();
+        MyERP.Inventory.DomainServices.StockEntryManager.IsCostedOutOfFinishedItem(pctSecRow).ShouldBeFalse();
+    }
+
     private static CompanySettingsCache CreateCompanySettingsCache(IRepository<Company, Guid> companyRepo)
     {
         var cache = Substitute.For<IDistributedCache<CompanySettingsCacheItem>>();

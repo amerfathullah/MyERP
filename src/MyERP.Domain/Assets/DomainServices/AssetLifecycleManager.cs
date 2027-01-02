@@ -359,6 +359,29 @@ public class AssetLifecycleManager : DomainService
     }
 
     /// <summary>
+    /// Splits a purchase row's total amount across one or more assets using running-total rounding so
+    /// each asset stays within one rounding step and the sum equals the purchase row total exactly.
+    /// Per ERPNext PR #71734 (<c>buying_controller.py: get_asset_purchase_amounts</c>).
+    /// </summary>
+    public static List<decimal> AllocateAssetPurchaseAmounts(
+        decimal unitAmount,
+        IReadOnlyList<decimal> assetQuantities,
+        int precision = 2)
+    {
+        var amounts = new List<decimal>(assetQuantities.Count);
+        var allotted = 0m;
+        var cumulativeQty = 0m;
+        foreach (var qty in assetQuantities)
+        {
+            cumulativeQty += qty;
+            var total = Math.Round(unitAmount * cumulativeQty, precision, MidpointRounding.AwayFromZero);
+            amounts.Add(Math.Round(total - allotted, precision, MidpointRounding.AwayFromZero));
+            allotted = total;
+        }
+        return amounts;
+    }
+
+    /// <summary>
     /// Splits an asset with quantity > 1 into two separate assets with proportional cost scaling.
     /// Per ERPNext: split_asset() in assets/doctype/asset/mapper.py (Gotcha #969).
     /// </summary>

@@ -217,7 +217,12 @@ public class StockCostAdjustmentService : DomainService
             if (stockEntry?.EntryType is not (StockEntryType.Manufacture or StockEntryType.Repack or StockEntryType.Disassemble))
                 return;
 
-            var fixedRows = stockEntry.Items.Where(i => i.SetBasicRateManually).Select(i => i.Id).ToHashSet();
+            // Per ERPNext PR #73022: exclude manually-rated outputs AND own-cost secondary rows
+            // (Manual / ValuationRate) so raw material cost reposts do not overwrite secondary row values.
+            var fixedRows = stockEntry.Items
+                .Where(i => i.SetBasicRateManually || StockEntryManager.IsCostedOutOfFinishedItem(i))
+                .Select(i => i.Id)
+                .ToHashSet();
             produced = produced.Where(e => !e.VoucherDetailNo.HasValue || !fixedRows.Contains(e.VoucherDetailNo.Value)).ToList();
         }
         else if (consumed.VoucherType != "SubcontractingReceipt")

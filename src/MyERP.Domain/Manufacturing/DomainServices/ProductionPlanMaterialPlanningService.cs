@@ -895,9 +895,26 @@ public class ProductionPlanMaterialPlanningService : DomainService
             .Where(r => r.BomId.HasValue && r.BomId.Value != Guid.Empty)
             .ToList();
 
+        // Per ERPNext PR #73011: keep Sales Order item sequence (interleaving packed bundle items
+        // at their parent Sales Order item index) while preserving Sales Order arrival order.
+        var soArrivalOrder = new Dictionary<Guid, int>();
+        foreach (var r in rowsWithBom)
+        {
+            if (!soArrivalOrder.ContainsKey(r.SalesOrderId))
+            {
+                soArrivalOrder[r.SalesOrderId] = soArrivalOrder.Count;
+            }
+        }
+
+        var orderedRows = rowsWithBom
+            .OrderBy(r => soArrivalOrder[r.SalesOrderId])
+            .ThenBy(r => r.SalesOrderItemIdx)
+            .ThenBy(r => r.PackedItemIdx)
+            .ToList();
+
         if (!combineItems)
         {
-            foreach (var r in rowsWithBom)
+            foreach (var r in orderedRows)
             {
                 result.Add(new CombinedSalesOrderPlanItem(
                     r.ItemId,
@@ -915,7 +932,7 @@ public class ProductionPlanMaterialPlanningService : DomainService
             return result;
         }
 
-        foreach (var group in rowsWithBom.GroupBy(r => (r.ItemId, r.BomId, r.WarehouseId)))
+        foreach (var group in orderedRows.GroupBy(r => (r.ItemId, r.BomId, r.WarehouseId)))
         {
             var members = group.ToList();
             var first = members[0];
@@ -923,6 +940,11 @@ public class ProductionPlanMaterialPlanningService : DomainService
             var links = members
                 .Select(m => (m.SalesOrderId, m.SalesOrderItemId, m.ProductBundleItemId, Math.Round(m.PendingQty, precision, MidpointRounding.AwayFromZero)))
                 .ToList();
+            // Per ERPNext PR #73011: a combined row links to a product bundle only if all its lines are from that bundle.
+            var singleBundleId = members.All(m => m.ProductBundleItemId.HasValue)
+                && members.Select(m => m.ProductBundleItemId).Distinct().Count() == 1
+                ? first.ProductBundleItemId
+                : null;
 
             result.Add(new CombinedSalesOrderPlanItem(
                 first.ItemId,
@@ -931,7 +953,7 @@ public class ProductionPlanMaterialPlanningService : DomainService
                 totalQty,
                 members.Count == 1 ? first.SalesOrderId : null,
                 members.Count == 1 ? first.SalesOrderItemId : null,
-                members.Count == 1 ? first.ProductBundleItemId : null,
+                singleBundleId,
                 links));
         }
 
@@ -1634,7 +1656,9 @@ public sealed record FetchedSalesOrderPlanRow(
     Guid? WarehouseId,
     Guid? BomId,
     decimal PendingQty,
-    Guid? ProductBundleItemId = null);
+    Guid? ProductBundleItemId = null,
+    int SalesOrderItemIdx = 0,
+    int PackedItemIdx = 0);
 
 public sealed record CombinedSalesOrderPlanItem(
     Guid ItemId,
