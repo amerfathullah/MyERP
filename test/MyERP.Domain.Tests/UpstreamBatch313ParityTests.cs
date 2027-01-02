@@ -81,11 +81,11 @@ public class UpstreamBatch313ParityTests
         Asset.ResolveMaintenanceLifecycleStatus(AssetStatus.FullyDepreciated, hasPendingRepair: false, hasDueMaintenance: true)
             .ShouldBe(AssetStatus.FullyDepreciated);
 
-        // InMaintenance assets continue depreciating alongside Submitted and PartiallyDepreciated
+        // InMaintenance and OutOfOrder (pending repair, ERPNext PR #71740) continue depreciating
         Asset.IsDepreciableStatus(AssetStatus.Submitted).ShouldBeTrue();
         Asset.IsDepreciableStatus(AssetStatus.PartiallyDepreciated).ShouldBeTrue();
         Asset.IsDepreciableStatus(AssetStatus.InMaintenance).ShouldBeTrue();
-        Asset.IsDepreciableStatus(AssetStatus.OutOfOrder).ShouldBeFalse();
+        Asset.IsDepreciableStatus(AssetStatus.OutOfOrder).ShouldBeTrue();
         Asset.IsDepreciableStatus(AssetStatus.Draft).ShouldBeFalse();
     }
 

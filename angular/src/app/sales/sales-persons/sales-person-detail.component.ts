@@ -5,6 +5,7 @@ import { PageModule } from '@abp/ng.components/page';
 import { LocalizationPipe } from '@abp/ng.core';
 import { Confirmation, ConfirmationService, ToasterService } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
+import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
 import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { SalesPersonService } from '../../proxy/sales/sales-person.service';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
@@ -12,7 +13,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 @Component({
   selector: 'app-sales-person-detail',
   standalone: true,
-  imports: [CommonModule, RouterModule, PageModule, LocalizationPipe, BreadcrumbComponent, DocumentConnectionsComponent],
+  imports: [CommonModule, RouterModule, PageModule, LocalizationPipe, BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-breadcrumb />
@@ -110,6 +111,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
         </div>
 
         <app-document-connections documentType="SalesPerson" [documentId]="person.id" />
+        <app-activity-log documentType="SalesPerson" [documentId]="person.id" />
       }
     </abp-page>
   `

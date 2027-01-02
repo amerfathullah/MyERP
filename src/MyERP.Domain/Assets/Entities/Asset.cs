@@ -1365,15 +1365,17 @@ public class Asset : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     /// <summary>
     /// Returns whether an asset in <paramref name="status"/> is eligible for scheduled depreciation posting
-    /// (ERPNext PR #70286: <c>depreciation.py:get_depreciable_assets_data</c>).
+    /// (ERPNext PR #70286 &amp; PR #71740: <c>depreciation.py:get_depreciable_assets_data</c>).
     /// Asset status tracks only the default finance book, so a <see cref="AssetStatus.FullyDepreciated"/>
-    /// asset can still have unbooked depreciation schedules on other finance books.
+    /// asset can still have unbooked depreciation schedules on other finance books, and an
+    /// <see cref="AssetStatus.OutOfOrder"/> asset under pending repair keeps depreciating.
     /// </summary>
     public static bool IsDepreciableStatus(AssetStatus status) =>
         status is AssetStatus.Submitted
             or AssetStatus.PartiallyDepreciated
             or AssetStatus.FullyDepreciated
-            or AssetStatus.InMaintenance;
+            or AssetStatus.InMaintenance
+            or AssetStatus.OutOfOrder;
 
     /// <summary>
     /// Links a manually submitted depreciation Journal Entry to the first matching unbooked schedule row

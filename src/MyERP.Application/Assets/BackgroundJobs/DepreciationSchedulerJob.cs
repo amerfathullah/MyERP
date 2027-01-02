@@ -74,7 +74,8 @@ public class DepreciationSchedulerJob : AsyncBackgroundJob<DepreciationScheduler
         }
 
         // Fully depreciated assets are included: the status follows the default finance book only, and
-        // another book may have rows left (ERPNext PR #70286).
+        // another book may have rows left (ERPNext PR #70286). OutOfOrder assets also keep depreciating
+        // during a pending repair (ERPNext PR #71740).
         var nextDay = asOfDate.AddDays(1);
         var ids = (await _assetRepository.GetQueryableAsync())
             .Where(a => a.CompanyId == companyId
@@ -82,7 +83,8 @@ public class DepreciationSchedulerJob : AsyncBackgroundJob<DepreciationScheduler
                 && (a.Status == AssetStatus.Submitted
                     || a.Status == AssetStatus.PartiallyDepreciated
                     || a.Status == AssetStatus.FullyDepreciated
-                    || a.Status == AssetStatus.InMaintenance)
+                    || a.Status == AssetStatus.InMaintenance
+                    || a.Status == AssetStatus.OutOfOrder)
                 && a.DepreciationSchedule.Any(d => !d.IsBooked && d.ScheduleDate < nextDay))
             .Select(a => a.Id)
             .ToList();

@@ -932,9 +932,7 @@ public class AssetLifecycleManager : DomainService
     /// </summary>
     public async Task<int> PostDueDepreciationAsync(Asset asset, DateTime asOfDate, bool skipBlockedRows)
     {
-        if (!asset.CalculateDepreciation
-            || asset.Status is not (AssetStatus.Submitted or AssetStatus.PartiallyDepreciated
-                or AssetStatus.FullyDepreciated or AssetStatus.InMaintenance))
+        if (!asset.CalculateDepreciation || !Asset.IsDepreciableStatus(asset.Status))
         {
             return 0;
         }
@@ -968,8 +966,8 @@ public class AssetLifecycleManager : DomainService
             posted += await PostDepreciationRowsAsync(asset, rows, "as scheduled");
         }
 
-        // An asset in maintenance keeps that status while it depreciates.
-        if (posted > 0 && asset.Status != AssetStatus.InMaintenance)
+        // Per ERPNext PR #71740: assets in maintenance or pending repair (OutOfOrder) keep that status while depreciating.
+        if (posted > 0 && asset.Status is not (AssetStatus.InMaintenance or AssetStatus.OutOfOrder))
             asset.RecalculateStatus();
 
         return posted;

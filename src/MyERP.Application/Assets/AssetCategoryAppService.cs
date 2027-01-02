@@ -139,7 +139,8 @@ public class AssetCategoryAppService : ApplicationService, IAssetCategoryAppServ
                 && a.CalculateDepreciation
                 && (a.Status == AssetStatus.Submitted
                     || a.Status == AssetStatus.PartiallyDepreciated
-                    || a.Status == AssetStatus.InMaintenance))
+                    || a.Status == AssetStatus.InMaintenance
+                    || a.Status == AssetStatus.OutOfOrder))
             .Select(a => a.CompanyId)
             .Distinct()
             .ToList();

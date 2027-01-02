@@ -87,6 +87,8 @@ public class BulkTransactionLogAppService : MyERPAppService, IBulkTransactionLog
         }
 
         await _repository.InsertAsync(entity);
+        await TryLogBulkActivityAsync(entity, "Created", "Draft", "Queued",
+            $"Bulk Transaction Log '{entity.Title}' created ({entity.TotalEntries} items)");
         return new BulkTransactionLogMapper().Map(entity);
     }
 
@@ -105,6 +107,9 @@ public class BulkTransactionLogAppService : MyERPAppService, IBulkTransactionLog
         }
 
         await _repository.UpdateAsync(entity);
+        await TryLogBulkActivityAsync(entity, input.IsSuccess ? "DetailSucceeded" : "DetailFailed",
+            "InProgress", input.IsSuccess ? "Success" : "Failed",
+            $"Detail {detailId} marked {(input.IsSuccess ? "Success" : "Failed")}");
         return new BulkTransactionLogMapper().Map(entity);
     }
 
@@ -137,7 +142,26 @@ public class BulkTransactionLogAppService : MyERPAppService, IBulkTransactionLog
 
         entity.RetryDetail(detailId);
         await _repository.UpdateAsync(entity);
+        await TryLogBulkActivityAsync(entity, "Retried", "Failed", "Retried",
+            $"Retried bulk transaction '{detail.TransactionName}' ({detail.FromDocType} -> {detail.ToDocType})");
         return new BulkTransactionLogMapper().Map(entity);
+    }
+
+    private async Task TryLogBulkActivityAsync(
+        BulkTransactionLog log,
+        string action,
+        string fromStatus,
+        string toStatus,
+        string description)
+    {
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo == null) return;
+
+        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+            GuidGenerator.Create(), "BulkTransactionLog", log.Id,
+            action, Guid.Empty,
+            log.Title, fromStatus, toStatus, CurrentUser.Id,
+            description, CurrentTenant.Id));
     }
 
     [Authorize(MyERPPermissions.BulkTransactionLogs.Delete)]

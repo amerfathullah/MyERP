@@ -649,7 +649,7 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                             .WithData("requestedCompany", input.CompanyId);
                     }
                     if (TrySkipBatchItem(result, docId, si.InvoiceNumber, si.IsSubmitToLhdn, si.EInvoiceStatus,
-                        si.ConsolidatedSalesInvoiceId.HasValue))
+                        si.ConsolidatedSalesInvoiceId.HasValue, si.IsEInvoiceOnly))
                     {
                         continue;
                     }
@@ -666,7 +666,7 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
                             .WithData("requestedCompany", input.CompanyId);
                     }
                     if (TrySkipBatchItem(result, docId, pi.InvoiceNumber, pi.IsSubmitToLhdn, pi.EInvoiceStatus,
-                        isConsolidated: false))
+                        isConsolidated: false, isEInvoiceOnly: false))
                     {
                         continue;
                     }
@@ -762,12 +762,17 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         string? docNumber,
         bool isSubmitToLhdn,
         Sales.EInvoiceStatus status,
-        bool isConsolidated)
+        bool isConsolidated,
+        bool isEInvoiceOnly = false)
     {
         string? skipReason = null;
         if (isConsolidated)
         {
             skipReason = "Consolidated invoice cannot be submitted to LHDN individually.";
+        }
+        else if (isEInvoiceOnly && status == Sales.EInvoiceStatus.Cancelled)
+        {
+            skipReason = "Cancelled consolidated e-Invoice cannot be resubmitted; consolidate or submit original invoices instead.";
         }
         else if (!isSubmitToLhdn)
         {
@@ -929,6 +934,11 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         }
 
         var normalizedReason = input.Reason.Trim();
+        if (normalizedReason.Length > 300)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EInvoiceCancellationFailed)
+                .WithData("reason", "LHDN cancellation reason must be 300 characters or fewer.");
+        }
         var environment = TaxpayerValidationService.ParseEnvironment(await _settingProvider.GetOrNullAsync("EInvoice.Environment"));
         var accessToken = await ResolveAccessTokenAsync(environment);
 
@@ -968,6 +978,11 @@ public class EInvoiceAppService : ApplicationService, IEInvoiceAppService
         }
 
         var normalizedReason = input.Reason.Trim();
+        if (normalizedReason.Length > 300)
+        {
+            throw new Volo.Abp.BusinessException(MyERPDomainErrorCodes.EInvoiceValidationFailed)
+                .WithData("reason", "LHDN rejection reason must be 300 characters or fewer.");
+        }
         var environment = TaxpayerValidationService.ParseEnvironment(await _settingProvider.GetOrNullAsync("EInvoice.Environment"));
         var accessToken = await ResolveAccessTokenAsync(environment);
 

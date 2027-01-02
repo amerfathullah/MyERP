@@ -150,6 +150,8 @@ public class AssetMovementAppService : ApplicationService, IAssetMovementAppServ
         }
 
         await _repository.InsertAsync(am);
+        await TryLogMovementActivityAsync(am, "Created", "Draft", am.Status.ToString(),
+            $"Asset Movement '{am.MovementNumber}' created ({am.Purpose})");
         return _mapper.Map(am);
     }
 
@@ -306,8 +308,18 @@ public class AssetMovementAppService : ApplicationService, IAssetMovementAppServ
                     .WithData("detail", $"Asset '{asset.AssetName}' does not belong to the specified source location.");
             }
 
-            if (item.FromEmployeeId.HasValue && asset.CustodianEmployeeId.HasValue
-                && item.FromEmployeeId != asset.CustodianEmployeeId)
+            // Per ERPNext PR #71744 (commit 35b7fa2b09): allow Transfer and Issue without From Employee when
+            // the asset currently has no custodian; require From Employee when a custodian exists, and always
+            // reject a specified From Employee that does not match the asset's current custodian.
+            if (am.Purpose == AssetMovementPurpose.TransferAndIssue
+                && asset.CustodianEmployeeId.HasValue
+                && !item.FromEmployeeId.HasValue)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"From Employee is required while issuing Asset '{asset.AssetName}'.");
+            }
+
+            if (item.FromEmployeeId.HasValue && item.FromEmployeeId != asset.CustodianEmployeeId)
             {
                 throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
                     .WithData("detail", $"Asset '{asset.AssetName}' does not belong to the specified custodian.");
@@ -435,6 +447,8 @@ public class AssetMovementAppService : ApplicationService, IAssetMovementAppServ
         }
 
         await _repository.UpdateAsync(am);
+        await TryLogMovementActivityAsync(am, "Submitted", "Draft", am.Status.ToString(),
+            $"Asset Movement '{am.MovementNumber}' submitted ({am.Purpose})");
         return _mapper.Map(am);
     }
 
@@ -544,6 +558,25 @@ public class AssetMovementAppService : ApplicationService, IAssetMovementAppServ
         }
 
         await _repository.UpdateAsync(am);
+        await TryLogMovementActivityAsync(am, "Cancelled", "Submitted", am.Status.ToString(),
+            $"Asset Movement '{am.MovementNumber}' cancelled");
         return _mapper.Map(am);
+    }
+
+    private async Task TryLogMovementActivityAsync(
+        AssetMovement movement,
+        string action,
+        string fromStatus,
+        string toStatus,
+        string description)
+    {
+        var activityLogRepo = LazyServiceProvider?.LazyGetService<IRepository<Core.Entities.DocumentActivityLog, Guid>>();
+        if (activityLogRepo == null) return;
+
+        await activityLogRepo.InsertAsync(new Core.Entities.DocumentActivityLog(
+            GuidGenerator.Create(), "AssetMovement", movement.Id,
+            action, movement.CompanyId,
+            movement.MovementNumber, fromStatus, toStatus, CurrentUser.Id,
+            description, CurrentTenant.Id));
     }
 }

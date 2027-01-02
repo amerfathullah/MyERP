@@ -2681,6 +2681,168 @@ public class MigrationParityBatchTests
             .Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("SalesInvoice");
     }
 
+    [Fact]
+    public async Task AssetMovementAppService_SubmitAsync_FollowsPR71744CustodianRules()
+    {
+        var companyId = Guid.NewGuid();
+        var locA = Guid.NewGuid();
+        var locB = Guid.NewGuid();
+        var emp1 = new Employee(Guid.NewGuid(), companyId, "EMP-1", "Aina");
+        var emp2 = new Employee(Guid.NewGuid(), companyId, "EMP-2", "Bala");
+
+        var custodianlessAsset = new MyERP.Assets.Entities.Asset(Guid.NewGuid(), companyId, "AST-71744-1", "Laptop A", DateTime.Today, 3000m)
+        {
+            LocationId = locA,
+            Location = "HQ",
+            CustodianEmployeeId = null,
+        };
+        custodianlessAsset.Submit();
+
+        var assignedAsset = new MyERP.Assets.Entities.Asset(Guid.NewGuid(), companyId, "AST-71744-2", "Laptop B", DateTime.Today, 3000m)
+        {
+            LocationId = locA,
+            Location = "HQ",
+            CustodianEmployeeId = emp1.Id,
+        };
+        assignedAsset.Submit();
+
+        // Case 1: TransferAndIssue without custodian succeeds without FromEmployeeId (PR #71744)
+        var movAllow = new MyERP.Assets.Entities.AssetMovement(Guid.NewGuid(), "MOV-1", companyId, MyERP.Assets.AssetMovementPurpose.TransferAndIssue, DateTime.Today);
+        movAllow.AddItem(Guid.NewGuid(), custodianlessAsset.Id, custodianlessAsset.AssetName, "HQ", "Branch", null, emp1.Id, locA, locB);
+
+        // Case 2: TransferAndIssue with bogus FromEmployeeId on custodianless asset is rejected
+        var movBogusFrom = new MyERP.Assets.Entities.AssetMovement(Guid.NewGuid(), "MOV-2", companyId, MyERP.Assets.AssetMovementPurpose.TransferAndIssue, DateTime.Today);
+        movBogusFrom.AddItem(Guid.NewGuid(), custodianlessAsset.Id, custodianlessAsset.AssetName, "HQ", "Branch", emp2.Id, emp1.Id, locA, locB);
+
+        // Case 3: TransferAndIssue on asset that HAS custodian without FromEmployeeId is rejected
+        var movMissingFrom = new MyERP.Assets.Entities.AssetMovement(Guid.NewGuid(), "MOV-3", companyId, MyERP.Assets.AssetMovementPurpose.TransferAndIssue, DateTime.Today);
+        movMissingFrom.AddItem(Guid.NewGuid(), assignedAsset.Id, assignedAsset.AssetName, "HQ", "Branch", null, emp2.Id, locA, locB);
+
+        var movList = new[] { movAllow, movBogusFrom, movMissingFrom };
+        var movRepo = Substitute.For<IRepository<MyERP.Assets.Entities.AssetMovement, Guid>>();
+        movRepo.WithDetailsAsync(Arg.Any<Expression<Func<MyERP.Assets.Entities.AssetMovement, object>>[]>()).Returns(_ => movList.AsQueryable());
+
+        var assetRepo = Substitute.For<IRepository<MyERP.Assets.Entities.Asset, Guid>>();
+        assetRepo.GetAsync(custodianlessAsset.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(custodianlessAsset);
+        assetRepo.FindAsync(custodianlessAsset.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(custodianlessAsset);
+        assetRepo.GetAsync(assignedAsset.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(assignedAsset);
+        assetRepo.FindAsync(assignedAsset.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(assignedAsset);
+
+        var empRepo = Substitute.For<IRepository<Employee, Guid>>();
+        empRepo.FindAsync(emp1.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(emp1);
+        empRepo.FindAsync(emp2.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(emp2);
+
+        var asyncExec = Substitute.For<Volo.Abp.Linq.IAsyncQueryableExecuter>();
+        asyncExec.FirstOrDefaultAsync(Arg.Any<IQueryable<MyERP.Assets.Entities.AssetMovement>>(), Arg.Any<Expression<Func<MyERP.Assets.Entities.AssetMovement, bool>>>(), Arg.Any<CancellationToken>())
+            .Returns(ci => Task.FromResult(ci.ArgAt<IQueryable<MyERP.Assets.Entities.AssetMovement>>(0).FirstOrDefault(ci.ArgAt<Expression<Func<MyERP.Assets.Entities.AssetMovement, bool>>>(1).Compile())));
+        var guidGen = Substitute.For<Volo.Abp.Guids.IGuidGenerator>();
+        guidGen.Create().Returns(_ => Guid.NewGuid());
+        var currentUser = Substitute.For<Volo.Abp.Users.ICurrentUser>();
+        var currentTenant = Substitute.For<Volo.Abp.MultiTenancy.ICurrentTenant>();
+        var actLogRepo = Substitute.For<IRepository<DocumentActivityLog, Guid>>();
+
+        var lazy = Substitute.For<IAbpLazyServiceProvider>();
+        lazy.LazyGetRequiredService<Volo.Abp.Linq.IAsyncQueryableExecuter>().Returns(asyncExec);
+        lazy.LazyGetRequiredService<Volo.Abp.Guids.IGuidGenerator>().Returns(guidGen);
+        lazy.LazyGetRequiredService<Volo.Abp.Users.ICurrentUser>().Returns(currentUser);
+        lazy.LazyGetRequiredService<Volo.Abp.MultiTenancy.ICurrentTenant>().Returns(currentTenant);
+        lazy.LazyGetService<IRepository<DocumentActivityLog, Guid>>().Returns(actLogRepo);
+
+        var svc = new MyERP.Assets.AssetMovementAppService(
+            movRepo, assetRepo, Substitute.For<IRepository<MyERP.Assets.Entities.AssetActivity, Guid>>(),
+            Substitute.For<IRepository<MyERP.Assets.Entities.Location, Guid>>(), empRepo, new AssetMovementMapper())
+        {
+            LazyServiceProvider = lazy,
+        };
+
+        // Case 2 fails first while asset is still custodianless
+        var exBogus = await Should.ThrowAsync<BusinessException>(() => svc.SubmitAsync(movBogusFrom.Id));
+        exBogus.Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+        (exBogus.Data["detail"]?.ToString() ?? string.Empty).ShouldContain("does not belong to the specified custodian");
+
+        // Case 3 fails when custodian exists and FromEmployeeId omitted
+        var exMissing = await Should.ThrowAsync<BusinessException>(() => svc.SubmitAsync(movMissingFrom.Id));
+        exMissing.Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+        (exMissing.Data["detail"]?.ToString() ?? string.Empty).ShouldContain("From Employee is required");
+
+        // Case 1 succeeds and assigns location + custodian + writes activity log
+        var submitted = await svc.SubmitAsync(movAllow.Id);
+        submitted.Status.ShouldBe(MyERP.Core.DocumentStatus.Submitted);
+        custodianlessAsset.LocationId.ShouldBe(locB);
+        custodianlessAsset.CustodianEmployeeId.ShouldBe(emp1.Id);
+        await actLogRepo.Received(1).InsertAsync(Arg.Is<DocumentActivityLog>(l => l.DocumentType == "AssetMovement" && l.ActivityType == "Submitted"), Arg.Any<bool>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task EInvoiceAppService_BatchSkipCancelledConsolidatedAndEarlyReasonLengthGuard()
+    {
+        var companyId = Guid.NewGuid();
+        var company = new Company(companyId, "EInv Co") { EnableLhdnInvoice = true };
+        var cancelledParent = new MyERP.Sales.Entities.SalesInvoice(Guid.NewGuid(), companyId, Guid.NewGuid(), "CONS-CANC-1", DateTime.Today)
+        {
+            IsSubmitToLhdn = true,
+            EInvoiceStatus = MyERP.Sales.EInvoiceStatus.Cancelled,
+        };
+        cancelledParent.AddItem(Guid.NewGuid(), "Consolidated Item", 1m, 100m, 0m);
+        cancelledParent.SubmitAsEInvoiceOnly();
+
+        var companyRepo = Substitute.For<IRepository<Company, Guid>>();
+        companyRepo.GetAsync(companyId, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(company);
+        var siRepo = Substitute.For<IRepository<MyERP.Sales.Entities.SalesInvoice, Guid>>();
+        siRepo.FindAsync(cancelledParent.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(cancelledParent);
+        var settings = Substitute.For<Volo.Abp.Settings.ISettingProvider>();
+
+        var svc = new MyERP.EInvoice.EInvoiceAppService(
+            null!, null!, null!, null!, null!, null!,
+            Substitute.For<IRepository<MyERP.EInvoice.Entities.EInvoiceSubmission, Guid>>(),
+            Substitute.For<IRepository<MyERP.EInvoice.Entities.EInvoiceConsolidation, Guid>>(),
+            Substitute.For<IRepository<MyERP.EInvoice.Entities.LhdnSuccessLog, Guid>>(),
+            siRepo,
+            Substitute.For<IRepository<MyERP.Purchasing.Entities.PurchaseInvoice, Guid>>(),
+            Substitute.For<IRepository<MyERP.Sales.Entities.Customer, Guid>>(),
+            Substitute.For<IRepository<MyERP.Purchasing.Entities.Supplier, Guid>>(),
+            companyRepo,
+            settings);
+
+        // 1. BatchSubmit skips cancelled consolidated parent instead of failing
+        var batch = await svc.BatchSubmitAsync(new MyERP.EInvoice.BatchSubmitEInvoiceDto
+        {
+            CompanyId = companyId,
+            SourceDocumentType = "SalesInvoice",
+            DocumentIds = new List<Guid> { cancelledParent.Id },
+        });
+        batch.SkippedCount.ShouldBe(1);
+        batch.FailedCount.ShouldBe(0);
+        batch.Results.Single().ErrorMessage!.ShouldContain("Cancelled consolidated");
+
+        // 2. CancelAsync and RejectAsync reject >300-char reason before resolving LHDN settings/token
+        var longReason = new string('x', 301);
+        var cancelEx = await Should.ThrowAsync<BusinessException>(() => svc.CancelAsync(new MyERP.EInvoice.CancelEInvoiceDto
+        {
+            SubmissionId = Guid.NewGuid(),
+            Reason = longReason,
+        }));
+        cancelEx.Code.ShouldBe(MyERPDomainErrorCodes.EInvoiceCancellationFailed);
+
+        var rejectEx = await Should.ThrowAsync<BusinessException>(() => svc.RejectAsync(new MyERP.EInvoice.RejectEInvoiceDto
+        {
+            SubmissionId = Guid.NewGuid(),
+            Reason = longReason,
+        }));
+        rejectEx.Code.ShouldBe(MyERPDomainErrorCodes.EInvoiceValidationFailed);
+        await settings.DidNotReceive().GetOrNullAsync(Arg.Any<string>());
+    }
+
+    [Fact]
+    public void Asset_OutOfOrder_RemainsDepreciablePerPR71740()
+    {
+        MyERP.Assets.Entities.Asset.IsDepreciableStatus(MyERP.Assets.AssetStatus.OutOfOrder).ShouldBeTrue();
+        MyERP.Assets.Entities.Asset.IsDepreciableStatus(MyERP.Assets.AssetStatus.InMaintenance).ShouldBeTrue();
+        MyERP.Assets.Entities.Asset.IsDepreciableStatus(MyERP.Assets.AssetStatus.FullyDepreciated).ShouldBeTrue();
+        MyERP.Assets.Entities.Asset.IsDepreciableStatus(MyERP.Assets.AssetStatus.Sold).ShouldBeFalse();
+        MyERP.Assets.Entities.Asset.IsDepreciableStatus(MyERP.Assets.AssetStatus.Scrapped).ShouldBeFalse();
+    }
+
     private static CompanySettingsCache CreateCompanySettingsCache(IRepository<Company, Guid> companyRepo)
     {
         var cache = Substitute.For<IDistributedCache<CompanySettingsCacheItem>>();
