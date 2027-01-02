@@ -9,11 +9,13 @@ import type { CashierClosingDto } from '../../proxy/accounting/models';
 import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 import { Subscription } from 'rxjs';
+import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 
 @Component({
   selector: 'app-cashier-closing-detail',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterModule, LocalizationPipe],
+  imports: [CommonModule, ReactiveFormsModule, RouterModule, LocalizationPipe, ActivityLogComponent, DocumentConnectionsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="card">
@@ -145,6 +147,10 @@ import { Subscription } from 'rxjs';
         </form>
       </div>
     </div>
+    @if (!isNew && closing?.id) {
+      <app-document-connections documentType="CashierClosing" [documentId]="closing!.id!" />
+      <app-activity-log documentType="CashierClosing" [documentId]="closing!.id!" />
+    }
   `
 })
 export class CashierClosingDetailComponent implements OnInit, OnDestroy {

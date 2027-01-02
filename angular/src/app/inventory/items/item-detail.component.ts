@@ -15,6 +15,7 @@ import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { ToasterService } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { CompanyContextService } from '../../shared/services/company-context.service';
 import { CreateVariantDialogComponent } from './create-variant-dialog.component';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
@@ -23,7 +24,7 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 @Component({
   selector: 'app-item-detail',
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule, LocalizationPipe, BreadcrumbComponent, ActivityLogComponent, CreateVariantDialogComponent],
+  imports: [CommonModule, RouterLink, FormsModule, LocalizationPipe, BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent, CreateVariantDialogComponent],
   template: `
     <app-breadcrumb />
 
@@ -645,6 +646,7 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
       }
 
       <!-- Activity Log -->
+      <app-document-connections documentType="Item" [documentId]="entityId" />
       <app-activity-log [documentType]="'Item'" [documentId]="entityId" />
     }
   `,

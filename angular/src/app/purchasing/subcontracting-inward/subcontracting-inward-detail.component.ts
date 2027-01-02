@@ -12,6 +12,7 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { Confirmation, ToasterService, ConfirmationService } from '@abp/ng.theme.shared';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { VoucherLedgerComponent } from '../../shared/components/voucher-ledger/voucher-ledger.component';
 import { SubcontractingInwardOrderService } from '../../proxy/purchasing/subcontracting-inward-order.service';
 import type { SubcontractingInwardOrderActionSummaryDto } from '../../proxy/purchasing/models';
@@ -21,7 +22,7 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
 @Component({
   selector: 'app-subcontracting-inward-detail',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule, PageModule, LocalizationPipe, BreadcrumbComponent, ActivityLogComponent, VoucherLedgerComponent],
+  imports: [CommonModule, RouterModule, FormsModule, PageModule, LocalizationPipe, BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent, VoucherLedgerComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-breadcrumb />
@@ -214,6 +215,7 @@ import { todayLocalDate } from '../../shared/utils/date-defaults.util';
         }
 
         <!-- Activity Log -->
+        <app-document-connections documentType="SubcontractingInwardOrder" [documentId]="orderId" />
         <app-activity-log documentType="SubcontractingInwardOrder" [documentId]="orderId" />
         <app-voucher-ledger voucherType="SubcontractingInwardOrder" [voucherId]="orderId" [showStock]="true" [showAccounting]="true" />
       }

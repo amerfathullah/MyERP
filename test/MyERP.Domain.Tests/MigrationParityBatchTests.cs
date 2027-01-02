@@ -1945,6 +1945,201 @@ public class MigrationParityBatchTests
         batchConn.Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("Purchase Receipt");
     }
 
+    [Fact]
+    public async Task BudgetAppService_SubmitAsync_BlocksDuplicateActiveBudgetAndClosedFiscalYear()
+    {
+        var companyId = Guid.NewGuid();
+        var fyId = Guid.NewGuid();
+        var ccId = Guid.NewGuid();
+        var expenseAccId = Guid.NewGuid();
+
+        var existing = new Budget(Guid.NewGuid(), companyId, fyId, "CostCenter", ccId) { BudgetAgainstName = "Ops" };
+        existing.AddAccount(expenseAccId, 50000m, "Rent");
+        existing.Submit();
+
+        var draft = new Budget(Guid.NewGuid(), companyId, fyId, "CostCenter", ccId) { BudgetAgainstName = "Ops" };
+        draft.AddAccount(expenseAccId, 20000m, "Rent");
+
+        var fy = new FiscalYear(fyId, companyId, "FY2026", new DateTime(2026, 1, 1), new DateTime(2026, 12, 31)) { IsClosed = true };
+
+        var budgetRepo = Substitute.For<IRepository<Budget, Guid>>();
+        budgetRepo.WithDetailsAsync().Returns(new[] { existing, draft }.AsQueryable());
+        var fyRepo = Substitute.For<IRepository<FiscalYear, Guid>>();
+        fyRepo.FindAsync(fyId, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(fy);
+
+        var lazy = Substitute.For<IAbpLazyServiceProvider>();
+        lazy.LazyGetService<IRepository<FiscalYear, Guid>>().Returns(fyRepo);
+
+        var service = new MyERP.Accounting.BudgetAppService(budgetRepo) { LazyServiceProvider = lazy };
+
+        // 1. Closed fiscal year blocks submit
+        var fyEx = await Should.ThrowAsync<BusinessException>(() => service.SubmitAsync(draft.Id));
+        fyEx.Code.ShouldBe(MyERPDomainErrorCodes.FiscalYearClosed);
+
+        // 2. Reopen FY -> duplicate active budget with overlapping account blocks submit
+        fy.IsClosed = false;
+        var dupEx = await Should.ThrowAsync<BusinessException>(() => service.SubmitAsync(draft.Id));
+        dupEx.Code.ShouldBe(MyERPDomainErrorCodes.ValidationFailed);
+    }
+
+    [Fact]
+    public async Task EInvoiceService_CancelAsync_RejectsReasonOver300Chars()
+    {
+        var svc = new EInvoiceService(
+            Substitute.For<ILhdnApiClient>(),
+            Substitute.For<IRepository<MyERP.EInvoice.Entities.EInvoiceSubmission, Guid>>(),
+            Substitute.For<IRepository<MyERP.EInvoice.Entities.LhdnSuccessLog, Guid>>());
+
+        var longReason = new string('A', 301);
+        var ex = await Should.ThrowAsync<BusinessException>(() => svc.CancelAsync(
+            Guid.NewGuid(), longReason, "token", MyERP.EInvoice.LhdnEnvironment.Sandbox));
+        ex.Code.ShouldBe(MyERPDomainErrorCodes.EInvoiceCancellationFailed);
+        (ex.Data["reason"]?.ToString() ?? string.Empty).ShouldContain("300");
+    }
+
+    [Fact]
+    public async Task AssetMovementAppService_CancelAsync_BlocksDisposedAsset()
+    {
+        var companyId = Guid.NewGuid();
+        var asset = new MyERP.Assets.Entities.Asset(
+            Guid.NewGuid(), companyId, "AST-MOV-1", "Forklift", new DateTime(2025, 1, 1), 15000m);
+        asset.Submit();
+        asset.Sell(new DateTime(2026, 5, 1), 12000m);
+
+        var movement = new MyERP.Assets.Entities.AssetMovement(
+            Guid.NewGuid(), "AM-001", companyId, MyERP.Assets.AssetMovementPurpose.Transfer, new DateTime(2026, 3, 1));
+        movement.AddItem(Guid.NewGuid(), asset.Id, asset.AssetName, "WH-A", "WH-B", null, null);
+        movement.Submit();
+
+        var movRepo = Substitute.For<IRepository<MyERP.Assets.Entities.AssetMovement, Guid>>();
+        movRepo.WithDetailsAsync(Arg.Any<Expression<Func<MyERP.Assets.Entities.AssetMovement, object>>[]>())
+            .Returns(new[] { movement }.AsQueryable());
+        var assetRepo = Substitute.For<IRepository<MyERP.Assets.Entities.Asset, Guid>>();
+        assetRepo.FindAsync(asset.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(asset);
+
+        var asyncExecuter = Substitute.For<Volo.Abp.Linq.IAsyncQueryableExecuter>();
+        asyncExecuter.FirstOrDefaultAsync(
+                Arg.Any<IQueryable<MyERP.Assets.Entities.AssetMovement>>(),
+                Arg.Any<Expression<Func<MyERP.Assets.Entities.AssetMovement, bool>>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(ci => Task.FromResult(
+                ci.ArgAt<IQueryable<MyERP.Assets.Entities.AssetMovement>>(0)
+                    .FirstOrDefault(ci.ArgAt<Expression<Func<MyERP.Assets.Entities.AssetMovement, bool>>>(1).Compile())));
+        var lazy = Substitute.For<IAbpLazyServiceProvider>();
+        lazy.LazyGetRequiredService<Volo.Abp.Linq.IAsyncQueryableExecuter>().Returns(asyncExecuter);
+        lazy.LazyGetService<Volo.Abp.Linq.IAsyncQueryableExecuter>(Arg.Any<Func<IServiceProvider, object>>()).Returns(asyncExecuter);
+
+        var service = new MyERP.Assets.AssetMovementAppService(
+            movRepo,
+            assetRepo,
+            Substitute.For<IRepository<MyERP.Assets.Entities.AssetActivity, Guid>>(),
+            Substitute.For<IRepository<MyERP.Assets.Entities.Location, Guid>>(),
+            Substitute.For<IRepository<Employee, Guid>>(),
+            new AssetMovementMapper())
+        { LazyServiceProvider = lazy };
+
+        var ex = await Should.ThrowAsync<BusinessException>(() => service.CancelAsync(movement.Id));
+        ex.Code.ShouldBe(MyERPDomainErrorCodes.InvalidStatusTransition);
+    }
+
+    [Fact]
+    public async Task DocumentConnectionsAppService_ReturnsConnectionsForBatch7Doctypes()
+    {
+        var companyId = Guid.NewGuid();
+        var lazy = Substitute.For<IAbpLazyServiceProvider>();
+
+        var customer = new MyERP.Sales.Entities.Customer(Guid.NewGuid(), companyId, "Batch7 Customer");
+        var supplier = new Supplier(Guid.NewGuid(), companyId, "Batch7 Supplier");
+        var item = new Item(Guid.NewGuid(), companyId, "ITM-700", "Motor", ItemType.Goods);
+        var wh = new Warehouse(Guid.NewGuid(), companyId, "WH-700");
+        var bom = new BillOfMaterials(Guid.NewGuid(), companyId, "BOM-700", item.Id);
+        var sn = new SerialNo(Guid.NewGuid(), item.Id, "SN-700", companyId, wh.Id) { CustomerId = customer.Id };
+        var bg = new BankGuarantee(Guid.NewGuid(), companyId, MyERP.Accounting.BankGuaranteeType.Receiving, 5000m, DateTime.Today, 90, customerId: customer.Id);
+        var proj = new MyERP.Projects.Entities.Project(Guid.NewGuid(), companyId, "PRJ-700", "Site Build");
+        var budget = new Budget(Guid.NewGuid(), companyId, Guid.NewGuid(), "Project", proj.Id);
+        var userId = Guid.NewGuid();
+        var cc = new CashierClosing(Guid.NewGuid(), "CC-700", userId, "Cashier", DateTime.Today, TimeSpan.FromHours(9), TimeSpan.FromHours(17));
+        var posClose = new MyERP.Sales.Entities.PosClosingEntry(Guid.NewGuid(), companyId, Guid.NewGuid(), Guid.NewGuid(), userId, postingDate: DateTime.Today);
+        var so = new MyERP.Sales.Entities.SalesOrder(Guid.NewGuid(), companyId, customer.Id, "SO-700", DateTime.Today);
+        var scio = new SubcontractingInwardOrder(Guid.NewGuid(), companyId, "SCIO-700", DateTime.Today, supplier.Id)
+        { SalesOrderId = so.Id };
+
+        var bomRepo = Substitute.For<IRepository<BillOfMaterials, Guid>>();
+        bomRepo.GetQueryableAsync().Returns(new[] { bom }.AsQueryable());
+        var woRepo = Substitute.For<IRepository<WorkOrder, Guid>>();
+        woRepo.GetQueryableAsync().Returns(Array.Empty<WorkOrder>().AsQueryable());
+        var batchRepo = Substitute.For<IRepository<Batch, Guid>>();
+        batchRepo.GetQueryableAsync().Returns(Array.Empty<Batch>().AsQueryable());
+        var snRepo = Substitute.For<IRepository<SerialNo, Guid>>();
+        snRepo.GetQueryableAsync().Returns(new[] { sn }.AsQueryable());
+        snRepo.FindAsync(sn.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(sn);
+        var qiRepo = Substitute.For<IRepository<QualityInspection, Guid>>();
+        qiRepo.GetQueryableAsync().Returns(Array.Empty<QualityInspection>().AsQueryable());
+        var sreRepo = Substitute.For<IRepository<StockReservationEntry, Guid>>();
+        sreRepo.GetQueryableAsync().Returns(Array.Empty<StockReservationEntry>().AsQueryable());
+        var itemRepo = Substitute.For<IRepository<Item, Guid>>();
+        itemRepo.FindAsync(item.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(item);
+        var whRepo = Substitute.For<IRepository<Warehouse, Guid>>();
+        whRepo.FindAsync(wh.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(wh);
+        var custRepo = Substitute.For<IRepository<MyERP.Sales.Entities.Customer, Guid>>();
+        custRepo.FindAsync(customer.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(customer);
+        var supRepo = Substitute.For<IRepository<Supplier, Guid>>();
+        supRepo.FindAsync(supplier.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(supplier);
+        var wcRepo = Substitute.For<IRepository<MyERP.Maintenance.Entities.WarrantyClaim, Guid>>();
+        wcRepo.GetQueryableAsync().Returns(Array.Empty<MyERP.Maintenance.Entities.WarrantyClaim>().AsQueryable());
+        var msRepo = Substitute.For<IRepository<MyERP.Maintenance.Entities.MaintenanceSchedule, Guid>>();
+        msRepo.GetQueryableAsync().Returns(Array.Empty<MyERP.Maintenance.Entities.MaintenanceSchedule>().AsQueryable());
+        var bgRepo = Substitute.For<IRepository<BankGuarantee, Guid>>();
+        bgRepo.FindAsync(bg.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(bg);
+        var budgetRepo = Substitute.For<IRepository<Budget, Guid>>();
+        budgetRepo.FindAsync(budget.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(budget);
+        var projRepo = Substitute.For<IRepository<MyERP.Projects.Entities.Project, Guid>>();
+        projRepo.FindAsync(proj.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(proj);
+        var ccRepo = Substitute.For<IRepository<CashierClosing, Guid>>();
+        ccRepo.FindAsync(cc.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(cc);
+        var closeRepo = Substitute.For<IRepository<MyERP.Sales.Entities.PosClosingEntry, Guid>>();
+        closeRepo.GetQueryableAsync().Returns(new[] { posClose }.AsQueryable());
+        var scioRepo = Substitute.For<IRepository<SubcontractingInwardOrder, Guid>>();
+        scioRepo.FindAsync(scio.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(scio);
+        var soRepo = Substitute.For<IRepository<MyERP.Sales.Entities.SalesOrder, Guid>>();
+        soRepo.FindAsync(so.Id, Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(so);
+
+        lazy.LazyGetRequiredService<IRepository<BillOfMaterials, Guid>>().Returns(bomRepo);
+        lazy.LazyGetRequiredService<IRepository<WorkOrder, Guid>>().Returns(woRepo);
+        lazy.LazyGetRequiredService<IRepository<Batch, Guid>>().Returns(batchRepo);
+        lazy.LazyGetRequiredService<IRepository<SerialNo, Guid>>().Returns(snRepo);
+        lazy.LazyGetRequiredService<IRepository<QualityInspection, Guid>>().Returns(qiRepo);
+        lazy.LazyGetRequiredService<IRepository<StockReservationEntry, Guid>>().Returns(sreRepo);
+        lazy.LazyGetRequiredService<IRepository<Item, Guid>>().Returns(itemRepo);
+        lazy.LazyGetRequiredService<IRepository<Warehouse, Guid>>().Returns(whRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.Customer, Guid>>().Returns(custRepo);
+        lazy.LazyGetRequiredService<IRepository<Supplier, Guid>>().Returns(supRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Maintenance.Entities.WarrantyClaim, Guid>>().Returns(wcRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Maintenance.Entities.MaintenanceSchedule, Guid>>().Returns(msRepo);
+        lazy.LazyGetRequiredService<IRepository<BankGuarantee, Guid>>().Returns(bgRepo);
+        lazy.LazyGetRequiredService<IRepository<Budget, Guid>>().Returns(budgetRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Projects.Entities.Project, Guid>>().Returns(projRepo);
+        lazy.LazyGetRequiredService<IRepository<CashierClosing, Guid>>().Returns(ccRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.PosClosingEntry, Guid>>().Returns(closeRepo);
+        lazy.LazyGetRequiredService<IRepository<SubcontractingInwardOrder, Guid>>().Returns(scioRepo);
+        lazy.LazyGetRequiredService<IRepository<MyERP.Sales.Entities.SalesOrder, Guid>>().Returns(soRepo);
+
+        var service = new DocumentConnectionsAppService { LazyServiceProvider = lazy };
+
+        (await service.GetConnectionsAsync("Item", item.Id))
+            .Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("BOM");
+        (await service.GetConnectionsAsync("SerialNo", sn.Id))
+            .Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("Item");
+        (await service.GetConnectionsAsync("BankGuarantee", bg.Id))
+            .Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("Customer");
+        (await service.GetConnectionsAsync("Budget", budget.Id))
+            .Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("Project");
+        (await service.GetConnectionsAsync("CashierClosing", cc.Id))
+            .Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("POS Closing Entry");
+        (await service.GetConnectionsAsync("SubcontractingInwardOrder", scio.Id))
+            .Groups.SelectMany(g => g.Items).Select(i => i.DocumentType).ShouldContain("Sales Order");
+    }
+
     private static CompanySettingsCache CreateCompanySettingsCache(IRepository<Company, Guid> companyRepo)
     {
         var cache = Substitute.For<IDistributedCache<CompanySettingsCacheItem>>();

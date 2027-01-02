@@ -9,12 +9,13 @@ import type { BankGuaranteeDto } from '../../proxy/accounting/models';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-bank-guarantee-detail',
   standalone: true,
-  imports: [CommonModule, RouterLink, LocalizationPipe, StatusBadgeComponent, BreadcrumbComponent, ActivityLogComponent],
+  imports: [CommonModule, RouterLink, LocalizationPipe, StatusBadgeComponent, BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <app-breadcrumb />
@@ -176,6 +177,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
           </div>
         </div>
 
+        <app-document-connections documentType="BankGuarantee" [documentId]="bg.id!" />
         <app-activity-log documentType="BankGuarantee" [documentId]="bg.id!" />
       </div>
     } @else {

@@ -299,6 +299,13 @@ public class EInvoiceService : DomainService
                 .WithData("reason", "Cancellation reason is required by LHDN MyInvois.");
         }
 
+        var trimmedReason = reason.Trim();
+        if (trimmedReason.Length > 300)
+        {
+            throw new BusinessException(MyERPDomainErrorCodes.EInvoiceCancellationFailed)
+                .WithData("reason", "LHDN cancellation reason must be 300 characters or fewer.");
+        }
+
         var submission = await _submissionRepository.GetAsync(submissionId);
 
         if (string.IsNullOrEmpty(submission.SubmissionUid) || string.IsNullOrEmpty(submission.DocumentUuid))
@@ -335,7 +342,7 @@ public class EInvoiceService : DomainService
         }
 
         var response = await _lhdnApiClient.CancelDocumentAsync(
-            accessToken, submission.DocumentUuid, reason, environment);
+            accessToken, submission.DocumentUuid, trimmedReason, environment);
 
         // Per myinvois cancel_doc.py: retry once with a refreshed bearer token on 401/500
         if (!response.IsSuccess && (response.StatusCode == 401 || response.StatusCode == 500) && refreshTokenAsync != null)
@@ -344,13 +351,13 @@ public class EInvoiceService : DomainService
             if (!string.IsNullOrWhiteSpace(refreshedToken))
             {
                 response = await _lhdnApiClient.CancelDocumentAsync(
-                    refreshedToken, submission.DocumentUuid, reason, environment);
+                    refreshedToken, submission.DocumentUuid, trimmedReason, environment);
             }
         }
 
         if (response.IsSuccess)
         {
-            submission.MarkCancelled(reason);
+            submission.MarkCancelled(trimmedReason);
         }
         else
         {

@@ -9,12 +9,13 @@ import { BudgetService } from '../../proxy/accounting/budget.service';
 import type { BudgetDto } from '../../proxy/dtos/models';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-budget-detail',
   standalone: true,
-  imports: [BreadcrumbComponent, CommonModule, RouterModule, PageModule, LocalizationPipe, StatusBadgeComponent, ActivityLogComponent],
+  imports: [BreadcrumbComponent, CommonModule, RouterModule, PageModule, LocalizationPipe, StatusBadgeComponent, ActivityLogComponent, DocumentConnectionsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <abp-page [title]="'::Budgets' | abpLocalization">
@@ -46,6 +47,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
             </tbody>
           </table>
         </div></div>
+        <app-document-connections documentType="Budget" [documentId]="budget.id!" />
         <app-activity-log documentType="Budget" [documentId]="budget.id!" />
       }
     </abp-page>

@@ -452,6 +452,11 @@ public class AssetMovementAppService : ApplicationService, IAssetMovementAppServ
         foreach (var item in am.Items)
         {
             var asset = await _assetRepository.FindAsync(item.AssetId);
+            if (asset != null && asset.Status is AssetStatus.Sold or AssetStatus.Scrapped)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.InvalidStatusTransition)
+                    .WithData("detail", $"Cannot cancel movement for disposed asset '{asset.AssetName}' (status: {asset.Status}).");
+            }
             var isActiveAsset = asset != null && asset.Status is
                 AssetStatus.Submitted or AssetStatus.PartiallyDepreciated or AssetStatus.FullyDepreciated
                 or AssetStatus.Capitalized or AssetStatus.InMaintenance;

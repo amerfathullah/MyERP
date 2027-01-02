@@ -7,12 +7,13 @@ import { SerialNoService } from '../../proxy/inventory/serial-no.service';
 import type { SerialNoDto } from '../../proxy/inventory/models';
 import { BreadcrumbComponent } from '../../shared/components/breadcrumb/breadcrumb.component';
 import { ActivityLogComponent } from '../../shared/components/activity-log/activity-log.component';
+import { DocumentConnectionsComponent } from '../../shared/components/document-connections/document-connections.component';
 import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
 
 @Component({
   selector: 'app-serial-no-detail',
   standalone: true,
-  imports: [CommonModule, RouterModule, LocalizationPipe, BreadcrumbComponent, ActivityLogComponent],
+  imports: [CommonModule, RouterModule, LocalizationPipe, BreadcrumbComponent, ActivityLogComponent, DocumentConnectionsComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <div class="container-fluid">
@@ -72,6 +73,7 @@ import { extractAbpErrorMessage } from '../../shared/utils/abp-error.util';
           </div>
         </div>
 
+        <app-document-connections documentType="SerialNo" [documentId]="s.id!" />
         <app-activity-log documentType="SerialNo" [documentId]="s.id!" />
       } @else {
         <div class="text-center py-5">

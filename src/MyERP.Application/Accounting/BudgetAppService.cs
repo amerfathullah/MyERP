@@ -111,6 +111,7 @@ public class BudgetAppService : ApplicationService, IBudgetAppService
     public async Task<BudgetDto> SubmitAsync(Guid id)
     {
         var budget = (await _repository.WithDetailsAsync()).First(b => b.Id == id);
+        await ValidateBudgetSubmitAsync(budget);
         budget.Submit();
         await _repository.UpdateAsync(budget);
 
@@ -121,6 +122,46 @@ public class BudgetAppService : ApplicationService, IBudgetAppService
             CurrentUser.Id, tenantId: budget.TenantId));
 
         return ObjectMapper.Map<Budget, BudgetDto>(budget);
+    }
+
+    private async Task ValidateBudgetSubmitAsync(Budget budget)
+    {
+        var fyRepo = LazyServiceProvider?.LazyGetService<IRepository<FiscalYear, Guid>>();
+        if (fyRepo != null)
+        {
+            var fy = await fyRepo.FindAsync(budget.FiscalYearId);
+            if (fy != null && fy.IsClosed)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.FiscalYearClosed)
+                    .WithData("fiscalYear", fy.Name);
+            }
+        }
+
+        // Per ERPNext budget.py (validate_duplicate): block submitting a duplicate active Budget
+        // for the same Company, Fiscal Year, and BudgetAgainst dimension with overlapping accounts.
+        var existingQuery = await _repository.WithDetailsAsync();
+        var activeSiblings = existingQuery
+            .Where(b => b.Id != budget.Id
+                && b.CompanyId == budget.CompanyId
+                && b.FiscalYearId == budget.FiscalYearId
+                && b.Status == DocumentStatus.Submitted
+                && b.BudgetAgainst == budget.BudgetAgainst
+                && b.BudgetAgainstId == budget.BudgetAgainstId)
+            .ToList();
+
+        if (activeSiblings.Count > 0)
+        {
+            var targetAccountIds = budget.Accounts.Select(a => a.AccountId).ToHashSet();
+            var overlapping = activeSiblings.FirstOrDefault(s =>
+                targetAccountIds.Count == 0
+                || s.Accounts.Count == 0
+                || s.Accounts.Any(a => targetAccountIds.Contains(a.AccountId)));
+            if (overlapping != null)
+            {
+                throw new BusinessException(MyERPDomainErrorCodes.ValidationFailed)
+                    .WithData("detail", $"Another active Budget ({overlapping.Id}) already exists for {budget.BudgetAgainst} '{budget.BudgetAgainstName ?? budget.BudgetAgainstId.ToString()}' in the same Fiscal Year with overlapping accounts.");
+            }
+        }
     }
 
     [Authorize(MyERPPermissions.Budgets.Cancel)]
